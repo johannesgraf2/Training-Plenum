@@ -34,7 +34,6 @@ function Card({ title, eyebrow, extra, children, className = '' }) {
 
 export function BarChart({ rows, series, unit, label, digits = 0, calendar, emptyText = 'Für diesen Zeitraum sind keine Messwerte vorhanden.' }) {
   const [hover, setHover] = useState(null);
-  const [tableOpen, setTableOpen] = useState(false);
   const totals = rows.map(row => sum(series.map(item => row[item.key])));
   const maximum = Math.max(1, ...totals) * 1.15;
   const step = 520 / Math.max(1, rows.length);
@@ -84,8 +83,6 @@ export function BarChart({ rows, series, unit, label, digits = 0, calendar, empt
       </svg>
       <div className="analysis-chart-caption" aria-live="polite">{hover && rows.some(row => row.key === hover) ? describe(rows.find(row => row.key === hover)) : 'Balken berühren oder auswählen für genaue Werte.'}</div>
       {(rows.some(row => row.future) || (dense && rows.some(row => row.partial))) && <div className="analysis-chart-legend">{rows.some(row => row.future) && <span><i className="analysis-future-key" />Noch ausstehend</span>}{dense && rows.some(row => row.partial) && <span><i className="analysis-partial-key" />Teildaten</span>}</div>}
-      {/* The table is built on opening: All-Time has hundreds of weeks per chart. */}
-      <details className="analysis-data" onToggle={event => setTableOpen(event.currentTarget.open)}><summary>Werte als Tabelle</summary>{tableOpen && <div className="analysis-table-scroll"><table><caption>{label}</caption><thead><tr><th>Zeitraum</th>{series.map(item => <th key={item.key}>{item.label} ({unit})</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.key}><th scope="row">{row.description || row.label}{row.partial ? ' *' : ''}</th>{series.map(item => <td key={item.key}>{row.future ? 'Ausstehend' : number(row[item.key], digits)}</td>)}</tr>)}</tbody></table></div>}</details>
     </>}
   </div>;
 }
@@ -163,7 +160,6 @@ export function FitnessChart({ days }) {
     event.preventDefault();
     setHover(Math.max(0, Math.min(days.length - 1, (index ?? days.length - 1) + moves[event.key])));
   };
-  const weekly = days.filter((_, index) => (days.length - 1 - index) % 7 === 0).reverse();
   return <div className="analysis-chart fitness-chart" ref={frame}>
     <svg viewBox={`0 0 ${width} 220`} role="img" aria-label="Fitness pro Tag" tabIndex="0" onMouseMove={pick} onClick={pick} onMouseLeave={() => setHover(null)} onKeyDown={keys} onBlur={() => setHover(null)}>
       {Array.from({ length: Math.floor(maximum / step) + 1 }, (_, index) => index * step).map(value => <g key={value}><line x1="57" x2={right} y1={y(value)} y2={y(value)} style={{ stroke: 'var(--bd-e8edf3)' }} strokeDasharray={value ? '3 4' : undefined} /><text x="48" y={y(value) + 4} textAnchor="end">{value}</text></g>)}
@@ -174,7 +170,6 @@ export function FitnessChart({ days }) {
       {active && <g className="fitness-marker"><line x1={x(index)} x2={x(index)} y1="28" y2="176" /><circle cx={x(index)} cy={y(active.value)} r="4" /></g>}
     </svg>
     <div className="analysis-chart-caption" aria-live="polite">{active ? describe(active) : 'Linie berühren oder mit den Pfeiltasten auswählen für genaue Werte.'}</div>
-    <details className="analysis-data"><summary>Werte als Tabelle</summary><div className="analysis-table-scroll"><table><caption>Fitness pro Woche (jeweils gleicher Wochentag wie heute)</caption><thead><tr><th>Tag</th><th>Fitness</th><th>Tagesbelastung</th></tr></thead><tbody>{weekly.map(day => <tr key={day.key}><th scope="row">{fullDate(day.key)}</th><td>{number(day.value, 1)}</td><td>{number(day.load)}</td></tr>)}</tbody></table></div></details>
   </div>;
 }
 
@@ -296,7 +291,7 @@ export default function Dashboard({ apiBase, activities, loading, onOpenActivity
         <Card title="Trainingsumfang" eyebrow={`${sportName} · ${scope}`} className="analysis-wide" extra={<span className="analysis-badge">{year === 'all' ? 'Gesamter Zeitraum' : 'Januar–Dezember'}</span>}>
           <div className="analysis-card-value">{hours(knownTotal(weeks, 'seconds'))} <span>{periodDescription}</span></div>
           <BarChart rows={weeklyRows('seconds', 3600)} series={[{ key: 'value', label: 'Trainingszeit', color: 'var(--ink-2)' }]} unit="h" digits={1} calendar={year} label="Trainingszeit pro Woche" />
-          <p className="analysis-note">{year === 'all' ? 'Der gesamte gespeicherte Zeitraum' : `Januar bis Dezember ${year}`} · ein Balken pro Kalenderwoche. Genaue Wochenwerte findest du am Balken und in der Tabelle.</p>
+          <p className="analysis-note">{year === 'all' ? 'Der gesamte gespeicherte Zeitraum' : `Januar bis Dezember ${year}`} · ein Balken pro Kalenderwoche.</p>
         </Card>
       </div>
       <FitnessCard fitness={data.fitness} settings={data.settings} onSettings={openSettings} period={period} setPeriod={setPeriod} />

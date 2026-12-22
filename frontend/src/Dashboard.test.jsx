@@ -103,11 +103,10 @@ test('failures support retry and a stale request cannot replace the chosen year'
 
 test('a missing chart value stays a dash while a recorded zero remains zero', async () => {
   await act(async () => root.render(<BarChart rows={[{ key: '1', label: 'KW 1', value: null }, { key: '2', label: 'KW 2', value: 0 }]} series={[{ key: 'value', label: 'TSS', color: '#000' }]} unit="TSS" label="Test" />));
-  expect(host.querySelector('tbody')).toBeNull();  // built only when the table is opened
-  const details = host.querySelector('details.analysis-data');
-  await act(async () => { details.open = true; details.dispatchEvent(new Event('toggle')); });
-  expect(host.querySelectorAll('tbody td')[0].textContent).toBe('—');
-  expect(host.querySelectorAll('tbody td')[1].textContent).toBe('0');
+  const bars = host.querySelectorAll('g[tabindex]');
+  expect(bars[0].getAttribute('aria-label')).toBe('KW 1: TSS — TSS');
+  expect(bars[1].getAttribute('aria-label')).toBe('KW 2: TSS 0 TSS');
+  expect(host.querySelector('details, table')).toBeNull();
 });
 
 test('fitness shows today, the change for the chosen range and daily values', async () => {
@@ -148,7 +147,7 @@ test('recovery shares the fitness period and shows HRV with its normal range and
   const fitness = host.querySelector('section[aria-label="Fitness"]');
   expect(fitness.querySelector('[aria-label="Zeitraum für Fitness"] button[aria-pressed="true"]').textContent).toBe('1 Monat');
   await act(async () => Simulate.keyDown(card.querySelector('svg'), { key: 'End' }));
-  expect(card.querySelector('.analysis-chart-caption').textContent).toContain('Readiness 30 · HRV 48 ms (Normalbereich 54–66) · Ruhepuls 55 bpm');
+  expect(card.querySelector('.analysis-chart-caption').textContent).toContain('Readiness 30 · HRV 48 ms (Normalbereich 54–66) · Ruhepuls 55 bpm · Schlaf 7:30 h');
 });
 
 test('without WHOOP data there is no recovery card', async () => {

@@ -182,7 +182,9 @@ test('the weekly hours chart shows every week up to the goal with phases below t
   expect([...chart.querySelectorAll('.plan-hours-phase text')].map(t => t.firstChild.textContent)).toEqual(['Grundlage', 'Schwelle']);
   await act(async () => Simulate.mouseEnter(chart.querySelectorAll('.plan-hours-hit')[5]));
   expect(chart.querySelector('.plan-hours-tip').textContent).toBe('Woche 6 · 7,3 hGrundlagevorgemerkt'.replace('Grundlage', '23.11. · Grundlage'));
-  expect(chart.querySelectorAll('tbody tr')).toHaveLength(12);
+  expect(chart.querySelectorAll('.plan-hours-hit')).toHaveLength(12);
+  expect(chart.querySelectorAll('.plan-hours-hit')[5].getAttribute('aria-label')).toBe('Woche 6: 7,3 h, Grundlage');
+  expect(chart.querySelector('details, table')).toBeNull();
 });
 
 test('a week of the chart gets load or recovery and own hours; a scale changes all weeks', async () => {

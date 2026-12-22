@@ -174,8 +174,6 @@
 .plan-hours-phase text { font-size: 12px; fill: var(--ink-2); }
 .plan-hours-tip { position: absolute; top: 0; transform: translateX(-50%); display: grid; gap: 2px; padding: 7px 10px; border-radius: var(--r-innen); background: var(--card); border: 1px solid var(--card-line); font-size: 12px; color: var(--ink-2); pointer-events: none; white-space: nowrap; }
 .plan-hours-tip strong { color: var(--ink); font-size: 12px; }
-.plan-hours-table { margin-top: 6px; font-size: 12px; }
-.plan-hours-table summary { cursor: pointer; color: var(--fg-64748b); }
 
 .plan-horizon { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
 .plan-horizon h3 { margin: 4px 0; }

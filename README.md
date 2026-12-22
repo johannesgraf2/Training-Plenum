@@ -11,7 +11,7 @@ Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und
 | 🤖 **KI-Coach, aber du entscheidest** | Optional plant ein KI-Coach ganze Trainingsblöcke und Wochen nach Ziel, verfügbarer Zeit und deinen Check-ins, mit deinem eigenen OpenAI-Key oder ohne API-Key über Claude. Übernommen wird nur, was du bestätigst. Fixierte Einheiten bleiben unangetastet, und Rohdaten verlassen nie den Rechner. |
 | 📚 **Über 500 Workout-Vorlagen** | Mehr als 500 fertige Einheiten für Rad, Lauf und Schwimmen, von Grundlage, Sweetspot und Schwelle bis VO2max, Mikrointervalle und Tests, viele als Steigerung über Block-Start, -Mitte und -Ende. Nach Stichwort, Trainingsart und Blockphase durchsuchbar; Watt- und Pulsziele passen sich an deine FTP und maximale HF an. Eigene Workouts lassen sich als Vorlage dazu speichern. Selbst auswählen oder vom KI-Coach passende Einheiten planen lassen. |
 | 📦 **Umzug von TrainingPeaks oder Garmin Connect in Minuten** | Den entpackten Export als ganzen Ordner per Drag & Drop importieren. FIT, FIT.GZ, GPX und TCX werden nacheinander verarbeitet, Duplikate übersprungen und fehlerhafte Dateien einzeln gemeldet, ohne dass der Import abbricht. |
-| 📈 **Die Kennzahlen, die du kennst** | Bestwerte (Leistung 30 s bis 60 min, Laufzeiten 400 m bis 21 km), Normalized Power und TSS, Zeit in HF- und Leistungszonen, Wochenumfänge, Sportarten-Mix und Jahresvergleiche. Jedes Diagramm zeigt exakte Werte und eine aufklappbare Tabelle. |
+| 📈 **Die Kennzahlen, die du kennst** | Bestwerte (Leistung 30 s bis 60 min, Laufzeiten 400 m bis 21 km), Normalized Power und TSS, Zeit in HF- und Leistungszonen, Wochenumfänge, Sportarten-Mix und Jahresvergleiche. Jedes Diagramm zeigt exakte Werte. |
 | ⚡ **Schnell, auch mit Jahren an Daten** | Berechnungen werden pro Aktivität zwischengespeichert. Filter und Jahreswechsel reagieren sofort. Nach einer FTP-Änderung werden nur die Zonen neu berechnet, ohne alle Dateien erneut einzulesen. |
 | 📱 **Von unterwegs und mit Claude** | Über [Tailscale](https://tailscale.com) öffnest du Training Plēnum auch auf dem Handy, ohne die App ins Internet zu stellen. Als MCP-Server liefert sie Claude Trainingsdaten (ohne GPS); auf Wunsch plant Claude auch Einheiten. Siehe [Claude & Fernzugriff](CLAUDE-UND-TAILSCALE.md). |
 | 🧪 **Nachvollziehbar und getestet** | Alle Formeln sind offen und mit Quellen belegt. Automatische Tests prüfen Backend und Frontend, und jede exportierte FIT-Datei wird vor dem Download noch einmal eingelesen und geprüft. |
@@ -113,7 +113,7 @@ Außerdem zeigt das **Dashboard** für ein Jahr oder **All-Time**:
 - TSS pro Woche und pro Tag
 - Zeit in Puls- und Leistungszonen pro Woche
 
-Jedes Diagramm zeigt die genauen Werte und hat eine aufklappbare Tabelle. Darunter steht die Liste aller Aktivitäten.
+Jedes Diagramm zeigt die genauen Werte, wenn du darüberfährst oder es antippst. Darunter steht die Liste aller Aktivitäten.
 
 **FTP und maximale Herzfrequenz** trägst du im Menü oben rechts (dein Name) unter **Profil und Leistungswerte** ein. Ohne diese Werte können Fitness, Zonen und TSS nicht berechnet werden.
 
