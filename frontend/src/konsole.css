@@ -406,7 +406,7 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
   .user-menu { position: static; }
   .user-menu-panel { top: calc(100% + 4px); left: auto; right: 16px; width: min(320px, calc(100vw - 32px)); }
   .user-menu-link { min-height: 42px; }
-  #root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea), .app .auswahl { min-height: 40px; }
+  #root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea), .app .auswahl, .app button.auswahl { min-height: 40px; }
   .best-efforts-sports button, .analysis-toggle button, .user-menu-theme > div button, .ai-coach .coach-tabs button, .ai-coach .settings-nav button { min-height: 36px; }
   .batch-header, .batch-content, .batch-footer { padding-left: 16px; padding-right: 16px; }
 }
@@ -424,4 +424,34 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
   .ai-coach .settings-nav button { flex-shrink: 0; }
   .calendar-strip { padding-top: 12px; }
   .chat-head-actions button { white-space: nowrap; }
+}
+
+/* Dialoge auf dem Handy. Höhen immer in Prozent des fixierten Hintergrunds, nie in vh: iOS rechnet dort die Browserleisten
+   mit, und Kopf (mit dem Schließen-Knopf) und Fuß rutschen aus dem Bild. */
+.workout-dialog:focus { outline: none; }
+@media (max-width: 700px), (max-height: 500px) {
+  .workout-backdrop { padding: 0; }
+  .workout-dialog { width: 100%; height: 100%; border: 0; border-radius: 0; }
+  .workout-header { padding: 8px 8px 8px 16px; }
+  .workout-footer { padding: 10px 16px; }
+  .workout-footer-actions { gap: 8px; }
+  .workout-footer-actions button { flex: 1; padding: 0 8px; white-space: nowrap; }
+  .workout-save-state:not(.busy), .workout-wide { display: none; }
+  #root#root :is(.workout-header, .checkin-head, .chat-head) .icon-knopf, #root .batch-dialog .batch-close { width: 44px; height: 44px; }
+}
+@media (max-width: 700px) {
+  .workout-setup, .workout-edit-panel, .library { padding: 16px; }
+  .workout-overview { margin: 0 16px; }
+  .workout-dialog .workout-step-actions button { min-width: 40px; min-height: 40px; justify-content: center; }
+  .workout-step-details { padding-top: 0; }
+  .workout-step-details > summary { padding: 12px 0; font-size: 13px; }
+  .workout-dialog .library-chips button { min-height: 36px; }
+  .workout-dialog .library-sport button { min-height: 36px; }
+  #root .date-toggle { width: 40px; height: 40px; right: 0; }
+  #root .date-head button { width: 40px; height: 40px; }
+  #root .date-grid button { min-height: 38px; }
+}
+/* Unter 16 px zoomt iOS beim Antippen eines Feldes in die Seite. */
+@media (pointer: coarse) {
+  #root#root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea) { font-size: 16px; }
 }

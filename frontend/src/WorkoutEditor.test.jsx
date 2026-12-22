@@ -256,3 +256,18 @@ test('the editor can open straight in the template library to swap a session', (
   render({ startInLibrary: true });
   expect(container.querySelector('input[aria-label="Vorlagen durchsuchen"]')).not.toBeNull();
 });
+
+test('on a touch device no field is focused, so the keyboard stays closed until a field is tapped', () => {
+  window.matchMedia = query => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} });
+  try {
+    render();
+    expect(document.activeElement).toBe(container.querySelector('[role="dialog"]'));
+    act(() => button('Vorlagen-Bibliothek').click());
+    expect(document.activeElement.tagName).not.toBe('INPUT');
+  } finally { delete window.matchMedia; }
+});
+
+test('without touch the name is focused', () => {
+  render();
+  expect(document.activeElement).toBe(container.querySelector('.workout-name input'));
+});

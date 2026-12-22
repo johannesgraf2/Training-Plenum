@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { summary } from './workoutModel';
 import { DEFAULT_FTP, applyCustomTemplate, createLibraryWorkout, customProfile, libraryKeyTarget, libraryPhases, libraryProfile, librarySummary, libraryTags, phaseIndex, searchCustomTemplates, searchLibrary, workoutLibrary } from './workoutLibraryData';
+import { isTouch } from './touch';
 
 function Profile({ entry, segments = libraryProfile(entry) }) {
   return <svg className="library-profile" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
@@ -44,7 +45,7 @@ export default function WorkoutLibrary({ apiBase = '', sport: initialSport, date
   const [custom, setCustom] = useState([]);
   const [customError, setCustomError] = useState('');
   const searchRef = useRef(null);
-  useEffect(() => { searchRef.current?.focus(); }, []);
+  useEffect(() => { if (!isTouch()) searchRef.current?.focus(); }, []);
   useEffect(() => {
     let active = true;
     (async () => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { STEPS, addDays, dateLabel, daysBetween, ftpFromData, paceLabel, parsePace } from './coachOnboarding';
 import { localDate } from './workoutModel';
@@ -47,6 +47,15 @@ export function DateField({ label, value, min, max, hint, onChange }) {
   const today = localDate();
   const [month, setMonth] = useState((value || today).slice(0, 7));
   const box = useRef(null);
+  const popover = useRef(null);
+  // A field in the right column of a phone would push the calendar past the edge; move it back into view.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const element = popover.current;
+    const over = element.getBoundingClientRect().right - (document.documentElement.clientWidth - 16);
+    if (over > 0) element.style.left = `${-over}px`;
+    element.scrollIntoView?.({ block: 'nearest' });
+  }, [open]);
   useEffect(() => { if (parseDate(text) !== (value || null)) setText(germanDate(value)); }, [value]);
   useEffect(() => {
     if (!open) return undefined;
@@ -66,7 +75,7 @@ export function DateField({ label, value, min, max, hint, onChange }) {
         <button type="button" className="date-toggle" aria-expanded={open} aria-label={`${label}: Kalender öffnen`}
           onClick={() => { setMonth((value || today).slice(0, 7)); setOpen(o => !o); }}><Icon name="calendar" size={15} /></button></span>
       {hint && <small>{hint}</small>}</label>
-    {open && <div className="date-popover" role="dialog" aria-label={`${label} wählen`}>
+    {open && <div className="date-popover" ref={popover} role="dialog" aria-label={`${label} wählen`}>
       <div className="date-head"><button type="button" aria-label="Vorheriger Monat" onClick={() => shift(-1)}><Icon name="links" size={16} /></button>
         <strong>{MONTHS[Number(month.slice(5)) - 1]} {month.slice(0, 4)}</strong>
         <button type="button" aria-label="Nächster Monat" onClick={() => shift(1)}><Icon name="chevron" size={16} /></button></div>

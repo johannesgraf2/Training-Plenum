@@ -4,6 +4,7 @@ import { DateField } from './OnboardingUI';
 import Select from './Select';
 import { distanceStep, fitFileName, garminWorkoutName, intensityLabels, intervalBlock, newStep, newWorkout, powerStep, sportTargets, stepDescription, summary, targetLabels, toDraft, toWorkout, workoutTemplates, workoutTotals } from './workoutModel';
 import WorkoutOverview from './WorkoutOverview';
+import { isTouch } from './touch';
 import WorkoutLibrary from './WorkoutLibrary';
 import { workoutLibrary } from './workoutLibraryData';
 import './WorkoutEditor.css';
@@ -73,7 +74,7 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
     const previousFocus = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    nameRef.current?.focus();
+    (isTouch() ? dialogRef : nameRef).current?.focus();
     const keydown = event => {
       if (event.key === 'Escape') { event.preventDefault(); libraryOpenRef.current ? closeLibraryRef.current() : closeRef.current(); }
       if (event.key !== 'Tab') return;
@@ -141,10 +142,10 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
   }
 
   return <div className="workout-backdrop">
-    <section className="workout-dialog" role="dialog" aria-modal="true" aria-labelledby="workout-editor-title" ref={dialogRef}>
+    <section className="workout-dialog" role="dialog" aria-modal="true" aria-labelledby="workout-editor-title" tabIndex={-1} ref={dialogRef}>
       <header className="workout-header"><div><h2 id="workout-editor-title">{recordId ? 'Workout bearbeiten' : 'Workout hinzufügen'}</h2><p>{recordId ? 'Ablauf, Ziele und Hinweis ändern.' : 'Ablauf aus Vorlage oder Schritt für Schritt.'}</p></div><button type="button" className="icon-knopf" onClick={close} disabled={!!busy} aria-label="Workout-Editor schließen"><Icon name="close" size={16} /></button></header>
-      {libraryOpen ? <div className="workout-body workout-library-body"><WorkoutLibrary apiBase={apiBase} sport={draft.sport} date={draft.date} ftp={ftp} maxHr={maxHr} onClose={closeLibrary}
-        onApply={workout => { setSelectedPath(null); change(toDraft(workout)); closeLibrary(); }} /></div> : <div className="workout-body">
+      {libraryOpen ? <div key="library" className="workout-body workout-library-body"><WorkoutLibrary apiBase={apiBase} sport={draft.sport} date={draft.date} ftp={ftp} maxHr={maxHr} onClose={closeLibrary}
+        onApply={workout => { setSelectedPath(null); change(toDraft(workout)); closeLibrary(); }} /></div> : <div key="editor" className="workout-body">
         <fieldset className="workout-setup" disabled={!!busy}><div className="workout-basics"><label className="workout-name">Workout-Name<input ref={nameRef} value={draft.name} placeholder="z. B. Intervalle am Dienstag" maxLength={80} onChange={e => change({ ...draft, name: e.target.value })} /></label>
             <label>Sportart<Select aria-label="Workout-Sportart" value={draft.sport} onChange={e => change({ ...draft, sport: e.target.value })}><option value="run">Laufen</option><option value="ride">Radfahren</option><option value="swim">Schwimmen</option></Select></label>
             <DateField label="Trainingsdatum" value={draft.date} onChange={date => change({ ...draft, date })} />
@@ -200,10 +201,10 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
         {error && <p className="workout-error" role="alert">{error}</p>}
         {status && <p className="workout-success" role="status">{status}</p>}
         {confirm && <div className="workout-confirm" role="alert"><span>{confirm === 'delete' ? 'Dieses geplante Workout löschen?' : 'Ungespeicherte Änderungen verwerfen?'}</span><button disabled={!!busy} onClick={() => setConfirm('')}>Weiter bearbeiten</button><button disabled={!!busy} onClick={() => confirm === 'delete' ? remove() : confirm === 'import' ? onImport() : onClose()}>{confirm === 'delete' ? 'Workout löschen' : 'Verwerfen'}</button></div>}
-        <div className="workout-footer-actions"><span className="workout-save-state">{busy ? busy === 'export' ? 'FIT-Datei wird erstellt und geprüft …' : busy === 'template' ? 'Vorlage wird gespeichert …' : 'Wird gespeichert …' : dirty ? 'Ungespeicherte Änderungen' : recordId ? 'Gespeichertes Workout' : 'Neues Workout'}</span>
+        <div className="workout-footer-actions"><span className={`workout-save-state ${busy ? 'busy' : ''}`}>{busy ? busy === 'export' ? 'FIT-Datei wird erstellt und geprüft …' : busy === 'template' ? 'Vorlage wird gespeichert …' : 'Wird gespeichert …' : dirty ? 'Ungespeicherte Änderungen' : recordId ? 'Gespeichertes Workout' : 'Neues Workout'}</span>
           {recordId && <button className="workout-delete" disabled={!!busy} onClick={() => setConfirm('delete')}>Löschen</button>}
-          <button disabled={!!busy} onClick={() => request('template')} title="Speichert den Ablauf ohne Datum unter „Meine Vorlagen“ in der Vorlagen-Bibliothek">Als Vorlage speichern</button>
-          <button disabled={!!busy} onClick={() => request('export')}><Icon name="download" size={16} />Garmin FIT herunterladen</button><button className="workout-primary" disabled={!!busy} onClick={() => request('save')}>Workout speichern</button>
+          <button disabled={!!busy} onClick={() => request('template')} title="Speichert den Ablauf ohne Datum unter „Meine Vorlagen“ in der Vorlagen-Bibliothek"><span>Als Vorlage<span className="workout-wide"> speichern</span></span></button>
+          <button disabled={!!busy} onClick={() => request('export')} aria-label="Garmin FIT herunterladen"><Icon name="download" size={16} /><span><span className="workout-wide">Garmin </span>FIT<span className="workout-wide"> herunterladen</span></span></button><button className="workout-primary" disabled={!!busy} onClick={() => request('save')}>Workout speichern</button>
         </div>
       </footer>}
     </section>
