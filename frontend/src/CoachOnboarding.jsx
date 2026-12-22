@@ -3,7 +3,7 @@ import { Icon } from './icons';
 import DataHub, { garminSummary } from './DataHub';
 import { useGarminStatus } from './GarminSync';
 import WhoopSync from './WhoopSync';
-import { KeyNotice, ProviderForm } from './CoachProvider';
+import { ProviderForm, testedText } from './CoachProvider';
 import { Field, Progress, StepFooter, ThresholdFields, Tiles, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { AvailabilityStep, BackgroundStep, CreatingStep, GoalStep, PeriodStep, PlanSportsStep, ReadyStep } from './PlanSteps';
 import { STAGE_SPORTS, STEPS, startStep } from './coachOnboarding';
@@ -112,12 +112,11 @@ function ProviderStep({ ctx }) {
   return <>
     <h2>Dein AI-Provider</h2>
     <p>Deine Anfragen laufen über deinen eigenen Zugang und werden dort abgerechnet.</p>
-    <KeyNotice provider={provider} />
     <ProviderForm provider={provider} disabled={!!ctx.busy} request={ctx.request} run={ctx.run} dirty={dirty} showCost
       onEdit={() => { setDirty(true); setNotice(''); }}
       onSaved={saved => { ctx.update({ provider: saved }); setDirty(false); setNotice('Provider gespeichert. Teste jetzt die Verbindung.'); }}
-      onTested={() => setNotice('Verbindung zum Provider erfolgreich.')}
-      onRemoved={saved => { ctx.update({ provider: { ...provider, ...saved, configured: false, keyLast4: null } }); setDirty(false); setNotice('API Key entfernt.'); }}>
+      onTested={result => setNotice(testedText(result))}
+      onRemoved={saved => { ctx.update({ provider: { ...provider, ...saved, configured: false, keyLast4: null } }); setDirty(false); setNotice('Provider entfernt.'); }}>
       {notice && <div role="status" className="coach-message success">{notice}</div>}
     </ProviderForm>
     {!provider.configured && <p className="coach-muted">Ohne Provider kannst du weitermachen. Vor „Plan erstellen“ brauchst du ihn aber.</p>}

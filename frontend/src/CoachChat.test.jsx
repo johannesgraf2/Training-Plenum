@@ -91,6 +91,51 @@ test('a failed message stays in the input and without a provider the input is lo
   expect(settings).toHaveBeenCalled();
 });
 
+test('a message Claude answers is polled, can be withdrawn and comes back into the input when it fails', async () => {
+  jest.useFakeTimers();
+  try {
+    const answer = global.fetch;
+    let chat = { messages: [], pending: null };
+    const working = status => ({ message: 'Bin ich auf Kurs?', ref: null, status: 'running', error: null, claude: { status, prompt: 'Beantworte die offenen Anfragen.', since: '' } });
+    global.fetch = jest.fn(async (url, options = {}) => {
+      const path = new URL(url, 'http://coach.test').pathname;
+      const method = options.method || 'GET';
+      requests.push({ path, method });
+      if (path === '/api/coach/chat' && method === 'POST') chat = { messages: [], pending: working('waiting') };
+      else if (path === '/api/coach/chat/pending') chat = { ...chat, pending: null };
+      else if (path !== '/api/coach/chat') return answer(url, options);
+      return { ok: true, json: async () => chat };
+    });
+    const poll = async () => { await act(async () => { jest.advanceTimersByTime(1500); }); };
+    const send = async () => { await type('Bin ich auf Kurs?'); await act(async () => Simulate.submit(container.querySelector('form'))); };
+    await render({});
+    await send();
+    expect(container.textContent).toContain('Wartet auf Claude.');
+    expect(container.querySelector('.claude-prompt a').href).toContain(encodeURIComponent('Beantworte die offenen Anfragen.'));
+    expect(container.querySelectorAll('.chat-message.athlete')).toHaveLength(1);
+    chat = { messages: [], pending: working('working') };
+    await poll();
+    expect(container.textContent).toContain('arbeitet daran');
+    chat = { messages: [{ id: 1, role: 'athlete', text: 'Bin ich auf Kurs?', ref: null, change: null }, { id: 2, role: 'coach', text: 'Ja.', ref: null, change: null }], pending: null };
+    await poll();
+    expect([...container.querySelectorAll('.chat-message p')].map(p => p.textContent)).toEqual(['Bin ich auf Kurs?', 'Ja.']);
+    const polls = requests.length;
+    await poll();
+    expect(requests).toHaveLength(polls);
+
+    await send();
+    await click(button('Nachricht zurückziehen'));
+    expect(requests.at(-1)).toEqual({ path: '/api/coach/chat/pending', method: 'DELETE' });
+    expect(container.querySelector('textarea').value).toBe('Bin ich auf Kurs?');
+    await send();
+    chat = { messages: [], pending: { ...working(), status: 'failed', error: 'Claude hat die Anfrage nicht abgeholt.', claude: null } };
+    await poll();
+    expect(container.querySelector('[role="alert"]').textContent).toContain('nicht abgeholt');
+    expect(container.querySelector('textarea').value).toBe('Bin ich auf Kurs?');
+    expect(container.querySelector('textarea').disabled).toBe(false);
+  } finally { jest.useRealTimers(); }
+});
+
 test('week changes are listed for replanning proposals without server lines', () => {
   const before = { sessions: [session(90), { ...session(60, 's2'), day: 'thu', rendered: { name: 'Sweetspot', durationMin: 60 } }] };
   const after = { sessions: [{ ...session(90), day: 'sat' }, { ...session(30, 's3'), rendered: { name: 'Regeneration', durationMin: 30 } }] };

@@ -288,3 +288,17 @@
 .settings-usage p { margin: 4px 0; font-size: 13px; }
 .plan-adapt { justify-content: space-between; }
 .coach-job > button { margin-left: auto; }
+.coach-job { flex-wrap: wrap; }
+
+/* Claude over MCP as the provider: the sentence that makes Claude answer the coach (ClaudeWait.jsx) */
+.claude-wait { flex: 1 1 100%; min-width: 0; font-size: 12px; line-height: 1.6; }
+.claude-wait p { margin: 0 0 8px; }
+.claude-wait summary { cursor: pointer; }
+.claude-wait[open] summary { margin-bottom: 8px; }
+.claude-prompt q { display: block; padding: 10px 12px; border: 1px solid var(--bd-e2e8f0); border-radius: var(--r-innen); background: var(--bg-ffffff); color: var(--fg-1e293b); font-size: 12px; line-height: 1.6; }
+.claude-prompt .coach-actions { align-items: center; margin-top: 8px; }
+.claude-prompt a { font-size: 12px; font-weight: 600; }
+.coach-muted + form, form .coach-muted + .coach-field { margin-top: 14px; }
+.claude-notice { margin: 12px 0; font-size: 13px; line-height: 1.6; }
+.claude-notice > p { margin: 0 0 10px; }
+.claude-notice .claude-prompt { margin-bottom: 10px; }

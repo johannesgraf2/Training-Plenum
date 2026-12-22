@@ -127,6 +127,36 @@ test('provider keys are transient and never included in a later model-only save'
   expect(storageSpy).not.toHaveBeenCalled(); storageSpy.mockRestore();
 });
 
+test('Claude over MCP is a provider without key and model, and a waiting job shows the sentence for Claude', async () => {
+  const claude = { connected: false, lastUsedAt: null, prompt: 'Beantworte die offenen Anfragen.' };
+  server.provider = { ...server.provider, configured: false, keyLast4: null, encryptionConfigured: false, claude };
+  await render({ initialSection: 'provider' });
+  expect(button('Provider speichern').disabled).toBe(true);  // An API key could not be encrypted.
+  await change(inputFor('Provider'), 'claude');
+  expect(container.querySelector('input[type="password"]')).toBeNull();
+  expect(inputFor('Modell')).toBeUndefined();
+  expect(container.textContent).toContain('Claude ist noch nicht verbunden.');
+  expect(container.textContent).toContain('Beantworte die offenen Anfragen.');
+  responses['PUT /api/ai-provider'] = ok({ ...server.provider, provider: 'claude', model: 'claude', configured: true });
+  await submit(button('Provider speichern').closest('form'));
+  expect(writes('/api/ai-provider')[0].body).toEqual({ provider: 'claude', model: 'claude' });
+  expect(button('Provider verbunden · Claude')).toBeDefined();
+  expect(container.textContent).not.toContain('Verbrauch diesen Monat');
+  responses['POST /api/ai-provider/test'] = ok({ provider: 'claude', message: 'Claude ist verbunden.' });
+  await click(button('Verbindung testen'));
+  expect(container.textContent).toContain('Claude ist verbunden.');
+});
+
+test('a planning job waiting for Claude shows the sentence and can be stopped', async () => {
+  const job = { id: 'job-1', kind: 'advance', status: 'running', steps: [{ id: '2026-W42', label: 'Woche 6 planen', status: 'running' }],
+    claude: { status: 'waiting', prompt: 'Beantworte die offenen Anfragen.', since: '' } };
+  responses['POST /api/coach/plan/advance'] = ok({ job });
+  await render({ initialTab: 'today' });
+  expect(container.querySelector('.coach-job').textContent).toContain('Wartet auf Claude.');
+  expect(container.querySelector('.coach-job q').textContent).toBe('Beantworte die offenen Anfragen.');
+  expect(button('Stoppen')).toBeDefined();
+});
+
 test('the connection badge opens the provider settings with costs and the usage of this month', async () => {
   await render({ initialTab: 'today' });
   await click(button('Provider verbunden · gpt-4.1-mini'));

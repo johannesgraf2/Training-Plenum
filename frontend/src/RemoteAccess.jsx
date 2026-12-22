@@ -81,7 +81,7 @@ function Access({ status, busy, onChange }) {
       {[[false, 'Nur lesen'], [true, 'Lesen und Einheiten planen']].map(([value, label]) =>
         <button key={label} type="button" role="radio" aria-checked={status.allowWrite === value} disabled={busy} onClick={() => onChange(value)}>{label}</button>)}
     </div>
-    <p className="batch-help">Claude kann: {visible.join(', ')}. GPS-Positionen gehen nie an Claude.{status.allowWrite ? ' Neue und geänderte Einheiten landen im Kalender und, wenn eingerichtet, im Garmin-Kalender; gesperrte Einheiten bleiben unangetastet.' : ''}</p>
+    <p className="batch-help">Claude kann: {visible.join(', ')}. GPS-Positionen gehen nie an Claude. Coach-Anfragen beantwortet Claude nur, wenn du es im AI Coach unter Einstellungen → AI-Provider auswählst.{status.allowWrite ? ' Neue und geänderte Einheiten landen im Kalender und, wenn eingerichtet, im Garmin-Kalender; gesperrte Einheiten bleiben unangetastet.' : ''}</p>
   </>;
 }
 

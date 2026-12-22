@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Select from './Select';
+import ClaudeWait from './ClaudeWait';
 import { DateField, Field, PlanTimeline, StepFooter, ThresholdFields, Tiles, YesNo, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { Icon } from './icons';
 import {
@@ -558,7 +559,8 @@ export function CreatingStep({ ctx }) {
     };
     const follow = state => {
       if (cancelled) return;
-      setJob(state);
+      // Stopped here or elsewhere: what is missing can be created later, like after a failure.
+      setJob(state.status === 'stopped' ? { ...state, status: 'failed' } : state);
       if (state.status === 'done') finish();
       else if (state.status === 'running' && state.id) timer.current = setTimeout(poll(state.id), POLL_MS);
       else if (state.status === 'running') setJob({ ...state, status: 'failed', error: 'Der Server hat keinen Auftrag für die Planerstellung zurückgegeben.' });
@@ -578,15 +580,20 @@ export function CreatingStep({ ctx }) {
     return () => { cancelled = true; clearTimeout(timer.current); };
     // A retry starts the creation again; the server continues at the missing step.
   }, [attempt]);
+  const byClaude = ctx.data.provider?.provider === 'claude';
+  // Claude answers only once the athlete turns to it, so that wait can be ended here; the next poll shows the result.
+  const stop = () => ctx.request(`/api/coach/plan/jobs/${encodeURIComponent(job.id)}/stop`, 'POST', {}).catch(() => {});
   // Closing waits for a running creation; after a failure the inputs are saved and closing keeps them.
   useEffect(() => { ctx.setCreating(job.status === 'running'); return () => ctx.setCreating(false); }, [job.status]);
   return <>
     <h2>{job.status === 'done' ? 'Dein Plan ist aktiv' : 'Plan wird erstellt'}</h2>
     <p>{job.status === 'failed' ? 'Deine Eingaben und bisher Erstelltes bleiben gespeichert. Du kannst es gleich oder später erneut versuchen, der Coach macht dann beim fehlenden Schritt weiter.'
+      : byClaude ? 'Claude legt erst die Phasen fest und arbeitet dann die ersten 3 Wochen aus. Die Workouts landen direkt im Kalender.'
       : 'Das dauert ein bis zwei Minuten. Die Workouts der ersten 3 Wochen landen direkt im Kalender.'}</p>
     <ol className="onboarding-create" aria-live="polite">{job.steps.map(step => <li key={step.key} className={step.status}>
       <span aria-hidden="true">{step.status === 'running' ? <span className="coach-spinner" /> : STATUS_TEXT[step.status]}</span>{step.label}
       {step.status === 'done' && <span className="visually-hidden"> erledigt</span>}</li>)}</ol>
+    {job.status === 'running' && byClaude && job.id && <div role="status" className="coach-message coach-job">{job.claude ? <ClaudeWait claude={job.claude} /> : <span>Training Plēnum prüft Claudes Antwort und bereitet den nächsten Schritt vor …</span>}<button type="button" onClick={stop}>Stoppen</button></div>}
     {job.status === 'failed' && <div role="alert" className="coach-message error">{job.error || 'Die Planerstellung ist fehlgeschlagen.'}
       <button type="button" onClick={() => setAttempt(a => a + 1)}>Erneut versuchen</button></div>}
     {job.status === 'failed' && <StepFooter onBack={() => ctx.go('ready')}>

@@ -90,6 +90,48 @@ class McpTests(unittest.TestCase):
     def allow_write(self, value=True):
         self.assertEqual(self.client.put('/api/mcp/settings', json={'allowWrite': value}).status_code, 200)
 
+    # ─── Requests of the AI Coach (the whole way with a plan is in test_coach_api.py) ───
+
+    def test_coach_tools_need_claude_as_provider_but_no_write_permission(self):
+        token = self.token()
+        for name, arguments in (('next_coach_request', {'waitSeconds': 0}), ('answer_coach_request', {'requestId': 'x', 'answer': {}})):
+            failed, text = self.call(token, name, arguments)
+            self.assertTrue(failed)
+            self.assertIn('nutzt gerade nicht Claude', text)
+        self.assertEqual(self.client.put('/api/ai-provider', json={'provider': 'claude', 'model': 'claude'}).status_code, 200)
+        self.addCleanup(self.client.delete, '/api/ai-provider')
+        failed, text = self.call(token, 'next_coach_request', {'waitSeconds': 0})
+        self.assertEqual((failed, json.loads(text)['status']), (False, 'idle'))
+        failed, text = self.call(token, 'answer_coach_request', {'requestId': 'x', 'answer': {}})
+        self.assertTrue(failed)
+        self.assertIn('nicht mehr offen', text)
+        failed, text = self.call(token, 'answer_coach_request', {'requestId': 'x', 'answer': '{"a": 1, "a": 2}'})
+        self.assertIn('kein gültiges JSON', text)
+        listed = {t['name']: t for t in self.rpc('tools/list', token=token).get_json()['result']['tools']}
+        self.assertNotIn('create_planned_workout', listed)
+        self.assertEqual(listed['next_coach_request']['_meta'], {'anthropic/maxResultSizeChars': 500000})
+        self.assertNotIn('_meta', listed['get_today'])
+
+    def test_coach_prompt(self):
+        token = self.token()
+        self.assertEqual([p['name'] for p in self.rpc('prompts/list', token=token).get_json()['result']['prompts']], ['coach'])
+        message = self.rpc('prompts/get', {'name': 'coach'}, token).get_json()['result']['messages'][0]
+        self.assertEqual(message['role'], 'user')
+        self.assertIn('next_coach_request', message['content']['text'])
+        self.assertEqual(self.rpc('prompts/get', {'name': 'x'}, token).get_json()['error']['code'], -32602)
+
+    def test_provider_settings_show_whether_claude_is_connected(self):
+        claude = lambda: self.client.get('/api/ai-provider').get_json()['claude']  # noqa: E731
+        self.assertEqual((claude()['connected'], claude()['lastUsedAt']), (False, None))
+        self.client.put('/api/ai-provider', json={'provider': 'claude', 'model': 'claude'})
+        self.addCleanup(self.client.delete, '/api/ai-provider')
+        self.assertIn('noch nicht verbunden', self.client.post('/api/ai-provider/test', json={}).get_json()['error'])
+        token = self.token()
+        self.assertIn('noch nicht gemeldet', self.client.post('/api/ai-provider/test', json={}).get_json()['error'])
+        self.rpc('ping', token=token)
+        self.assertTrue(claude()['lastUsedAt'].endswith('Z'))
+        self.assertTrue(self.client.post('/api/ai-provider/test', json={}).get_json()['connected'])
+
     # ─── Personal token and JSON-RPC ───
 
     def test_requires_a_token_and_points_to_the_oauth_metadata(self):
@@ -122,7 +164,7 @@ class McpTests(unittest.TestCase):
         result = self.rpc('initialize', {'protocolVersion': '2025-06-18', 'clientInfo': {'name': 'claude-code'}}, token).get_json()['result']
         self.assertEqual(result['protocolVersion'], '2025-06-18')
         self.assertEqual(result['serverInfo']['name'], 'training-plenum')
-        self.assertEqual(result['capabilities'], {'tools': {'listChanged': False}})
+        self.assertEqual(result['capabilities'], {'tools': {'listChanged': False}, 'prompts': {'listChanged': False}})
         self.assertIn('get_training_overview', result['instructions'])
         self.assertEqual(self.rpc('initialize', {'protocolVersion': '1999-01-01'}, token).get_json()['result']['protocolVersion'], '2025-11-25')
         self.assertEqual(self.client.get('/api/mcp').get_json()['token']['lastClient'], 'claude-code')
@@ -143,7 +185,7 @@ class McpTests(unittest.TestCase):
         probe = self.rpc('server/discover', {}, token, identity=9, **{'MCP-Protocol-Version': '2026-07-28'})
         self.assertEqual((probe.status_code, probe.get_json()['id'], probe.get_json()['error']['code']), (200, 9, -32601))
         self.assertEqual(self.client.get('/mcp', headers=headers).status_code, 405)
-        self.assertEqual(self.rpc('prompts/list', token=token).get_json()['result'], {'prompts': []})
+        self.assertEqual(self.rpc('resources/list', token=token).get_json()['result'], {'resources': []})
 
     def test_foreign_browser_origins_are_refused(self):
         token = self.token()

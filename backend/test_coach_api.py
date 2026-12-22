@@ -7,12 +7,14 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import date, datetime, timedelta
 from unittest.mock import Mock, patch
 
 from cryptography.fernet import Fernet
 from ai_provider import ProviderError
+from claude_bridge import BRIDGE
 from coach_domain import DEFAULT_PROFILE, DAYS, iso_week
 from coach_templates import PARAM_NAMES
 
@@ -974,6 +976,127 @@ class CoachAPITests(unittest.TestCase):
         with patch('coach_api.get_provider', return_value=provider):
             return self.run_job(self.client.post('/api/coach/plan/create?timezone=Europe/Berlin', json={}), expected)
 
+    # ─── Claude over MCP as the provider ───
+
+    def use_claude(self):
+        """Claude as the provider; returns call(tool, arguments) → (is error, result) as an MCP client."""
+        saved = self.client.put('/api/ai-provider', json={'provider': 'claude', 'model': 'claude'})
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        self.addCleanup(BRIDGE.cancel)
+        token = self.client.post('/api/mcp/token', json={}).get_json()['token']
+        client = self.backend.app.test_client()
+
+        def call(name, arguments=None):
+            response = client.post('/mcp', headers={'Authorization': f'Bearer {token}'}, json={
+                'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': arguments or {}}})
+            result = response.get_json()['result']
+            text = result['content'][0]['text']
+            return result['isError'], text if result['isError'] else json.loads(text)
+        return call
+
+    def test_claude_needs_no_key_and_keeps_the_saved_one(self):
+        put = lambda **body: self.client.put('/api/ai-provider', json=body)  # noqa: E731
+        saved = put(provider='claude', model='claude').get_json()
+        self.assertEqual((saved['provider'], saved['model'], saved['configured'], saved['keyLast4']), ('claude', 'claude', True, '1234'))
+        self.assertEqual(put(provider='claude', model='claude', apiKey='sk-test-another-key').status_code, 400)
+        self.assertEqual(put(provider='openai', model='gpt-4.1-mini').get_json()['keyLast4'], '1234')
+        self.client.delete('/api/ai-provider')
+        with patch.dict(os.environ, {'TRAINHUB_AI_ENCRYPTION_KEY': ''}):  # Nothing to encrypt.
+            self.assertIsNone(put(provider='claude', model='claude').get_json()['keyLast4'])
+        self.assertIn('API-Key', put(provider='openai', model='gpt-4.1-mini').get_json()['error'])
+
+    def test_claude_creates_a_plan_over_mcp(self):
+        self.plan_settings()
+        call = self.use_claude()
+        planner, _ = self.planner()
+        response = self.client.post('/api/coach/plan/create?timezone=Europe/Berlin', json={})
+        self.assertEqual(response.status_code, 202)
+        url = '/api/coach/plan/create/' + response.get_json()['job']['id']
+        kinds = []
+        for number in range(4):
+            failed, found = call('next_coach_request', {'waitSeconds': 20})
+            self.assertEqual((failed, found['status']), (False, 'request'), found)
+            kinds.append(found['kind'])
+            self.assertEqual(self.client.get(url).get_json()['job']['claude']['status'], 'working')
+            # claude.ai cuts tool results at about 150,000 characters.
+            self.assertLess(len(json.dumps(found, ensure_ascii=False, separators=(',', ':'))), 140000)
+            answer = planner.generate(None, None, found['instructions'], found['context'], found['answerSchema'], on_usage=lambda _: None)
+            if number == 0:
+                failed, text = call('answer_coach_request', {'requestId': found['requestId'], 'answer': {**answer, 'rationale': None}})
+                self.assertTrue(failed)
+                self.assertIn('rationale', text)
+            # The second answer arrives as text, as some clients send nested objects.
+            sent = json.dumps(answer) if number == 1 else answer
+            failed, result = call('answer_coach_request', {'requestId': found['requestId'], 'answer': sent})
+            self.assertEqual((failed, result['status']), (False, 'accepted'), result)
+            self.assertTrue(call('answer_coach_request', {'requestId': found['requestId'], 'answer': answer})[0])  # Only once.
+        self.backend.app.extensions['coach_jobs'][response.get_json()['job']['id']].join(20)
+        job = self.client.get(url).get_json()['job']
+        self.assertEqual((job['status'], job['claude'], kinds), ('done', None, ['frame', 'week', 'week', 'week']), job)
+        self.assertEqual(len(self.client.get('/api/coach/plan').get_json()['weeks']), 3)
+        self.assertEqual(self.client.get('/api/coach/usage').get_json()['calls'], 0)  # Claude reports no tokens.
+
+    def test_stopping_a_job_withdraws_the_request_from_claude(self):
+        self.plan_settings()
+        call = self.use_claude()
+        job = self.client.post('/api/coach/plan/create', json={}).get_json()['job']
+        _, found = call('next_coach_request')
+        stopped = self.client.post(f'/api/coach/plan/jobs/{job["id"]}/stop', json={}).get_json()['job']
+        self.assertEqual((stopped['status'], stopped['claude']), ('stopped', None))
+        thread = self.backend.app.extensions['coach_jobs'][job['id']]
+        thread.join(20)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(self.client.get('/api/coach/plan/create/' + job['id']).get_json()['job']['status'], 'stopped')
+        self.assertEqual(call('next_coach_request', {'waitSeconds': 0})[1]['status'], 'idle')
+        self.assertIn('nicht mehr offen', call('answer_coach_request', {'requestId': found['requestId'], 'answer': {}})[1])
+
+    def test_chat_with_claude_runs_in_the_background(self):
+        call = self.use_claude()
+        pending = self.client.post('/api/coach/chat', json={'message': 'Bin ich auf Kurs?'})
+        self.assertEqual((pending.status_code, pending.get_json()['messages']), (202, []))
+        self.assertEqual({k: pending.get_json()['pending'][k] for k in ('message', 'status', 'error')},
+                         {'message': 'Bin ich auf Kurs?', 'status': 'running', 'error': None})
+        self.assertEqual(self.client.post('/api/coach/chat', json={'message': 'Hallo?'}).status_code, 409)
+        _, found = call('next_coach_request')
+        self.assertEqual((found['kind'], found['context']['message']['text']), ('chat', 'Bin ich auf Kurs?'))
+        call('answer_coach_request', {'requestId': found['requestId'], 'answer': {'reply': 'Ja, weiter so.', 'change': None}})
+        self.join_chat()
+        view = self.client.get('/api/coach/chat').get_json()
+        self.assertEqual(([m['text'] for m in view['messages']], view['pending']), (['Bin ich auf Kurs?', 'Ja, weiter so.'], None))
+        # Withdrawn: nothing is saved and the next message can follow at once.
+        self.client.post('/api/coach/chat', json={'message': 'Doch nicht.'})
+        view = self.client.delete('/api/coach/chat/pending').get_json()
+        self.assertEqual((len(view['messages']), view['pending']), (2, None))
+        self.join_chat()
+        self.assertEqual(call('next_coach_request', {'waitSeconds': 0})[1]['status'], 'idle')
+
+    def test_a_chat_message_claude_never_fetches_fails_with_a_hint(self):
+        self.use_claude()
+        with patch('claude_bridge.WAIT_SECONDS', .05):
+            self.client.post('/api/coach/chat', json={'message': 'Hallo'})
+            self.join_chat()
+        view = self.client.get('/api/coach/chat').get_json()
+        self.assertEqual((view['messages'], view['pending']['status']), ([], 'failed'))
+        self.assertIn('nicht abgeholt', view['pending']['error'])
+        self.assertIsNone(self.client.delete('/api/coach/chat/pending').get_json()['pending'])
+
+    def test_changing_the_provider_ends_waiting_requests(self):
+        self.use_claude()
+        self.client.post('/api/coach/chat', json={'message': 'Hallo'})
+        for _ in range(200):
+            if self.client.get('/api/coach/chat').get_json()['pending']['claude']:
+                break
+            time.sleep(.02)
+        self.client.put('/api/ai-provider', json={'provider': 'openai', 'model': 'gpt-4.1-mini'})
+        self.join_chat()
+        self.assertIn('zurückgezogen', self.client.get('/api/coach/chat').get_json()['pending']['error'])
+        self.client.delete('/api/coach/chat')
+
+    def join_chat(self):
+        for thread in list(self.backend.app.extensions['coach_jobs'].values()):
+            thread.join(20)
+            self.assertFalse(thread.is_alive())
+
     def test_plan_creation_lays_out_phases_and_takes_over_three_weeks(self):
         self.assertEqual(self.client.post('/api/coach/plan/create', json={}).status_code, 400)  # No settings yet.
         self.plan_settings()
@@ -1306,7 +1429,7 @@ class CoachAPITests(unittest.TestCase):
         failing.generate.side_effect = ProviderError('Der AI-Provider ist derzeit nicht erreichbar.')
         self.chat(failing, {'message': 'Noch da?'}, 502)
         self.assertEqual(len(self.client.get('/api/coach/chat').get_json()['messages']), 4)  # Nothing half saved.
-        self.assertEqual(self.client.delete('/api/coach/chat').get_json(), {'messages': []})
+        self.assertEqual(self.client.delete('/api/coach/chat').get_json(), {'messages': [], 'pending': None})
         provider, calls = self.coach(self.reply('Neu hier.'))
         self.assertEqual(len(self.chat(provider, {'message': 'Neuer Chat'})['messages']), 2)
         self.assertEqual(calls[0]['history'], [])

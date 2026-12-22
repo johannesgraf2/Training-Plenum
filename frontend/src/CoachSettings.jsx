@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Select from './Select';
 import { SourceList } from './CoachOnboarding.jsx';
-import { KeyNotice, ProviderForm } from './CoachProvider';
+import { ProviderForm, testedText } from './CoachProvider';
 import { DateField, Field, ThresholdFields, Tiles, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { EventForm, EventList, WeekPanel, WindowEditor, fittedWish, planSports, weekDraft, weekProblem, weekValues } from './PlanSteps';
 import { GOALS, METRICS, SPORT_NAMES, STAGE_SPORTS, dateLabel, lastAEvent, newId, splitEvents, weeksLabel } from './coachOnboarding';
@@ -272,14 +272,13 @@ function ProviderSection({ ctx, provider, onProvider, messages }) {
   const [dirty, setDirty] = useState(false);
   const [version, setVersion] = useState(0);
   return <Section title="AI-Provider" intro="Deine Anfragen laufen über deinen eigenen Zugang und werden dort abgerechnet.">
-    <KeyNotice provider={provider} />
     <ProviderForm provider={provider} disabled={!!ctx.busy} request={ctx.request} run={ctx.run} dirty={dirty} showCost onEdit={() => setDirty(true)}
       onSaved={saved => { onProvider(saved); setDirty(false); setVersion(v => v + 1); ctx.saved('Provider-Einstellungen gespeichert.'); }}
-      onTested={() => ctx.saved('Verbindung zum Provider erfolgreich.')}
-      onRemoved={saved => { onProvider({ ...provider, ...saved, configured: false, keyLast4: null }); setDirty(false); ctx.saved('API Key entfernt.'); }}>
+      onTested={result => ctx.saved(testedText(result))}
+      onRemoved={saved => { onProvider({ ...provider, ...saved, configured: false, keyLast4: null }); setDirty(false); ctx.saved('Provider entfernt.'); }}>
       {messages}
     </ProviderForm>
-    <Usage apiBase={ctx.apiBase} version={version} />
+    {provider.provider !== 'claude' && <Usage apiBase={ctx.apiBase} version={version} />}
   </Section>;
 }
 
