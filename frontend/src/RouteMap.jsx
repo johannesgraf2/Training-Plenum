@@ -13,7 +13,11 @@ const formatTime = seconds => {
   return [Math.floor(value / 3600), Math.floor(value / 60) % 60, value % 60].map(n => String(n).padStart(2, '0')).join(':');
 };
 
-export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelectRecord = NOOP }) {
+// Share of the phone map that the sheet covers while it is up: 1 - 46svh / 82svh, the heights in ActivityPhone.css.
+const SHEET_SHARE = 1 - 46 / 82;
+
+/** With phone, only the map itself for ActivityPhone; "full" says that the sheet is pulled down, fitRequest asks to show the whole route again. */
+export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelectRecord = NOOP, phone = false, full = false, fitRequest = 0 }) {
   const route = useMemo(() => buildRoute(data), [data]);
   const pointsByRecord = useMemo(() => new Map(route.points.map(point => [point.record, point])), [route]);
   const record = selectedRecord || route.points[0]?.record;
@@ -23,6 +27,8 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
   const tilesRef = useRef(null);
   const cursorRef = useRef(null);
   const fitRef = useRef(null);
+  const fullRef = useRef(full);
+  fullRef.current = full;
   const [visible, setVisible] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [tileError, setTileError] = useState(false);
@@ -39,9 +45,10 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
 
   useEffect(() => {
     if (!visible || !host.current || !route.points.length) return;
-    const map = L.map(host.current, { scrollWheelZoom: false, attributionControl: true });
+    // Fingers zoom the phone map, so it needs no buttons; half steps let the route fill the small area.
+    const map = L.map(host.current, { scrollWheelZoom: false, attributionControl: true, ...(phone && { zoomControl: false, zoomSnap: 0.5 }) });
     mapRef.current = map;
-    map.zoomControl.setPosition('topleft');
+    if (!phone) map.zoomControl.setPosition('topleft');
     const tiles = L.tileLayer(process.env.REACT_APP_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
       maxZoom: 19,
@@ -53,15 +60,21 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
     tiles.on('tileerror', () => setTileError(true));
     tiles.addTo(map);
     tilesRef.current = tiles;
-    L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+    if (!phone) L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
     const bounds = L.latLngBounds(route.points.map(point => point.position));
-    const fit = () => map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15, animate: false });
+    // On the phone the route stays clear of the round buttons above and the sheet below.
+    const fit = animate => map.fitBounds(bounds, phone
+      ? { paddingTopLeft: [32, 72], paddingBottomRight: [32, 52 + (fullRef.current ? 0 : host.current.clientHeight * SHEET_SHARE)], maxZoom: 17, animate: !!animate }
+      : { padding: [32, 32], maxZoom: 15, animate: false });
     fitRef.current = fit;
     route.segments.forEach(segment => {
       if (segment.length < 2) return;
       // A pale casing keeps the actual trace visible over roads and place labels.
       L.polyline(segment, { color: 'white', weight: 7, opacity: 0.9, interactive: false }).addTo(map);
-      L.polyline(segment, { color: '#c2410c', weight: 4, opacity: 0.9 }).addTo(map).on('click', event => {
+      const line = L.polyline(segment, { color: '#c2410c', weight: 4, opacity: 0.9 }).addTo(map);
+      // Fingers need more than the thin line: on the phone an invisible wide one takes the taps.
+      const target = phone ? L.polyline(segment, { weight: 28, opacity: 0 }).addTo(map) : line;
+      target.on('click', event => {
         const index = nearestPointIndex(route.points, event.latlng);
         if (index >= 0) onSelectRecord(route.points[index].record);
       });
@@ -90,7 +103,7 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
       cursorRef.current = null;
       fitRef.current = null;
     };
-  }, [route, visible, onSelectRecord]);
+  }, [route, visible, onSelectRecord, phone]);
 
   useEffect(() => {
     const cursor = cursorRef.current;
@@ -100,6 +113,11 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
     if (current) cursor.setLatLng(current.position);
   }, [current, visible, onSelectRecord]);
   useEffect(() => { mapRef.current?.invalidateSize({ pan: false }); }, [expanded]);
+  const firstFit = useRef(true);
+  useEffect(() => {
+    if (firstFit.current) { firstFit.current = false; return; }
+    fitRef.current?.(true);
+  }, [full, fitRequest]);
 
   if (!route.points.length) return <section className="activity-section route-empty"><h2>Strecke</h2><p>Diese Aktivität enthält keine GPS-Positionen. Eine Route kann deshalb nicht angezeigt werden.</p></section>;
   const goTo = index => {
@@ -110,6 +128,19 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
     const map = mapRef.current;
     if (map) map.setView(L.latLngBounds(route.points.map(point => point.position)).getCenter(), 5);
   };
+
+  if (phone) return <section className={`phone-map${full ? ' phone-map-full' : ''}`} aria-label="GPS-Strecke">
+    <div ref={host} className="route-map" role="region" aria-label="OpenStreetMap mit aufgezeichneter Route" />
+    <div className="phone-map-notes">
+      {tileError && <p role="status">Karte unvollständig geladen. <button type="button" onClick={() => { setTileError(false); tilesRef.current?.redraw(); }}>Erneut laden</button></p>}
+      {selectedRecord && current && <p className="phone-map-point">{[
+        formatTime(record.time),
+        Number.isFinite(record.distance) && `${formatNumber(record.distance / 1000, 2)} km`,
+        Number.isFinite(record.hr) && `${record.hr} bpm`,
+        Number.isFinite(record.power) && `${record.power} W`,
+      ].filter(Boolean).join(' · ')}</p>}
+    </div>
+  </section>;
 
   return <section className="activity-section route-section" aria-label="GPS-Strecke">
     <div className="route-heading"><div><h2>Deine Strecke</h2></div>

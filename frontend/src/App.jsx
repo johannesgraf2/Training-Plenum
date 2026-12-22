@@ -142,8 +142,9 @@ export default function App() {
   const [narrow, setNarrowState] = useState(() => { try { return window.localStorage.getItem(NARROW_KEY) === '1'; } catch { return false; } });
   const setNarrow = value => { setNarrowState(value); try { window.localStorage.setItem(NARROW_KEY, value ? '1' : '0'); } catch { /* Private mode: applies for this visit only. */ } };
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
-  // The phone shows one week at a time: a strip of its seven days, then the days one below the other.
-  const phoneCalendar = useMediaQuery('(max-width: 700px)');
+  // The phone shows one week at a time (a strip of its seven days, then the days one below the other)
+  // and activities as a map with a sheet of stats over it.
+  const phone = useMediaQuery('(max-width: 700px)');
   const [calWeekStart, setCalWeekStart] = useState(() => mondayOf(new Date()));
   const [calDay, setCalDay] = useState(() => localDate(new Date()));
   const calSwipe = useRef(null);
@@ -373,7 +374,7 @@ export default function App() {
     const carriesWorkout = event => Array.from(event.dataTransfer.types || []).includes(WORKOUT_DRAG_TYPE);
     const free = !cell.plans.length && !cell.activities.length;
     return (
-      <div key={key} className={`calendar-day${isToday ? ' today' : ''}${dropDate === cellDate ? ' calendar-drop-target' : ''}${phoneCalendar && calDay === cellDate ? ' selected' : ''}`}
+      <div key={key} className={`calendar-day${isToday ? ' today' : ''}${dropDate === cellDate ? ' calendar-drop-target' : ''}${phone && calDay === cellDate ? ' selected' : ''}`}
         data-date={cellDate} role="group" aria-label={`Kalendertag ${fmt.dateFull(cell.date)}`}
         onDragOver={event => {
           if (!carriesWorkout(event)) return;
@@ -389,7 +390,7 @@ export default function App() {
         <div className="calendar-day-header">
           <span className="calendar-day-weekday" aria-hidden="true">{WEEKDAYS[ci]}</span>
           <span className="calendar-day-number">{cell.day === 1 ? `1. ${cell.date.toLocaleDateString('de-DE', { month: 'short' })}` : cell.day}</span>
-          {phoneCalendar && free && <span className="calendar-day-free">frei</span>}
+          {phone && free && <span className="calendar-day-free">frei</span>}
           <ReadinessBadge day={whoopDays[cellDate]} />
           <button type="button" className="calendar-add-workout"
             aria-label={`Workout am ${cell.date.toLocaleDateString('de-DE')} planen`}
@@ -483,7 +484,7 @@ export default function App() {
         onPage={id => { setPage(id); setSelected(null); window.location.hash = ''; window.scrollTo(0, 0); }}
         onOpenActivity={openActivity} onOpenHub={openHub} onOpenWhoop={() => setShowWhoop(true)} onOpenRemote={() => setShowRemote(true)} />
       <div className="app-rahmen">
-      <Topbar onMenu={() => setMenuOpen(true)} title={selected ? selected.title : PAGE_TITLES[page]} parent={selected ? PAGE_TITLES[page] : null}
+      {!(phone && selected) && <Topbar onMenu={() => setMenuOpen(true)} title={selected ? selected.title : PAGE_TITLES[page]} parent={selected ? PAGE_TITLES[page] : null}
         onParent={() => { setSelected(null); window.location.hash = ''; }}>
         {!selected && (page === 'home' || page === 'calendar') && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
         {!selected && page === 'dashboard' && <button type="button" className="knopf" onClick={() => openHub()}><Icon name="activity" size={16} /><span>Daten importieren</span></button>}
@@ -491,7 +492,7 @@ export default function App() {
           onSaved={(saved, changed) => { setUser(saved); if (changed) { setProfileVersion(v => v + 1); showToast('Profil gespeichert.'); } }}
           onOpenCoachProfile={() => openCoachSettings('events')} onOpenWhoop={() => setShowWhoop(true)} onOpenGarmin={() => openHub('garmin')}
           onOpenRemote={() => setShowRemote(true)} />
-      </Topbar>
+      </Topbar>}
 
       {loading && <p role="status" className="app-notice">Aktivitäten werden geladen…</p>}
       {loadError && <div role="alert" className="app-notice app-notice-error">{loadError} <button type="button" onClick={() => window.location.reload()}>Erneut versuchen</button></div>}
@@ -501,8 +502,8 @@ export default function App() {
         <button type="button" onClick={() => openHub('files')}>Dateien importieren</button></p>}
       <main className={`app-main${page === 'calendar' && !selected ? ' app-main-wide' : ''}`}>
         {selected ? (
-          <div className="activity-page">
-            <ActivityDetail key={selected.id} activity={selected} apiBase={API} onDelete={deleteActivity}
+          <div className={`activity-page${phone ? ' activity-page-phone' : ''}`}>
+            <ActivityDetail key={selected.id} activity={selected} apiBase={API} phone={phone} onDelete={deleteActivity}
               onBack={() => { setSelected(null); window.location.hash = ''; }} />
           </div>
         ) : page === 'home' ? (
@@ -511,7 +512,7 @@ export default function App() {
             onEditGoal={() => openCoachSettings('events')} bestEffortsYear={calMonth.getFullYear()}
             whoopDays={whoopDays} onOpenWhoop={() => setShowWhoop(true)} onOpenCoach={openCoachPlan} onStartOnboarding={startOnboarding}
             today={today} onOpenCheckIn={() => setCheckInOpen(true)} user={user} />
-        ) : page === 'calendar' && phoneCalendar ? (() => {
+        ) : page === 'calendar' && phone ? (() => {
           const last = addDays(calWeekStart, 6), middle = addDays(calWeekStart, 3);
           const month = date => date.toLocaleDateString('de-DE', { month: 'short' });
           const span = `${calWeekStart.getDate()}. ${calWeekStart.getMonth() === last.getMonth() ? '' : `${month(calWeekStart)} `}– ${last.getDate()}. ${month(last)}`;

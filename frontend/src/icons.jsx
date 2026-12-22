@@ -34,6 +34,8 @@ const PATHS = {
   band: <><path d="M7 4h10v16H7ZM7 9h10M7 15h10" /></>,
   link: <path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  more: <path strokeWidth="2.8" d="M5 12h.01M12 12h.01M19 12h.01" />,
+  fit: <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   leiste: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M9.500 5v14" /></>,
   user: <><circle cx="12" cy="8.500" r="3.500" /><path d="M5 20c.8-3.600 3.500-5.500 7-5.500s6.200 1.900 7 5.500" /></>,
