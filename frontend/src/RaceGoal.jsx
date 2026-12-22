@@ -55,8 +55,8 @@ function Timeline({ date }) {
   </div>;
 }
 
-// The race goal follows the A event of the coach (edited in its settings); the start page shows it with an optional photo.
-export default function RaceGoal({ apiBase, onEdit, photo }) {
+// The race goal follows the A event (edited in the coach settings, without AI features in EventsDialog); the start page shows it with an optional photo.
+export default function RaceGoal({ apiBase, version = 0, onEdit, photo }) {
   const [state, setState] = useState({ status: 'loading' });
   const [photoError, setPhotoError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,7 +71,7 @@ export default function RaceGoal({ apiBase, onEdit, photo }) {
       })
       .catch(error => { if (active) setState({ status: 'error', error: error.message }); });
     return () => { active = false; };
-  }, [apiBase]);
+  }, [apiBase, version]);
 
   async function changePhoto(action) {
     setBusy(true); setPhotoError('');

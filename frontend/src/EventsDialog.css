@@ -1,0 +1,4 @@
+/* The event form keeps the look it has in the coach settings; the dialog brings the spacing. */
+.events-dialog .ai-coach { max-width: none; padding: 0; }
+.events-dialog .onboarding-event-form { margin: 0; padding: 0; border: 0; background: none; }
+.events-dialog .onboarding-event-form > h3:first-child { margin-top: 0; }

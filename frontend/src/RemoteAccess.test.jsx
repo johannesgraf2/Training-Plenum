@@ -115,3 +115,11 @@ test('uses the page address when opened through the tailnet and closes with Esca
   await act(async () => host.querySelector('[role="dialog"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   expect(onClose).toHaveBeenCalled();
 });
+
+test('without AI features only the remote access is left', async () => {
+  await act(async () => root.render(<RemoteAccess apiBase="" ai={false} onClose={onClose} />));
+  expect(host.querySelector('h2').textContent).toBe('Fernzugriff');
+  expect(host.textContent).toContain('Von unterwegs öffnen');
+  expect(host.textContent).not.toContain('Claude');
+  expect(global.fetch.mock.calls.some(([url]) => url.includes('/api/mcp'))).toBe(false);
+});

@@ -8,6 +8,7 @@ from jsonschema import Draft202012Validator
 
 DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 DAY_NAMES = dict(zip(DAYS, ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']))
+AI_OFF = 'Die AI-Features sind ausgeschaltet. Einschalten: in Training Plēnum oben rechts auf deinen Namen, dann „AI-Features“.'
 
 
 class CoachError(ValueError):

@@ -23,7 +23,7 @@
 .onboarding-segments, .onboarding-yesno { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 12px; }
 .onboarding-yesno > span { min-width: 90px; font-size: 12px; font-weight: 600; }
 .ai-coach .onboarding-segments button[aria-checked="true"], .ai-coach .onboarding-yesno button[aria-checked="true"], .ai-coach .onboarding-priorities button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-bg); color: var(--fg-1e293b); }
-.onboarding-priorities { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.onboarding-priorities { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 8px 0 12px; }
 .ai-coach .onboarding-priorities button { display: flex; flex-direction: column; gap: 4px; text-align: left; }
 .onboarding-priorities small { font-weight: 400; color: var(--fg-64748b); line-height: 1.4; }
 
@@ -147,6 +147,9 @@
   .onboarding-header { margin: -18px -16px 16px; padding: 14px 16px 12px; top: -18px; }
   .onboarding-footer { margin: 20px -16px 0; padding: 12px 16px; }
   .onboarding-window { margin-left: 0; flex-wrap: wrap; }
+  .onboarding-events li { flex-wrap: wrap; }
+  .onboarding-events li > div { flex-basis: calc(100% - 40px); }
+  .onboarding-events li > div + button { margin-left: 34px; }
   .onboarding-day-head strong { min-width: 0; }
   .onboarding-duration { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

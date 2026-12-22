@@ -56,6 +56,16 @@ Die früheren Tabs gehen darin auf: Woche, Saison und Rückblick im Plan, Athlet
 
 **Bestandsdaten:** Laufende und kommende Trainingsblöcke aus der Zeit vor den Phasen erscheinen als Phasen eines Plans (`plan.frame.source: "adopted"`), zusammen mit den Blöcken des Saisonplans, die danach noch offen sind. Diese bekommen den vorgeschlagenen Rhythmus ihres Typs und den Wunschumfang als Zielstunden. Fehlen `plan.settings`, beginnen sie mit dem Saisonstart (bzw. dem ersten dieser Blöcke) und enden mit dem letzten Block; Nachplanen steht auf `afterReview`. Die Übernahme geschieht beim Lesen und wird mit der nächsten Änderung gespeichert; der Saisonplan bleibt als Datensatz erhalten. Ein Onboarding gibt es nur ohne Plan: Ohne laufenden oder kommenden Block (auch bei einem Saisonplan, dessen erster Block nie angelegt wurde) und nach **Plan beenden** startet es über die Karte in Heute.
 
+## AI-Features ausschalten
+
+Der Schalter **AI-Features** im Menü oben rechts (`aiEnabled` in `PUT /api/user`, gilt auf allen Geräten) blendet alles aus, was mit KI zu tun hat: AI Coach, Onboarding, Morgen-Check-in, Trainingsphase und Zeitplan, den Hinweis bei schlechter Erholung und die Einrichtung von Claude. Der Server hält sich ebenfalls daran:
+
+- Anfragen an OpenAI oder Claude werden abgelehnt. Eine laufende Planung endet mit einer Meldung, ihre Antwort wird nicht gespeichert.
+- `/mcp` beantwortet Claude jede Anfrage mit einem Fehler. Token und Freigaben bleiben erhalten.
+- Mit **Behalten** fixierte Einheiten lassen sich verschieben, ändern und löschen, denn die Sperre schützt nur vor dem Coach.
+
+Schon geplante Einheiten bleiben im Kalender. Wettkämpfe werden ohne Coach im Dialog **Wettkämpfe und Ziele** gepflegt (dieselben Daten wie **Einstellungen → Events & Ziele**). Beim Einschalten ist alles wieder da.
+
 ## Architektur und Speicherung
 
 | Modul | Verantwortung |

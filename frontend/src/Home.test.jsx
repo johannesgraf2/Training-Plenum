@@ -150,6 +150,21 @@ test('events count the weeks left, and the plan shows its phase, the week focus 
   expect(onOpenCoach).toHaveBeenCalledTimes(1);
 });
 
+test('without AI features the events stay, the plan and the hint for a hard session go', async () => {
+  coachEvents = [{ id: 'e1', title: 'Testrennen', sport: 'run', subtype: null, priority: 'B', startDate: '2026-02-05', endDate: '2026-02-05', distanceKm: null, targetSeconds: null, elevationM: null }];
+  coachPlan = { frame: null, settings: null, phases: [], events: [], weeks: [] };
+  const props = { whoopDays: { '2026-01-28': { readiness: 25, band: 'red', confidence: 'reliable' } },
+    plannedWorkouts: [{ id: 'w', name: 'Intervalle', sport: 'ride', date: '2026-01-28', steps: [powerStep('interval', 300, 300)] }] };
+  await renderHome(props);
+  expect(container.querySelector('.recovery-hint')).not.toBeNull();
+  expect(container.querySelector('#home-phase')).not.toBeNull();
+  await renderHome({ ...props, ai: false });
+  expect(container.querySelector('.recovery-hint')).toBeNull();
+  expect(container.querySelector('#home-phase')).toBeNull();
+  expect(container.querySelectorAll('.home-events li')).toHaveLength(1);
+  expect(button('Workout öffnen')).toBeDefined();
+});
+
 test('without a plan the training phase invites to create one', async () => {
   coachPlan = { frame: null, settings: null, phases: [], events: [], weeks: [] };
   coachEvents = [];

@@ -184,6 +184,8 @@ In beiden Fällen gilt:
 
 Der API-Key wird verschlüsselt gespeichert. Den Schlüssel dafür legt das Programm beim ersten Start in `.run/ai-encryption-key.txt` an. **Diese Datei getrennt von der Datenbank sichern**, sonst ist der gespeicherte API-Key nach einer Wiederherstellung nicht mehr lesbar.
 
+**Lieber ohne KI?** Im Menü oben rechts (dein Name) schaltet **AI-Features** alles auf einmal aus: AI Coach, Check-ins, Vorschläge auf der Startseite und den Zugang für Claude. Danach geht keine Anfrage mehr an einen KI-Anbieter. Kalender, Workout-Vorlagen, Wettkämpfe und Export bleiben, du planst selbst. Pläne, Einstellungen und Verbindungen sind beim Einschalten wieder da.
+
 Alle Details zur Einrichtung: [AI-COACH.md](AI-COACH.md)
 
 ## Von unterwegs und mit Claude
@@ -318,7 +320,7 @@ Die Tests nutzen eine temporäre Datenbank und verändern keine eigenen Aktivit�
 | Methode | Endpunkt | Zweck |
 |---------|----------|-------|
 | GET | `/api/health` | Läuft der Server? |
-| GET / PUT | `/api/user` | Profil, FTP und max. Herzfrequenz |
+| GET / PUT | `/api/user` | Profil, FTP, max. Herzfrequenz und der Schalter `aiEnabled` für die AI-Features |
 | GET | `/api/activities` | Alle Aktivitäten |
 | GET / PUT / DELETE | `/api/activities/:id` | Eine Aktivität ansehen, ändern, löschen |
 | GET | `/api/activities/previews?ids=` | Streckenumriss, kleiner Verlauf und Belastung für die Liste |

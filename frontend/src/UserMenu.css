@@ -41,3 +41,5 @@
 .user-menu-link { display: flex; justify-content: space-between; width: 100%; margin-top: 14px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--bd-e2e8f0); background: transparent; color: var(--fg-1e40af); font-size: 12px; font-weight: 600; text-align: left; }
 .user-menu-link:hover { color: var(--fg-1e3a8a); }
 @media (max-width: 640px) { .user-menu-name{ display: none; } }
+.user-menu-ai { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 12px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.user-menu-ai small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--muted); }

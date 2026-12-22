@@ -51,6 +51,7 @@ class User(db.Model):
     sport = db.Column(db.String(50), default='cycling')
     ftp = db.Column(db.Float)
     max_hr = db.Column(db.Float)
+    ai_enabled = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     activities = db.relationship('Activity', backref='user', lazy=True)
 
@@ -58,7 +59,7 @@ class User(db.Model):
         return {
             'id': self.id, 'email': self.email, 'name': self.name,
             'age': self.age, 'weight': self.weight, 'sport': self.sport,
-            'ftp': self.ftp, 'maxHr': self.max_hr
+            'ftp': self.ftp, 'maxHr': self.max_hr, 'aiEnabled': bool(self.ai_enabled)
         }
 
 
@@ -188,6 +189,8 @@ def initialize_database():
             for column in ('ftp', 'max_hr'):
                 if column not in user_columns:
                     connection.execute(text(f'ALTER TABLE user ADD COLUMN {column} FLOAT'))
+            if 'ai_enabled' not in user_columns:
+                connection.execute(text('ALTER TABLE user ADD COLUMN ai_enabled BOOLEAN NOT NULL DEFAULT 1'))
             if 'analytics_at' not in {column['name'] for column in inspect(connection).get_columns('whoop_account')}:
                 connection.execute(text('ALTER TABLE whoop_account ADD COLUMN analytics_at DATETIME'))
             if 'ai_provider_settings' in inspect(connection).get_table_names() and 'reasoning_effort' not in {
@@ -500,6 +503,14 @@ def health():
     return jsonify({'status': 'ok', 'version': '1.0.0'})
 
 
+def ai_enabled():
+    """The switch "AI-Features" in the settings. Off: no request to an AI provider and no answer to Claude."""
+    return db.session.query(User.ai_enabled).filter_by(id=DEMO_USER_ID).scalar() is not False
+
+
+app.extensions['ai_enabled'] = ai_enabled
+
+
 @app.route('/api/user', methods=['GET'])
 def get_user():
     u = User.query.get(DEMO_USER_ID)
@@ -528,7 +539,7 @@ def saved_workout(workout_id):
     row = PlannedWorkout.query.filter_by(id=workout_id, user_id=DEMO_USER_ID).first()
     if row is None:
         return jsonify({'error': 'Dieses Workout wurde nicht gefunden.'}), 404
-    if row.locked:
+    if row.locked and ai_enabled():  # Locks only guard against the coach and are released there.
         return jsonify({'error': 'Diese Einheit ist gesperrt. Bitte zuerst im AI Coach entsperren.'}), 409
     if request.method == 'DELETE':
         db.session.delete(row)
@@ -711,13 +722,18 @@ def update_user():
             return jsonify({'error': f'{field}: Bitte einen Wert zwischen {lower} und {upper} eingeben.'}), 400
     if data.get('age') is not None and data['age'] != int(data['age']):
         return jsonify({'error': 'age: Bitte ein ganzzahliges Alter eingeben.'}), 400
+    if 'aiEnabled' in data and not isinstance(data['aiEnabled'], bool):
+        return jsonify({'error': 'aiEnabled: Bitte true oder false senden.'}), 400
     if 'name' in data: u.name = data['name']
     if 'age' in data: u.age = data['age']
     if 'weight' in data: u.weight = data['weight']
     if 'sport' in data: u.sport = data['sport']
     if 'ftp' in data: u.ftp = data['ftp']
     if 'maxHr' in data: u.max_hr = data['maxHr']
+    if 'aiEnabled' in data: u.ai_enabled = data['aiEnabled']
     db.session.commit()
+    if data.get('aiEnabled') is False:
+        BRIDGE.cancel()  # Requests still waiting for Claude.
     return jsonify(u.to_dict())
 
 
@@ -1115,6 +1131,7 @@ def load_effort_rows():
     return result
 
 
+from claude_bridge import BRIDGE
 from remote_access import register_remote_access, start_claude_port
 from coach_api import register_coach
 from appearance import register_appearance

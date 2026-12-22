@@ -90,6 +90,18 @@ class McpTests(unittest.TestCase):
     def allow_write(self, value=True):
         self.assertEqual(self.client.put('/api/mcp/settings', json={'allowWrite': value}).status_code, 200)
 
+    def test_without_ai_features_claude_gets_no_data_until_they_are_on_again(self):
+        token = self.token()
+        self.client.put('/api/user', json={'aiEnabled': False})
+        self.addCleanup(self.client.put, '/api/user', json={'aiEnabled': True})
+        for method, params in (('initialize', {'protocolVersion': '2025-06-18'}), ('tools/list', None),
+                               ('tools/call', {'name': 'get_training_overview', 'arguments': {}})):
+            answer = self.rpc(method, params, token).get_json()
+            self.assertNotIn('result', answer)
+            self.assertIn('AI-Features sind ausgeschaltet', answer['error']['message'])
+        self.client.put('/api/user', json={'aiEnabled': True})
+        self.assertIn('result', self.rpc('tools/list', token=token).get_json())  # The token still works.
+
     # ─── Requests of the AI Coach (the whole way with a plan is in test_coach_api.py) ───
 
     def test_coach_tools_need_claude_as_provider_but_no_write_permission(self):

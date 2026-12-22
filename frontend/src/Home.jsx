@@ -218,7 +218,7 @@ function Schedule({ plan, todayKey, onEditEvents, onOpenCoach }) {
 }
 
 export default function Home({ apiBase, activities, plannedWorkouts, workoutLoadError, onReloadWorkouts, onOpenActivity, onOpenWorkout, onEditGoal, bestEffortsYear,
-  whoopDays = {}, onOpenWhoop, onOpenCoach, onStartOnboarding, today: day = null, onOpenCheckIn, onAllActivities, user = null }) {
+  whoopDays = {}, onOpenWhoop, onOpenCoach, onStartOnboarding, today: day = null, onOpenCheckIn, onAllActivities, user = null, ai = true, eventsVersion = 0 }) {
   const appearance = useAppearance(apiBase);
   const today = new Date();
   const todayKey = localDate(today);
@@ -252,15 +252,16 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
     return () => { active = false; };
   }, [apiBase, recentIds]);
 
-  // Plan phases and events come from the AI coach; without it these sections stay away.
+  // Plan phases and events come from the AI coach; without it these sections stay away. With the AI features off the
+  // events remain, they count the weeks to a race for athletes who plan themselves, too.
   const [coach, setCoach] = useState({ plan: null, events: null });
   useEffect(() => {
     let active = true;
     const load = path => fetch(`${apiBase}${path}`).then(response => (response.ok ? response.json() : null)).catch(() => null);
-    Promise.all([load(`/api/coach/plan/weeks?timezone=${encodeURIComponent(timezone())}`), load('/api/coach/events')])
+    Promise.all([ai ? load(`/api/coach/plan/weeks?timezone=${encodeURIComponent(timezone())}`) : null, load('/api/coach/events')])
       .then(([plan, events]) => { if (active) setCoach({ plan, events: events?.events || null }); });
     return () => { active = false; };
-  }, [apiBase]);
+  }, [apiBase, ai, eventsVersion]);
 
   const weekActs = week.flatMap(day => day.acts);
   const done = week.reduce((sum, day) => sum + day.done, 0);
@@ -277,7 +278,7 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
   const restDay = !todayPlans.length && !todayActs.length;
   const tomorrowPlans = plannedWorkouts.filter(w => w.date === tomorrowKey);
   const coachIds = new Set((day?.sessions || []).filter(session => session.source === 'coach').map(session => session.id));
-  const hint = planningHint(whoopDays[todayKey], todayKey, plannedWorkouts);
+  const hint = ai ? planningHint(whoopDays[todayKey], todayKey, plannedWorkouts) : null;
 
   const lede = todayPlans.length ? <>Heute steht <strong>{todayPlans[0].name || 'ein Workout'}</strong> auf dem Plan.</>
     : todayActs.length ? <>Heute hast du schon {todayActs.length === 1 ? 'eine Einheit' : `${todayActs.length} Einheiten`} absolviert.</>
@@ -348,7 +349,7 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
       </div>
 
       <aside className="home-side">
-        <RaceGoal apiBase={apiBase} onEdit={onEditGoal} photo={imageUrl(apiBase, appearance.raceGoalImage)} />
+        <RaceGoal apiBase={apiBase} version={eventsVersion} onEdit={onEditGoal} photo={imageUrl(apiBase, appearance.raceGoalImage)} />
         <RecoveryTile days={whoopDays} todayKey={todayKey} onOpenWhoop={onOpenWhoop} />
         <div className="home-card"><BestEfforts apiBase={apiBase} activities={activities} viewedYear={bestEffortsYear} onOpenActivity={onOpenActivity} /></div>
       </aside>

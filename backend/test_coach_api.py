@@ -414,6 +414,48 @@ class CoachAPITests(unittest.TestCase):
         self.confirm(proposal)
         self.assertTrue(self.client.get('/api/workouts').json[0]['locked'])
 
+    # ─── The switch "AI-Features" ───
+
+    def switch_ai(self, on):
+        response = self.client.put('/api/user', json={'aiEnabled': on})
+        self.assertEqual((response.status_code, response.get_json()['aiEnabled']), (200, on))
+        self.addCleanup(self.client.put, '/api/user', json={'aiEnabled': True})
+
+    def test_without_ai_nothing_reaches_the_provider_and_locked_sessions_are_free(self):
+        identity = self.week_plan()['sessions'][0]['id']
+        self.client.put(f'/api/workouts/{identity}/lock', json={'locked': True})
+        self.assertEqual(self.client.put('/api/user', json={'aiEnabled': 'nein'}).status_code, 400)
+        self.switch_ai(False)
+        with patch('coach_api.get_provider') as provider:
+            for path, body in (('/api/coach/chat', {'message': 'Hallo?'}), ('/api/ai-provider/test', {})):
+                response = self.client.post(path, json=body)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('AI-Features sind ausgeschaltet', response.get_json()['error'])
+            provider.assert_not_called()
+        # The plan stays in the calendar; the athlete moves and deletes its sessions, kept ones too.
+        workout = self.client.get('/api/workouts').json[0]
+        moved = self.client.put('/api/workouts/' + identity, json={**{k: v for k, v in workout.items() if k not in ('id', 'locked')}, 'name': 'Meine Einheit'})
+        self.assertEqual((moved.status_code, moved.get_json()['name']), (200, 'Meine Einheit'))
+        self.switch_ai(True)
+        self.assertEqual(self.client.delete('/api/workouts/' + identity).status_code, 409)
+        self.switch_ai(False)
+        self.assertEqual(self.client.delete('/api/workouts/' + identity).status_code, 204)
+
+    def test_an_answer_that_arrives_after_switching_off_is_not_used(self):
+        self.plan_settings()
+        planner, _ = self.planner()
+
+        class SlowProvider:
+            def generate(_, *args, **options):
+                answer = planner.generate(*args, **options)
+                self.client.put('/api/user', json={'aiEnabled': False})
+                return answer
+        self.addCleanup(self.client.put, '/api/user', json={'aiEnabled': True})
+        job = self.create(SlowProvider())
+        self.assertEqual(job['status'], 'failed', job)
+        self.assertIn('AI-Features sind ausgeschaltet', job['error'])
+        self.assertEqual(self.client.get('/api/coach/plan').get_json()['weeks'], {})
+
     def test_context_change_invalidates_proposal(self):
         self.block()
         proposal, _ = self.propose({'kind': 'week', 'week': self.week}, {'week': self.week, 'targetHours': 1, 'focus': 'Basis', 'hinweise': [], 'sessions': [self.session()]})
@@ -1047,6 +1089,20 @@ class CoachAPITests(unittest.TestCase):
         thread.join(20)
         self.assertFalse(thread.is_alive())
         self.assertEqual(self.client.get('/api/coach/plan/create/' + job['id']).get_json()['job']['status'], 'stopped')
+        self.assertEqual(call('next_coach_request', {'waitSeconds': 0})[1]['status'], 'idle')
+        self.assertIn('nicht mehr offen', call('answer_coach_request', {'requestId': found['requestId'], 'answer': {}})[1])
+
+    def test_switching_ai_off_withdraws_the_request_from_claude(self):
+        self.plan_settings()
+        call = self.use_claude()
+        job = self.client.post('/api/coach/plan/create', json={}).get_json()['job']
+        _, found = call('next_coach_request')
+        self.switch_ai(False)
+        self.backend.app.extensions['coach_jobs'][job['id']].join(20)
+        failed = self.client.get('/api/coach/plan/create/' + job['id']).get_json()['job']
+        self.assertEqual(failed['status'], 'failed')
+        self.assertIn('AI-Features sind ausgeschaltet', failed['error'])
+        self.switch_ai(True)
         self.assertEqual(call('next_coach_request', {'waitSeconds': 0})[1]['status'], 'idle')
         self.assertIn('nicht mehr offen', call('answer_coach_request', {'requestId': found['requestId'], 'answer': {}})[1])
 

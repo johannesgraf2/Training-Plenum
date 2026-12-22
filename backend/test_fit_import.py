@@ -263,6 +263,21 @@ class FitTests(unittest.TestCase):
         self.backend.initialize_database()
         self.assertEqual(self.upload(fit_fixture()).status_code, 201)
 
+    def test_databases_from_before_the_ai_switch_start_with_it_on(self):
+        with self.backend.app.app_context():
+            self.backend.db.session.remove()
+            self.backend.db.engine.dispose()
+        connection = sqlite3.connect(self.root / 'test.db')
+        connection.execute('ALTER TABLE user DROP COLUMN ai_enabled')
+        connection.commit()
+        connection.close()
+        self.backend.initialize_database()
+        self.assertIs(self.client.get('/api/user').json['aiEnabled'], True)
+        self.assertIs(self.client.put('/api/user', json={'aiEnabled': False}).json['aiEnabled'], False)
+        self.addCleanup(self.client.put, '/api/user', json={'aiEnabled': True})
+        self.backend.initialize_database()
+        self.assertIs(self.client.get('/api/user').json['aiEnabled'], False)  # A restart keeps the choice.
+
     def test_older_table_gets_recordings_as_last_column_without_losing_data(self):
         # Older databases kept fit_details and created_at behind time_series (see Activity.time_series).
         created = self.upload(fit_fixture()).json

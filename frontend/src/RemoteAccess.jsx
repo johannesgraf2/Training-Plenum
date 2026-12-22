@@ -51,7 +51,7 @@ function tailscaleText(tailscale) {
   return [`verbunden als ${tailscale.dnsName}`, 'ok'];
 }
 
-function Tailscale({ remote, onRefresh, busy }) {
+function Tailscale({ remote, ai, onRefresh, busy }) {
   const { tailscale, commands } = remote;
   const [text, tone] = tailscaleText(tailscale);
   return <section className="remote-section" aria-labelledby="remote-tailscale">
@@ -62,7 +62,7 @@ function Tailscale({ remote, onRefresh, busy }) {
       <Row label="Freigabe im Tailnet" tone={remote.appServed ? 'ok' : undefined}>{remote.appServed ? 'aktiv' : 'aus'}</Row>
     </dl>
     {remote.appPublic && <div className="whoop-warning" role="alert">
-      <p>Tailscale Funnel stellt die App selbst ins Internet. Training Plēnum blockt dort alles außer dem Claude-Zugang, schalte es trotzdem ab und gib die App danach wieder nur im Tailnet frei:</p>
+      <p>Tailscale Funnel stellt die App selbst ins Internet. Training Plēnum blockt dort alles{ai ? ' außer dem Claude-Zugang' : ''}, schalte es trotzdem ab und gib die App danach wieder nur im Tailnet frei:</p>
       <Copyable text="tailscale funnel reset" />
     </div>}
     {remote.appUrl && <Copyable label="Auf dem Handy in der Tailscale-App verbinden, dann im Browser öffnen:" text={remote.appUrl} />}
@@ -148,7 +148,8 @@ function ClaudeApps({ apiBase, status, remote, run, busy }) {
   </section>;
 }
 
-export default function RemoteAccess({ apiBase = '', onClose }) {
+/** ai: without the AI features only the way in from elsewhere is left. */
+export default function RemoteAccess({ apiBase = '', ai = true, onClose }) {
   const [status, setStatus] = useState(null);
   const [remote, setRemote] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -156,8 +157,9 @@ export default function RemoteAccess({ apiBase = '', onClose }) {
   const closeButton = useRef(null);
 
   const load = useCallback(async () => {
+    if (!ai) return;
     try { setStatus(await request(apiBase, '/api/mcp')); } catch (e) { setError(e.message); }
-  }, [apiBase]);
+  }, [apiBase, ai]);
   const check = useCallback(async (refresh = false) => {
     try { setRemote(await request(apiBase, `/api/remote-access${refresh ? '?refresh=1' : ''}`)); } catch (e) { setError(e.message); }
   }, [apiBase]);
@@ -178,12 +180,12 @@ export default function RemoteAccess({ apiBase = '', onClose }) {
   return <div className="batch-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
     <section className="batch-dialog remote-dialog" role="dialog" aria-modal="true" aria-labelledby="remote-title" onKeyDown={keys}>
       <header className="batch-header">
-        <div><h2 id="remote-title">Claude &amp; Fernzugriff</h2><p>Training Plēnum von unterwegs über Tailscale öffnen und Claude mit deinen Trainingsdaten arbeiten lassen.</p></div>
+        <div><h2 id="remote-title">{ai ? 'Claude & Fernzugriff' : 'Fernzugriff'}</h2><p>Training Plēnum von unterwegs über Tailscale öffnen{ai && ' und Claude mit deinen Trainingsdaten arbeiten lassen'}.</p></div>
         <button ref={closeButton} type="button" className="batch-close" aria-label="Dialog schließen" onClick={onClose}><Icon name="close" size={16} /></button>
       </header>
       <div className="batch-content">
-        {(!status || !remote) && !error && <p role="status" className="batch-help">Status wird geladen…</p>}
-        {remote && <Tailscale remote={remote} busy={busy} onRefresh={refresh} />}
+        {((ai && !status) || !remote) && !error && <p role="status" className="batch-help">Status wird geladen…</p>}
+        {remote && <Tailscale remote={remote} ai={ai} busy={busy} onRefresh={refresh} />}
         {status && <section className="remote-section" aria-labelledby="remote-claude">
           <h3 id="remote-claude">Was Claude darf</h3>
           <Access status={status} busy={busy} onChange={allowWrite} />
