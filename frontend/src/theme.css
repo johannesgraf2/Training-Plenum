@@ -16,6 +16,8 @@
   --warning: #80560b; --warning-bg: #f7efdc;
   --ampel-gruen: #139948; --ampel-gelb: #d9a21b; --ampel-rot: #cc2827;
   --zone-tempo: #5b8f2f; --zone-sweetspot: #d9a21b; --zone-threshold: #d0351f; --zone-vo2: #7c1a12;
+  /* Intensity zones: one brick ramp, stronger with rising intensity. */
+  --z1: #e8d9c6; --z2: #e3b99a; --z3: #d99670; --z4: #cc6d43; --z5: #c2410c; --z6: #8f300a; --z7: #5e2006;
   --sport-ride: var(--blue); --sport-run: var(--green); --sport-swim: var(--teal); --sport-other: var(--muted-2);
   --planned: #8c857a; --card: #ffffff; --card-line: var(--line);
   --land-sun: #f0c9a0; --land-snow: #f8f4ec; --land-far: #d4cfc6; --land-mid: #c8c1b2; --land-near: #b4ae9b; --land-front: #a29d88; --land-trees: #7f816f;
@@ -195,6 +197,7 @@
   --warning: #e5ba6e; --warning-bg: #2b2212;
   --ampel-gruen: #47c86e; --ampel-gelb: #e6bf4e; --ampel-rot: #ff6b66;
   --zone-tempo: #93c265; --zone-sweetspot: #e6bf4e; --zone-threshold: #ee6a4e; --zone-vo2: #b3322a;
+  --z1: #463a30; --z2: #6b4936; --z3: #96583a; --z4: #c46a3e; --z5: #ee8248; --z6: #f7ab7e; --z7: #fcd7bd;
   --planned: #8a8273; --card: #100f0d;
   --land-sun: #6a4426; --land-snow: #3d3831; --land-far: #2d2924; --land-mid: #26231e; --land-near: #201d19; --land-front: #1c1a16; --land-trees: #121110;
   --reiter-schatten: none;

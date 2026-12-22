@@ -5,15 +5,20 @@ test('GPS requires two numeric coordinates and preserves valid zeros', () => {
   for (const point of [{ lat: null, lng: 0 }, { lat: 48 }, { lat: NaN, lng: 9 }, { lat: 91, lng: 9 }, { lat: 48, lng: -181 }, { lat: '48', lng: 9 }]) expect(validPosition(point)).toBe(false);
 });
 
-test('missing GPS and pauses split the trace without losing original records', () => {
-  const data = [{ lat: 48, lng: 9, time: 0, power: 0 }, { lat: 48.001, lng: 9, time: 5 }, { time: 6 }, { lat: 48.002, lng: 9, time: 7 }, { lat: 48.003, lng: 9, time: 300 }];
+test('pauses and short signal loss leave the trace in one piece without losing original records', () => {
+  const data = [{ lat: 48, lng: 9, time: 0, power: 0 }, { lat: 48.001, lng: 9, time: 5 }, { time: 6 }, { lat: 48.002, lng: 9, time: 7 }, { lat: 48.0021, lng: 9, time: 1300 }];
   const route = buildRoute(data);
   expect(route.points).toHaveLength(4);
-  expect(route.segments.map(segment => segment.length)).toEqual([2, 1, 1]);
+  expect(route.segments.map(segment => segment.length)).toEqual([4]);
   expect(route.missing).toBe(1);
   expect(route.points[0].record.power).toBe(0);
   expect(route.points[3].recordIndex).toBe(4);
   expect(route.points[0].record).toBe(data[0]);
+});
+
+test('a longer stretch without signal is not drawn as a straight road', () => {
+  const route = buildRoute([{ lat: 48, lng: 9, time: 0 }, { time: 100 }, { lat: 48.02, lng: 9, time: 600 }]);
+  expect(route.segments.map(segment => segment.length)).toEqual([1, 1]);
 });
 
 test('large jumps are never drawn as a travelled road', () => {

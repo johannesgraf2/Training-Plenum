@@ -1,7 +1,8 @@
 import React from 'react';
 
 // Sports are marked with a colored dot and a word, never an emoji; the colors come from theme.css.
-export const sportLabels = { run: 'Laufen', ride: 'Radfahren', swim: 'Schwimmen', multisport: 'Multisport', walking: 'Gehen', hiking: 'Wandern' };
+export const sportLabels = { run: 'Laufen', ride: 'Radfahren', swim: 'Schwimmen', multisport: 'Multisport', walking: 'Gehen', hiking: 'Wandern',
+  training: 'Training', strength: 'Kraft', fitness_equipment: 'Fitnessgerät', rowing: 'Rudern', cross_country_skiing: 'Langlauf', e_biking: 'E-Bike', generic: 'Sonstiges' };
 export const sportColors = { run: 'var(--sport-run)', ride: 'var(--sport-ride)', swim: 'var(--sport-swim)' };
 export const sportColor = sport => sportColors[sport] || 'var(--sport-other)';
 

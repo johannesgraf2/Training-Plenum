@@ -37,19 +37,23 @@ Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und
 <table>
   <tr>
     <td width="50%"><a href="docs/screenshots/kalender.png"><img src="docs/screenshots/kalender.png" alt="Monatskalender mit absolvierten und geplanten Einheiten sowie Wochensummen"></a><br><b>Kalender:</b> absolvierte und geplante Einheiten (gestrichelt), rechts die Wochensummen je Sportart. Geplante Workouts lassen sich per Drag &amp; Drop verschieben.</td>
-    <td width="50%"><a href="docs/screenshots/aktivitaet.png"><img src="docs/screenshots/aktivitaet.png" alt="Aktivitätsdetails mit Kennzahlen und Verlaufsdiagrammen für Herzfrequenz, Leistung, Geschwindigkeit und Kadenz"></a><br><b>Aktivität:</b> Kennzahlen, erkannte Sensoren und der komplette Verlauf von Puls, Leistung, Tempo, Kadenz und Höhe. Die interaktive Karte darüber ist im Bild ausgeblendet.</td>
+    <td width="50%"><a href="docs/screenshots/aktivitaeten.png"><img src="docs/screenshots/aktivitaeten.png" alt="Liste aller Aktivitäten nach Kalenderwochen mit Streckenumriss, Verlauf und Belastung"></a><br><b>Aktivitäten:</b> alle Einheiten nach Kalenderwochen mit Streckenumriss, Verlauf und Belastung, filterbar nach Sportart und durchsuchbar.</td>
   </tr>
   <tr>
+    <td><a href="docs/screenshots/aktivitaet.png"><img src="docs/screenshots/aktivitaet.png" alt="Aktivität mit Karte, Kennzahlen, Verlauf, erkannten Intervallen, Runden und Zeit in Zonen"></a><br><b>Aktivität:</b> Karte, Kennzahlen, der Verlauf ohne Pausen, erkannte Intervalle, Runden und die Zeit in Zonen.</td>
     <td><a href="docs/screenshots/dashboard.png"><img src="docs/screenshots/dashboard.png" alt="Dashboard mit Jahreskennzahlen, Sportarten-Mix, Jahresvergleich, Bestwerten und Trainingsumfang"></a><br><b>Dashboard:</b> Jahreszahlen, Sportarten-Mix, Jahresvergleich, Bestwerte und der Wochenumfang.</td>
+  </tr>
+  <tr>
     <td><a href="docs/screenshots/dashboard-wochen.png"><img src="docs/screenshots/dashboard-wochen.png" alt="Wöchentliche Diagramme für Kalorien, TSS, Herzfrequenz- und Leistungszonen"></a><br><b>Trainingswochen:</b> Kalorien, TSS sowie die Zeit in Herzfrequenz- und Leistungszonen pro Woche.</td>
-  </tr>
-  <tr>
     <td><a href="docs/screenshots/workout-editor.png"><img src="docs/screenshots/workout-editor.png" alt="Workout-Editor mit Vorlagen und Leistungsprofil eines Intervall-Workouts"></a><br><b>Workout-Editor:</b> Vorlagen, Intervalle mit Watt-/Pace-/HF-Zielen und die Gesamtübersicht. Direkt als Garmin-FIT-Datei exportierbar.</td>
-    <td><a href="docs/screenshots/workout-vorlagen.png"><img src="docs/screenshots/workout-vorlagen.png" alt="Vorlagen-Bibliothek mit 528 Beispiel-Einheiten, Filtern nach Trainingsart und Blockphase sowie VO2max-Progressionen"></a><br><b>Workout-Vorlagen:</b> über 500 Einheiten für Rad, Lauf und Schwimmen, filterbar nach Trainingsart und Blockphase. Progressionen zeigen Start, Mitte und Ende eines Trainingsblocks.</td>
   </tr>
   <tr>
+    <td><a href="docs/screenshots/workout-vorlagen.png"><img src="docs/screenshots/workout-vorlagen.png" alt="Vorlagen-Bibliothek mit 528 Beispiel-Einheiten, Filtern nach Trainingsart und Blockphase sowie VO2max-Progressionen"></a><br><b>Workout-Vorlagen:</b> über 500 Einheiten für Rad, Lauf und Schwimmen, filterbar nach Trainingsart und Blockphase. Progressionen zeigen Start, Mitte und Ende eines Trainingsblocks.</td>
     <td><a href="docs/screenshots/import.png"><img src="docs/screenshots/import.png" alt="Importdialog zum Ablegen von Dateien oder ganzen Ordnern"></a><br><b>Import:</b> einzelne Dateien oder einen ganzen Exportordner per Drag &amp; Drop übernehmen.</td>
+  </tr>
+  <tr>
     <td><a href="docs/screenshots/ai-coach.png"><img src="docs/screenshots/ai-coach.png" alt="AI Coach mit Phasenleiste bis zum Wettkampf und Stunden je Woche"></a><br><b>AI Coach:</b> der Plan bis zum Wettkampf mit Phasen, Belastungs- und Erholungswochen. Phasen und Umfang lassen sich direkt ändern.</td>
+    <td><a href="docs/screenshots/handy.png"><img src="docs/screenshots/handy.png" alt="Aktivitätenliste und Aktivität mit Karte auf dem Handy"></a><br><b>Auf dem Handy:</b> die Liste und jede Aktivität mit Karte, Intervallen und Verlauf.</td>
   </tr>
 </table>
 
@@ -82,13 +86,20 @@ Gelesen werden **FIT**, **FIT.GZ**, **GPX** und **TCX**. Die Originaldatei bleib
 - **Anhalten:** **Nach aktueller Datei stoppen** beendet den Import sauber. Bereits importierte Aktivitäten bleiben gespeichert.
 - **Tab offen lassen**, solange der Import läuft.
 
-Eine Aktivität löschen: Aktivität öffnen, **Aktivität löschen** und dann **Endgültig löschen** klicken.
+Eine Aktivität löschen: Aktivität öffnen, oben rechts im Menü **⋯** auf **Aktivität löschen** und dann auf **Endgültig löschen** klicken.
 
-## Aktivität ansehen
+## Aktivitäten ansehen
 
-Ein Klick auf eine Aktivität zeigt Kennzahlen, erkannte Sensoren und den Verlauf von Puls, Leistung, Tempo, Kadenz und Höhe.
+Unter **Aktivitäten** stehen alle Einheiten nach Kalenderwochen, mit Streckenumriss, kleinem Verlauf und Belastung. Du kannst nach Sportart filtern und in Titel und Notizen suchen.
 
-**Karte:** Hat die Aktivität GPS, erscheint die Route auf einer OpenStreetMap-Karte. Fährst du mit der Maus über ein Diagramm, springt der Punkt auf der Karte an dieselbe Stelle und zeigt Distanz, Tempo, Puls und Watt.
+Ein Klick öffnet die Aktivität:
+
+- **Karte und Kennzahlen:** Route, Zeit, Distanz, normalisierte Leistung oder Pace, Belastung (TSS) und alle weiteren gemessenen Werte.
+- **Verlauf:** Leistung in Zonenfarben, Puls, Tempo, Kadenz und Höhe über derselben Zeitachse. Pausen sind herausgeschnitten, die Kurven laufen ohne Lücken durch. Zeigst du auf eine Stelle, erscheinen alle Werte dazu und der Punkt auf der Karte springt mit.
+- **Intervalle:** Aus den Runden erkennt Training Plēnum strukturierte Einheiten, zum Beispiel „4 × 8 min bei 267 W“, und stellt die Intervalle nebeneinander. Automatische Runden gleicher Länge zählen nicht als Intervalle.
+- **Runden und Zeit in Zonen:** Für die Zonen braucht es FTP und maximale Herzfrequenz (siehe [Dashboard](#dashboard)).
+
+**Karte:** Die Karte erscheint nur, wenn die Aktivität GPS hat, und basiert auf OpenStreetMap.
 
 Die Route wird in deinem Browser gezeichnet. An OpenStreetMap gehen nur die Anfragen für die Kartenbilder des sichtbaren Ausschnitts, nie deine Tracks oder FIT-Dateien. Für die Karte braucht es daher Internet. Einen anderen Kartendienst kannst du über `REACT_APP_MAP_TILE_URL` einstellen (dann die Quellenangabe in `RouteMap.jsx` anpassen).
 
@@ -113,7 +124,7 @@ Außerdem zeigt das **Dashboard** für ein Jahr oder **All-Time**:
 - TSS pro Woche und pro Tag
 - Zeit in Puls- und Leistungszonen pro Woche
 
-Jedes Diagramm zeigt die genauen Werte, wenn du darüberfährst oder es antippst. Darunter steht die Liste aller Aktivitäten.
+Jedes Diagramm zeigt die genauen Werte, wenn du darüberfährst oder es antippst.
 
 **FTP und maximale Herzfrequenz** trägst du im Menü oben rechts (dein Name) unter **Profil und Leistungswerte** ein. Ohne diese Werte können Fitness, Zonen und TSS nicht berechnet werden.
 
@@ -310,6 +321,7 @@ Die Tests nutzen eine temporäre Datenbank und verändern keine eigenen Aktivit�
 | GET / PUT | `/api/user` | Profil, FTP und max. Herzfrequenz |
 | GET | `/api/activities` | Alle Aktivitäten |
 | GET / PUT / DELETE | `/api/activities/:id` | Eine Aktivität ansehen, ändern, löschen |
+| GET | `/api/activities/previews?ids=` | Streckenumriss, kleiner Verlauf und Belastung für die Liste |
 | POST | `/api/upload` | Datei hochladen |
 | POST | `/api/activities/manual` | Aktivität von Hand anlegen |
 | GET | `/api/analytics` | Daten für das Dashboard |

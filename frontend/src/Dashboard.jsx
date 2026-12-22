@@ -3,11 +3,12 @@ import Select from './Select';
 import BestEfforts from './BestEfforts';
 import { RecoveryChart, RecoverySummary, dateRange } from './Recovery';
 import { localDate } from './workoutModel';
+import { sportLabels } from './sports';
 import './Dashboard.css';
 
 const SPORTS = { ride: ['Radfahren', 'var(--sport-ride)'], run: ['Laufen', 'var(--sport-run)'], swim: ['Schwimmen', 'var(--sport-swim)'], walking: ['Gehen', 'var(--ochre)'], hiking: ['Wandern', 'var(--muted)'], multisport: ['Multisport', 'var(--ink-2)'] };
-// One brick ramp, lighter to darker with rising intensity.
-const ZONE_COLORS = ['#e8d9c6', '#e3b99a', '#d99670', '#cc6d43', '#c2410c', '#8f300a', '#5e2006'];
+const sportName = key => SPORTS[key]?.[0] || sportLabels[key] || key;
+const ZONE_COLORS = [1, 2, 3, 4, 5, 6, 7].map(zone => `var(--z${zone})`);
 // Formatters are created once: All-Time charts format tens of thousands of values, and
 // toLocaleString builds a new formatter on every call.
 const numberFormats = {};
@@ -81,7 +82,7 @@ export function BarChart({ rows, series, unit, label, digits = 0, calendar, empt
         })}
         {ticks.map((tick, index) => <text className={`analysis-calendar-tick${index % 2 ? ' analysis-axis-secondary' : ''}`} key={`${tick.text}-${tick.start}`} x={60 + (tick.start + tick.end + 1) / 2 * step} y="201" textAnchor="middle">{tick.text}</text>)}
       </svg>
-      <div className="analysis-chart-caption" aria-live="polite">{hover && rows.some(row => row.key === hover) ? describe(rows.find(row => row.key === hover)) : 'Balken berühren oder auswählen für genaue Werte.'}</div>
+      <div className="analysis-chart-caption" aria-live="polite">{hover && rows.some(row => row.key === hover) ? describe(rows.find(row => row.key === hover)) : ''}</div>
       {(rows.some(row => row.future) || (dense && rows.some(row => row.partial))) && <div className="analysis-chart-legend">{rows.some(row => row.future) && <span><i className="analysis-future-key" />Noch ausstehend</span>}{dense && rows.some(row => row.partial) && <span><i className="analysis-partial-key" />Teildaten</span>}</div>}
     </>}
   </div>;
@@ -97,8 +98,8 @@ function SportShare({ rows }) {
     return `${SPORTS[row.key]?.[1] || 'var(--muted-2)'} ${start}% ${cursor}%`;
   }).join(', ');
   return <>
-    <div className="sport-share-ring" style={{ background: total ? `conic-gradient(${gradient})` : 'var(--bg-e8edf3)' }} role="img" aria-label={`Trainingszeit nach Sportart: ${sorted.map(row => `${SPORTS[row.key]?.[0] || row.key} ${hours(row.seconds)}`).join(', ')}`}><div><strong>{hours(total)}</strong><span>Trainingszeit</span></div></div>
-    <div className="sport-share-legend">{sorted.map(row => <div key={row.key}><i style={{ background: SPORTS[row.key]?.[1] || 'var(--muted-2)' }} /><span>{SPORTS[row.key]?.[0] || row.key}</span><strong>{hours(row.seconds)}</strong><small>{total && row.seconds != null ? `${number(row.seconds / total * 100, 1)} %` : '—'}</small></div>)}</div>
+    <div className="sport-share-ring" style={{ background: total ? `conic-gradient(${gradient})` : 'var(--bg-e8edf3)' }} role="img" aria-label={`Trainingszeit nach Sportart: ${sorted.map(row => `${sportName(row.key)} ${hours(row.seconds)}`).join(', ')}`}><div><strong>{hours(total)}</strong><span>Trainingszeit</span></div></div>
+    <div className="sport-share-legend">{sorted.map(row => <div key={row.key}><i style={{ background: SPORTS[row.key]?.[1] || 'var(--muted-2)' }} /><span>{sportName(row.key)}</span><strong>{hours(row.seconds)}</strong><small>{total && row.seconds != null ? `${number(row.seconds / total * 100, 1)} %` : '—'}</small></div>)}</div>
     {!total && <p className="analysis-note">Noch keine Trainingszeiten im gewählten Zeitraum.</p>}
     {rows.some(row => row.known.seconds < row.count) && <p className="analysis-note">Anteile nur aus Einheiten mit bekannter Dauer.</p>}
   </>;
@@ -169,7 +170,7 @@ export function FitnessChart({ days }) {
       <text x={right} y="201" textAnchor="end">Heute</text>
       {active && <g className="fitness-marker"><line x1={x(index)} x2={x(index)} y1="28" y2="176" /><circle cx={x(index)} cy={y(active.value)} r="4" /></g>}
     </svg>
-    <div className="analysis-chart-caption" aria-live="polite">{active ? describe(active) : 'Linie berühren oder mit den Pfeiltasten auswählen für genaue Werte.'}</div>
+    <div className="analysis-chart-caption" aria-live="polite">{active ? describe(active) : ''}</div>
   </div>;
 }
 

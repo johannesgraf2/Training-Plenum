@@ -208,7 +208,7 @@ export function RecoveryChart({ keys, days }) {
       <text x={right} y="214" textAnchor="end">Heute</text>
       {index != null && <line className="recovery-marker" x1={x(index)} x2={x(index)} y1="14" y2="196" />}
     </svg>
-    <div className="analysis-chart-caption" aria-live="polite">{index != null ? describe(keys[index], active) : 'Diagramm berühren oder mit den Pfeiltasten auswählen für genaue Werte.'}</div>
+    <div className="analysis-chart-caption" aria-live="polite">{index != null ? describe(keys[index], active) : ''}</div>
   </div>;
 }
 

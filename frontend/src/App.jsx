@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Select from './Select';
 
 import ActivityDetail from './ActivityDetail';
+import ActivityList from './ActivityList';
 import DataHub, { timeAgo } from './DataHub';
 import Dashboard from './Dashboard';
 import AICoach, { isoWeek } from './AICoach';
@@ -17,7 +18,7 @@ import WorkoutEditor from './WorkoutEditor';
 import { localDate, summary as workoutSummary, workoutTotals } from './workoutModel';
 import './Calendar.css';
 import { collectDroppedFiles } from './importQueue';
-import { SportMark, sportColor, sportLabels } from './sports';
+import { sportColor, sportLabels } from './sports';
 import RemoteAccess from './RemoteAccess';
 import { resolveApiBase } from './apiBase';
 import './App.css';
@@ -108,7 +109,7 @@ const fmt = {
 
 
 const NARROW_KEY = 'trainhub-sidebar-narrow';
-const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', dashboard: 'Dashboard', coach: 'AI Coach' };
+const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', activities: 'Aktivitäten', dashboard: 'Dashboard', coach: 'AI Coach' };
 
 // ─── MAIN APP ───
 export default function App() {
@@ -136,7 +137,11 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
   const showToast = useCallback(text => { setToast(text); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 4000); }, []);
-  const [listed, setListed] = useState(25);
+  // The list stays mounted behind an opened activity, so going back finds the same filter, weeks and place.
+  const [listOpened, setListOpened] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const listVisible = page === 'activities' && !selected;
+  const listPlace = useRef(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const [narrow, setNarrowState] = useState(() => { try { return window.localStorage.getItem(NARROW_KEY) === '1'; } catch { return false; } });
@@ -172,8 +177,10 @@ export default function App() {
     setLoadError('');
     try {
       const full = activity.timeSeries ? activity : await api(`/api/activities/${activity.id}`);
+      if (listVisible) listPlace.current = window.scrollY;
       setSelected(full);
       window.location.hash = `activity/${full.id}`;
+      window.scrollTo(0, 0);
     } catch (error) { setLoadError('Aktivität konnte nicht geladen werden: ' + error.message); }
   };
 
@@ -296,6 +303,9 @@ export default function App() {
       setMoveError(`„${workout.name}“ konnte nicht verschoben werden. ${error.message}`);
     }
   };
+  useEffect(() => { if (listVisible) { setListOpened(true); window.scrollTo(0, listPlace.current); } }, [listVisible]);
+  const position = selected ? activities.findIndex(activity => activity.id === selected.id) : -1;
+  const step = offset => { const next = position < 0 ? null : activities[position + offset]; return next ? () => openActivity(next) : null; };
   useEffect(() => { if (coachVisible) { setCoachOpened(true); setCoachDone(false); } }, [coachVisible]);
   const coachVisibleRef = useRef(coachVisible);
   coachVisibleRef.current = coachVisible;
@@ -309,6 +319,8 @@ export default function App() {
   const adjustAfterCheckIn = () => { setCheckInOpen(false); setCoachAdjust(v => v + 1); openCoachPlan(); };
   // Goal, events and availability live in the coach settings.
   const openCoachSettings = section => { setCoachTab(t => ({ tab: 'settings', section, version: t.version + 1 })); setPage('coach'); setSelected(null); window.location.hash = ''; };
+
+  const openPage = id => { listPlace.current = 0; setPage(id); setSelected(null); window.location.hash = ''; window.scrollTo(0, 0); };
 
   const todayStr = new Date().toDateString();
 
@@ -481,15 +493,16 @@ export default function App() {
         garminChip={garmin && !garmin.connected ? { text: 'nicht verbunden' } : garminChip && { ...garminChip, text: garminChip.text.replace(/^Garmin( ·|:) /, '') }}
         whoop={whoopDays[localDate(new Date())]?.readiness != null ? `Readiness ${whoopDays[localDate(new Date())].readiness}` : null}
         coachStatus={coachBusy && !coachVisible ? { text: 'plant …', tone: '', title: coachBusy } : !coachBusy && coachDone ? { text: 'fertig', tone: 'ok', title: 'Der Coach ist fertig' } : null}
-        onPage={id => { setPage(id); setSelected(null); window.location.hash = ''; window.scrollTo(0, 0); }}
+        onPage={openPage}
         onOpenActivity={openActivity} onOpenHub={openHub} onOpenWhoop={() => setShowWhoop(true)} onOpenRemote={() => setShowRemote(true)} />
       <div className="app-rahmen">
       {!(phone && selected) && <Topbar onMenu={() => setMenuOpen(true)} title={selected ? selected.title : PAGE_TITLES[page]} parent={selected ? PAGE_TITLES[page] : null}
         onParent={() => { setSelected(null); window.location.hash = ''; }}>
         {!selected && (page === 'home' || page === 'calendar') && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
         {!selected && page === 'dashboard' && <button type="button" className="knopf" onClick={() => openHub()}><Icon name="activity" size={16} /><span>Daten importieren</span></button>}
+        {listVisible && phone && !!activities.length && <button type="button" className="icon-knopf" aria-label="Suchen" aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={20} /></button>}
         <UserMenu apiBase={API} user={user}
-          onSaved={(saved, changed) => { setUser(saved); if (changed) { setProfileVersion(v => v + 1); showToast('Profil gespeichert.'); } }}
+          onSaved={(saved, changed) => { setUser(saved); if (changed) { if (selected) openActivity({ id: selected.id }); setProfileVersion(v => v + 1); showToast('Profil gespeichert.'); } }}
           onOpenCoachProfile={() => openCoachSettings('events')} onOpenWhoop={() => setShowWhoop(true)} onOpenGarmin={() => openHub('garmin')}
           onOpenRemote={() => setShowRemote(true)} />
       </Topbar>}
@@ -503,12 +516,12 @@ export default function App() {
       <main className={`app-main${page === 'calendar' && !selected ? ' app-main-wide' : ''}`}>
         {selected ? (
           <div className={`activity-page${phone ? ' activity-page-phone' : ''}`}>
-            <ActivityDetail key={selected.id} activity={selected} apiBase={API} phone={phone} onDelete={deleteActivity}
+            <ActivityDetail key={selected.id} activity={selected} apiBase={API} phone={phone} onDelete={deleteActivity} onPrevious={step(1)} onNext={step(-1)}
               onBack={() => { setSelected(null); window.location.hash = ''; }} />
           </div>
         ) : page === 'home' ? (
           <Home apiBase={API} activities={activities} plannedWorkouts={plannedWorkouts} workoutLoadError={workoutLoadError}
-            onReloadWorkouts={reloadWorkouts} onOpenActivity={openActivity} onOpenWorkout={setWorkoutEditor}
+            onReloadWorkouts={reloadWorkouts} onOpenActivity={openActivity} onAllActivities={() => openPage('activities')} onOpenWorkout={setWorkoutEditor}
             onEditGoal={() => openCoachSettings('events')} bestEffortsYear={calMonth.getFullYear()}
             whoopDays={whoopDays} onOpenWhoop={() => setShowWhoop(true)} onOpenCoach={openCoachPlan} onStartOnboarding={startOnboarding}
             today={today} onOpenCheckIn={() => setCheckInOpen(true)} user={user} />
@@ -608,33 +621,14 @@ export default function App() {
               );
             })}
           </div>
-        ) : page === 'coach' ? null : page === 'dashboard' ? (
+        ) : page === 'dashboard' ? (
           <div className="dashboard-page">
             <Dashboard key={profileVersion} apiBase={API} activities={activities} loading={loading} onOpenActivity={openActivity} onSettingsSaved={setUser} whoopDays={whoopDays} />
-
-            <section className="activity-list" aria-labelledby="all-activities">
-              <div className="activity-list-head">
-                <h3 id="all-activities">Alle Aktivitäten</h3>
-                <span>{Math.min(listed, activities.length)} von {activities.length}</span>
-              </div>
-              <div className="activity-list-grid activity-list-columns" aria-hidden="true">
-                <span>Aktivität</span><span>Datum</span><span>Dauer</span><span>Distanz</span><span>Ø HF</span><span>Leistung</span><span>Quelle</span>
-              </div>
-              {activities.slice(0, listed).map(a => (
-                <button type="button" key={a.id} className="activity-list-grid activity-list-row" onClick={() => openActivity(a)}>
-                  <span className="activity-list-title"><span className="activity-list-name">{a.title}</span><SportMark sport={a.sport} /></span>
-                  <span>{fmt.date(a.date)}</span>
-                  <span>{fmt.dur(a.duration)}</span>
-                  <span>{a.distance == null ? '—' : a.distance.toLocaleString('de-DE', { maximumFractionDigits: 2 })} km</span>
-                  <span>{a.hrAvg ?? '—'}</span>
-                  <span>{a.power != null ? `${a.power} W` : '—'}</span>
-                  <span className="activity-list-source">{a.source}</span>
-                </button>
-              ))}
-              {activities.length > listed && <button type="button" className="knopf activity-list-mehr" onClick={() => setListed(listed + 25)}>Weitere anzeigen</button>}
-            </section>
           </div>
         ) : null}
+        {listOpened && <div hidden={!listVisible}>
+          <ActivityList apiBase={API} activities={activities} loading={loading} user={user} phone={phone} searching={searching} onOpenActivity={openActivity} />
+        </div>}
         {coachOpened && <div hidden={!coachVisible}>
           <AICoach initialTab={coachTab.tab} initialSection={coachTab.section} tabVersion={coachTab.version} adjustVersion={coachAdjust} todayVersion={todayVersion}
             onboardingVersion={onboardingVersion}

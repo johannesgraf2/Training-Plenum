@@ -76,7 +76,7 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
 .coach-card { padding: 20px 24px; margin-bottom: 16px; }
 .ai-coach .coach-card > h2:first-child, .ai-coach h2 { margin: 0 0 12px; font-size: 18px; }
 .analysis-card { padding: 20px; }
-.analysis-card h3, .analysis-week-toolbar h3, .best-efforts-heading h3, .activity-list-head h3 { font-size: 18px; }
+.analysis-card h3, .analysis-week-toolbar h3, .best-efforts-heading h3 { font-size: 18px; }
 .analysis-card .analysis-eyebrow { margin: 3px 0 0; font-weight: 400; }
 .analysis-badge { padding: 2px 8px; border-radius: var(--r-innen); }
 .coach-message, .today-strip { min-height: 48px; padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface-sunk); color: var(--ink); font-size: 14px; }
@@ -150,7 +150,7 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
 .home-schedule::before { left: 6px; width: 1px; }
 .home-table-row { min-height: 52px; padding: 6px 0; }
 .home-table-head, .home-table-row { grid-template-columns: 78px 24px 92px minmax(0, 1fr) 56px 68px 36px 36px 16px; gap: 12px; }
-.home-table-row:hover, .activity-list-row:hover { background: var(--hover); }
+.home-table-row:hover { background: var(--hover); }
 .home-rest { padding: 16px; border: 1px dashed var(--line-strong); border-radius: var(--r-control); background: none; }
 .home-rest-icon { width: auto; height: auto; background: none; color: var(--muted); }
 .home-rest h3 { font-size: 14px; }
@@ -190,9 +190,6 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
 .analysis-overview-grid, .analysis-week-grid { gap: 16px; }
 .fitness-card, .recovery-card { margin-top: 16px; }
 .athlete-dashboard label { font-size: 13px; }
-.activity-list { margin-top: 24px; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-flaeche); background: var(--card); }
-.activity-list-columns { padding: 0; line-height: 34px; border-top: 0; }
-.activity-list-row { padding: 8px 0; }
 
 /* Profil-Menü */
 .user-menu-trigger { min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-control); font-weight: 500; }
@@ -381,33 +378,6 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
 .workout-dialog .library-card:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); }
 .recovery-kpi { align-items: flex-start !important; }
 
-/* Aktivität */
-.activity-page { padding: 24px 0 56px; }
-.activity-detail { max-width: none; margin: 0; color: var(--ink); }
-.activity-heading { margin-bottom: 20px; }
-.activity-heading h1 { margin: 0 0 4px; font-size: 24px; }
-.activity-heading p { font-size: 14px; line-height: 1.45; }
-.original-download, .activity-delete, .activity-confirm-actions button, .route-section .route-actions button { display: inline-flex; align-items: center; min-height: var(--h-control); padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 500; }
-.original-download:hover, .activity-delete:hover, .activity-confirm-actions button:hover, .route-section .route-actions button:hover { background: var(--hover); }
-.activity-delete { border-color: var(--danger-line); color: var(--danger); }
-.activity-confirm-actions .activity-delete-confirm { background: var(--surface); color: var(--danger); border-color: var(--danger-line); }
-.activity-metrics, .activity-section, .activity-delete-confirmation { border-color: var(--line); border-radius: var(--r-flaeche); }
-.activity-delete-confirmation { border-color: var(--danger-line); }
-.activity-metrics > div { padding: 16px; margin: 0 -1px -1px 0; border-color: var(--line); }
-.activity-metrics span { margin-bottom: 4px; font-size: 14px; }
-.activity-section { padding: 20px; margin-bottom: 16px; }
-.activity-detail h2 { font-size: 18px; }
-.recording-info { padding: 20px 0 16px; }
-.sensor-chips span { padding: 2px 8px; border-color: var(--line); background: none; color: var(--muted); }
-.recording-chart h3 { font-size: 14px; }
-.recording-chart text { font-size: 10px; }
-.route-heading { align-items: center; padding: 16px 20px; }
-.route-heading h2 { margin: 0; }
-.route-map { height: 360px; background: var(--tint); }
-.route-section .route-legend button { color: var(--ink); background: none; font-size: 13px; }
-.route-map .leaflet-bar { border: 1px solid var(--line-strong); border-radius: var(--r-control); overflow: hidden; }
-.route-map .leaflet-bar a { background: var(--surface); color: var(--ink); border-color: var(--line); font-weight: 400; }
-.route-map .leaflet-control-scale-line { background: var(--surface); color: var(--muted); border-color: var(--line-strong); text-shadow: none; }
 .workout-timeline > li::before { width: 10px; height: 10px; border: 0; left: -6px; top: 4px; }
 @media (min-width: 1001px) { .workout-step > .workout-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
@@ -432,7 +402,7 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
   :root { --h-control: 40px; }
   .app-main, .app-notice { padding: 0 16px; }
   .app-main-wide { padding: 0; }
-  .home-block, .home-side .home-block, .home-side .best-efforts, .coach-card, .analysis-card, .activity-list { padding: 16px; }
+  .home-block, .home-side .home-block, .home-side .best-efforts, .coach-card, .analysis-card { padding: 16px; }
   .user-menu { position: static; }
   .user-menu-panel { top: calc(100% + 4px); left: auto; right: 16px; width: min(320px, calc(100vw - 32px)); }
   .user-menu-link { min-height: 42px; }
@@ -440,15 +410,12 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
   .best-efforts-sports button, .analysis-toggle button, .user-menu-theme > div button, .ai-coach .coach-tabs button, .ai-coach .settings-nav button { min-height: 36px; }
   .batch-header, .batch-content, .batch-footer { padding-left: 16px; padding-right: 16px; }
 }
-.activity-list-mehr { margin-top: 16px; }
 @media (max-width: 720px) {
   .analysis-summary > div:nth-child(odd) { padding-left: 16px; }
   .analysis-card-header:has(.analysis-toggle) { align-items: stretch; flex-direction: column; }
   .analysis-toggle, .fitness-card .analysis-toggle { flex-wrap: nowrap; }
   .analysis-toggle button { flex: 1 1 0; padding: 0 4px; white-space: nowrap; font-size: 12px; }
   .analysis-chart:not(.fitness-chart, .recovery-chart) svg text { font-size: 18px; }
-  .activity-list-grid { min-width: 0; grid-template-columns: minmax(0, 1fr) 84px 60px; gap: 12px; }
-  .activity-list-grid > :nth-child(n+4) { display: none; }
   .coach-heading { gap: 12px; }
   .coach-heading > nav { width: 100%; }
   .ai-coach .coach-tabs button { flex: 1; padding: 0 8px; }
@@ -456,7 +423,5 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
   .settings-nav { flex-wrap: nowrap; display: flex; overflow-x: auto; }
   .ai-coach .settings-nav button { flex-shrink: 0; }
   .calendar-strip { padding-top: 12px; }
-  .activity-metrics span { font-size: 13px; }
-  .route-heading { flex-wrap: wrap; }
   .chat-head-actions button { white-space: nowrap; }
 }

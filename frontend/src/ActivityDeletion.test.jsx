@@ -13,6 +13,8 @@ const activity = { id: 'ride-to-delete', title: 'Abendrunde', sport: 'ride', dat
 const plan = { ...newWorkout('2026-01-31'), id: 'plan-to-keep', name: 'Geplante Runde' };
 const button = text => [...container.querySelectorAll('button')].find(b => b.textContent === text);
 const click = async element => act(async () => element.click());
+const menu = () => container.querySelector('[aria-label="Weitere Aktionen"]');
+const askDelete = async () => { await click(menu()); await click(button('Aktivität löschen')); };
 const deleteCalls = () => global.fetch.mock.calls.filter(([, opts]) => opts?.method === 'DELETE');
 const openActivity = async () => click([...container.querySelectorAll('span, strong')].find(el => el.textContent === activity.title));
 beforeEach(() => {
@@ -45,7 +47,7 @@ afterEach(() => {
 test('confirmation identifies the activity and cancellation or Escape never deletes it', async () => {
   await act(async () => root.render(<App />));
   await openActivity();
-  await click(button('Aktivität löschen'));
+  await askDelete();
   const confirmation = container.querySelector('#activity-delete-confirmation');
   expect(confirmation.textContent).toContain('Abendrunde');
   expect(confirmation.textContent).toContain('31.01.2026');
@@ -53,8 +55,8 @@ test('confirmation identifies the activity and cancellation or Escape never dele
   expect(deleteCalls()).toHaveLength(0);
   await click(button('Abbrechen'));
   expect(container.querySelector('#activity-delete-confirmation')).toBeNull();
-  expect(document.activeElement).toBe(button('Aktivität löschen'));
-  await click(button('Aktivität löschen'));
+  expect(document.activeElement).toBe(menu());
+  await askDelete();
   act(() => Simulate.keyDown(button('Abbrechen'), { key: 'Escape', preventDefault: jest.fn() }));
   expect(container.querySelector('#activity-delete-confirmation')).toBeNull();
   expect(deleteCalls()).toHaveLength(0);
@@ -66,7 +68,7 @@ test('confirmed deletion persists and updates calendar, weekly totals, list and 
   await click(button('Kalender'));
   expect(container.textContent).toContain('35,0 km');
   await openActivity();
-  await click(button('Aktivität löschen'));
+  await askDelete();
   await click(button('Endgültig löschen'));
   expect(deleteCalls()).toHaveLength(1);
   expect(container.querySelector('.activity-detail')).toBeNull();
@@ -78,8 +80,9 @@ test('confirmed deletion persists and updates calendar, weekly totals, list and 
   expect(container.textContent).not.toContain('35,0 km');
   expect(container.querySelector('.calendar-planned-workout').textContent).toContain('Geplante Runde');
   await click(button('Dashboard'));
-  expect(container.querySelector('.activity-list').textContent).toContain('1 von 1');
   expect(container.querySelector('[data-testid="analytics-input"]').textContent).toBe('ride-to-keep');
+  await click(button('Aktivitäten'));
+  expect(container.querySelector('.activity-list-page').textContent).toContain('1 Einheit in 2026');
   act(() => root.unmount()); root = createRoot(container);
   await act(async () => root.render(<App />));
   expect(container.textContent).not.toContain('Abendrunde');
@@ -92,7 +95,7 @@ test('a pending deletion cannot be submitted twice and a failed request retains 
   deleteResponse = () => new Promise(resolve => { resolveDelete = resolve; });
   await act(async () => root.render(<App />));
   await openActivity();
-  await click(button('Aktivität löschen'));
+  await askDelete();
   const confirm = button('Endgültig löschen');
   act(() => { confirm.click(); confirm.click(); });
   expect(button('Wird gelöscht…').disabled).toBe(true);
@@ -108,4 +111,17 @@ test('a pending deletion cannot be submitted twice and a failed request retains 
   expect(deleteCalls()).toHaveLength(2);
   expect(saved.map(a => a.id)).toEqual(['ride-to-keep']);
   expect(container.querySelector('.activity-detail')).toBeNull();
+});
+
+test('going back from an activity finds the list as it was left', async () => {
+  saved = [activity, { ...activity, id: 'run', sport: 'run', title: 'Morgenrunde' }];
+  await act(async () => root.render(<App />));
+  await click(button('Aktivitäten'));
+  await click(button('Radfahren'));
+  await openActivity();
+  expect(container.querySelector('.activity-list-page').closest('[hidden]')).not.toBeNull();
+  await click(container.querySelector('.pfad button'));
+  expect(container.querySelector('.activity-detail')).toBeNull();
+  expect(container.querySelector('.list-sports [aria-pressed="true"]').textContent).toBe('Radfahren');
+  expect(container.querySelectorAll('.list-row')).toHaveLength(1);
 });

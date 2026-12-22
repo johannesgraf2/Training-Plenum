@@ -2,7 +2,7 @@ import unittest
 from datetime import date, datetime
 from types import SimpleNamespace
 from dateutil.tz import gettz
-from analytics import activity_summary, aggregate, fitness, sensor_summary, zones, POWER_LIMITS, HR_LIMITS
+from analytics import activity_report, activity_summary, aggregate, fitness, sensor_summary, zones, POWER_LIMITS, HR_LIMITS
 
 
 def summary(points=None, **kwargs):
@@ -44,6 +44,27 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual(result['weeks'][0]['key'], '2025-12-29')
         self.assertEqual(result['weeks'][0]['days'][3]['tss'], 100)
         self.assertEqual(result['weeks'][1]['tss'], 0)
+
+    def test_activity_report_names_the_source_and_leaves_out_what_is_unknown(self):
+        ride = activity_report(summary(), 200, 200)
+        self.assertEqual((ride['load'], ride['loadSource'], ride['np']), (100, 'power', 200))
+        self.assertEqual(ride['powerZones'], [0, 0, 0, 3600, 0, 0, 0])
+        self.assertEqual(ride['hrZones'], [0, 3600, 0, 0, 0])
+        without_ftp = activity_report(summary(), None, 200)
+        self.assertEqual((without_ftp['loadSource'], without_ftp['powerZones'], without_ftp['np']), ('hr', None, 200))
+        manual = activity_report(summary([]), 200, 200)
+        self.assertEqual([manual[key] for key in ('load', 'loadSource', 'np', 'powerZones', 'hrZones')], [None] * 5)
+
+    def test_activity_report_has_no_np_for_a_mostly_missing_power_stream(self):
+        points = [{'time': t, **({'power': 200} if t < 1500 else {})} for t in range(3601)]
+        self.assertIsNone(activity_report(summary(points), 200, 200)['np'])
+
+    def test_activity_report_adds_up_multisport_and_needs_every_session(self):
+        rows = summary() + summary([{'time': t, 'hr': 180} for t in range(3601)], sport='run')
+        result = activity_report(rows, 200, 200)
+        self.assertEqual((result['load'], result['loadSource'], result['np']), (200, 'mixed', None))
+        self.assertEqual(result['hrZones'], [0, 3600, 0, 3600, 0])
+        self.assertIsNone(activity_report(summary() + summary([], sport='run'), 200, 200)['load'])
 
     def test_sensor_intervals_use_time_not_counts_and_preserve_zero(self):
         points = [{'time': 0, 'power': 0, 'hr': 0}, {'time': 10, 'power': 200, 'hr': 120},

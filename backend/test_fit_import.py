@@ -71,6 +71,7 @@ class FitTests(unittest.TestCase):
         with self.backend.app.app_context():
             self.backend.PlannedWorkout.query.delete()
             self.backend.AnalyticsCache.query.delete()
+            self.backend.PreviewCache.query.delete()
             self.backend.BestEffortCache.query.delete()
             self.backend.Activity.query.delete()
             self.backend.db.session.commit()
@@ -101,6 +102,35 @@ class FitTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/analytics?year=all').get_json()['totals']['count'], 0)
         with self.backend.app.app_context():
             self.assertEqual(self.backend.AnalyticsCache.query.count(), 0)
+
+    def test_activity_pages_get_load_zones_and_previews_from_the_cache(self):
+        with self.backend.app.app_context():
+            points = [{'time': t, 'power': 200, 'hr': 150, 'lat': 48 + t / 1e5, 'lng': 9} for t in range(3601)]
+            self.backend.db.session.add_all([
+                self.backend.Activity(id='ride', user_id=self.backend.DEMO_USER_ID, title='Fahrt', sport='ride', date=datetime(2026, 9, 1),
+                                      duration=60, time_series=json.dumps(points)),
+                self.backend.Activity(id='manual', user_id=self.backend.DEMO_USER_ID, title='Kraft', sport='run', date=datetime(2026, 9, 2), duration=30)])
+            self.backend.db.session.commit()
+        self.client.put('/api/user', json={'ftp': 200, 'maxHr': 200})
+        detail = self.client.get('/api/activities/ride').get_json()
+        self.assertEqual(len(detail['timeSeries']), 3601)
+        self.assertEqual((detail['analysis']['load'], detail['analysis']['loadSource'], detail['analysis']['np']), (100, 'power', 200))
+        first = self.client.get('/api/activities/previews?ids=ride,manual,unknown').get_json()
+        self.assertEqual(set(first), {'ride', 'manual'})
+        self.assertEqual(first['ride']['curve'], {'key': 'power', 'values': [200] * 60})
+        self.assertTrue(first['ride']['route'].startswith('M50.0,100.0 '))
+        self.assertEqual(first['manual'], {'route': None, 'curve': None, 'load': None, 'loadSource': None, 'np': None})
+        self.client.put('/api/user', json={'ftp': 250})
+        with patch.object(self.backend, 'activity_summary', side_effect=AssertionError('cache missed')), \
+                patch.object(self.backend, 'preview', side_effect=AssertionError('cache missed')):
+            self.assertEqual(self.client.get('/api/activities/previews?ids=ride').get_json()['ride']['load'], 64)
+        self.assertEqual(self.client.get('/api/activities/previews').get_json(), {})
+        self.client.put('/api/activities/ride', json={'sport': 'run'})
+        self.assertEqual(self.client.get('/api/activities/previews?ids=ride').get_json()['ride']['curve']['key'], 'hr')
+        self.client.delete('/api/activities/ride')
+        with self.backend.app.app_context():
+            self.assertEqual(self.backend.PreviewCache.query.filter_by(activity_id='ride').count(), 0)
+        self.client.put('/api/user', json={'ftp': None, 'maxHr': None})
 
     def test_analytics_rejects_invalid_settings_and_filters(self):
         for query in ('year=nope', 'year=9999', 'timezone=invalid', 'sport=invalid'):

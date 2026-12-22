@@ -20,12 +20,7 @@ export function buildRoute(records) {
   let missing = 0;
   const finishSegment = () => { if (segment.length) segments.push(segment); segment = []; };
   records.forEach((record, recordIndex) => {
-    if (!validPosition(record)) {
-      missing += 1;
-      finishSegment();
-      previous = null;
-      return;
-    }
+    if (!validPosition(record)) { missing += 1; return; }
     // Unwrap longitudes across the date line so a short ride does not span the world.
     let longitude = record.lng;
     const last = points[points.length - 1];
@@ -34,9 +29,9 @@ export function buildRoute(records) {
     if (previous) {
       const elapsed = Number.isFinite(record.time) && Number.isFinite(previous.record.time) ? record.time - previous.record.time : null;
       const distance = distanceMetres(previous.record, record);
-      // Keep recording gaps and large jumps as separate lines, not imaginary roads.
-      if ((elapsed != null && (elapsed < 0 || elapsed > 120)) || distance > 5000
-          || (elapsed > 0 && distance > 200 && distance / elapsed > 100)) finishSegment();
+      // A pause or a short loss of signal continues the line; large jumps stay separate, not imaginary roads.
+      if ((elapsed != null && elapsed < 0) || distance > 5000 || (recordIndex - previous.recordIndex > 1 && distance > 500)
+          || (elapsed > 120 && distance > 500) || (elapsed > 0 && distance > 200 && distance / elapsed > 100)) finishSegment();
     }
     points.push(point);
     segment.push(point.position);

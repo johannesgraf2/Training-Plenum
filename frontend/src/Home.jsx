@@ -218,7 +218,7 @@ function Schedule({ plan, todayKey, onEditEvents, onOpenCoach }) {
 }
 
 export default function Home({ apiBase, activities, plannedWorkouts, workoutLoadError, onReloadWorkouts, onOpenActivity, onOpenWorkout, onEditGoal, bestEffortsYear,
-  whoopDays = {}, onOpenWhoop, onOpenCoach, onStartOnboarding, today: day = null, onOpenCheckIn, user = null }) {
+  whoopDays = {}, onOpenWhoop, onOpenCoach, onStartOnboarding, today: day = null, onOpenCheckIn, onAllActivities, user = null }) {
   const appearance = useAppearance(apiBase);
   const today = new Date();
   const todayKey = localDate(today);
@@ -328,7 +328,8 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
         <Schedule plan={coach.plan} todayKey={todayKey} onEditEvents={onEditGoal} onOpenCoach={onOpenCoach} />
 
         <section className="home-card home-block" aria-labelledby="home-recent">
-          <div className="home-block-head"><h2 id="home-recent">Letzte Aktivitäten</h2></div>
+          <div className="home-block-head"><h2 id="home-recent">Letzte Aktivitäten</h2>
+            {activities.length > recent.length && <button type="button" className="home-link" onClick={onAllActivities}>Alle anzeigen<Icon name="arrow" size={14} /></button>}</div>
           {activities.length ? <div className="home-table">
             <div className="home-table-head" aria-hidden="true"><span>Datum</span><span>Sport</span><span>Verlauf</span><span>Titel</span><span>Dauer</span><span>Distanz</span><span>Ø HF</span><span>Watt</span><span /></div>
             {recent.map(a => <button type="button" key={a.id} className="home-table-row" onClick={() => onOpenActivity(a)}>

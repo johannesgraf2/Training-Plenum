@@ -16,7 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from dateutil.tz import gettz
 from fit_import import parse_fit_file, FitImportError, read_fit_bytes
 from best_efforts import TARGETS, VERSION as EFFORT_VERSION, activity_efforts
-from analytics import VERSION as ANALYTICS_VERSION, activity_summary, aggregate, fitness, valid
+from analytics import VERSION as ANALYTICS_VERSION, activity_report, activity_summary, aggregate, fitness, valid
+from activity_preview import VERSION as PREVIEW_VERSION, preview
 from workout_export import WorkoutError, validate_workout, export_workout
 from training_plan import history_summary, make_block, date_range
 
@@ -162,6 +163,14 @@ class AnalyticsCache(db.Model):
     sport = db.Column(db.String(50), nullable=False)
     summary = db.Column(db.Text, nullable=False)
     activity = db.relationship('Activity', backref=db.backref('analytics_cache', uselist=False, cascade='all, delete-orphan'))
+
+
+class PreviewCache(db.Model):
+    activity_id = db.Column(db.String(36), db.ForeignKey('activity.id'), primary_key=True)
+    version = db.Column(db.Integer, nullable=False)
+    sport = db.Column(db.String(50), nullable=False)
+    preview = db.Column(db.Text, nullable=False)
+    activity = db.relationship('Activity', backref=db.backref('preview_cache', uselist=False, cascade='all, delete-orphan'))
 
 
 def initialize_database():
@@ -743,10 +752,66 @@ def activity_sparklines():
     return jsonify({a.id: heart_rate_sparkline(json.loads(a.time_series or '[]')) for a in rows})
 
 
+def cached_summary(activity):
+    """The versioned analytics rows of one activity; reads the recording only when they are missing or outdated."""
+    cache = activity.analytics_cache
+    if cache is not None and cache.version == ANALYTICS_VERSION and cache.sport == activity.sport:
+        return json.loads(cache.summary)
+    with db.session.no_autoflush:
+        summary = activity_summary(activity, json.loads(activity.time_series or '[]'), json.loads(activity.fit_details or '{}'))
+    if cache is None:
+        cache = AnalyticsCache(activity=activity)
+        db.session.add(cache)
+    cache.version, cache.sport, cache.summary = ANALYTICS_VERSION, activity.sport, json.dumps(summary)
+    return summary
+
+
+def cached_preview(activity):
+    cache = activity.preview_cache
+    if cache is not None and cache.version == PREVIEW_VERSION and cache.sport == activity.sport:
+        return json.loads(cache.preview)
+    with db.session.no_autoflush:
+        result = preview(json.loads(activity.time_series or '[]'), activity.sport)
+    if cache is None:
+        cache = PreviewCache(activity=activity)
+        db.session.add(cache)
+    cache.version, cache.sport, cache.preview = PREVIEW_VERSION, activity.sport, json.dumps(result)
+    return result
+
+
+def save_caches():
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # An overlapping request cached the same activity; the computed response stays valid.
+        db.session.rollback()
+
+
+@app.route('/api/activities/previews', methods=['GET'])
+def activity_previews():
+    """What the activity list shows beside the stored totals: load, NP, route shape and curve. At most 50 activities a call."""
+    ids = [value for value in request.args.get('ids', '').split(',') if value][:50]
+    user = db.session.get(User, DEMO_USER_ID)
+    rows = Activity.query.filter(Activity.user_id == DEMO_USER_ID, Activity.id.in_(ids)).options(
+        defer(Activity.time_series), selectinload(Activity.analytics_cache), selectinload(Activity.preview_cache)).all() if ids else []
+    result = {}
+    for activity in rows:
+        report = activity_report(cached_summary(activity), user.ftp, user.max_hr)
+        result[activity.id] = {**cached_preview(activity), **{key: report[key] for key in ('load', 'loadSource', 'np')}}
+    save_caches()
+    return jsonify(result)
+
+
+def activity_detail(activity):
+    user = db.session.get(User, DEMO_USER_ID)
+    result = {**activity.to_dict(include_ts=True), 'analysis': activity_report(cached_summary(activity), user.ftp, user.max_hr)}
+    save_caches()
+    return result
+
+
 @app.route('/api/activities/<activity_id>', methods=['GET'])
 def get_activity(activity_id):
-    a = Activity.query.get_or_404(activity_id)
-    return jsonify(a.to_dict(include_ts=True))
+    return jsonify(activity_detail(Activity.query.get_or_404(activity_id)))
 
 
 @app.route('/api/activities/<activity_id>/file', methods=['GET'])
@@ -890,7 +955,7 @@ def upload_activity():
         return jsonify(body), rejected.status
 
     # Batch imports only need a lightweight list row; detail requests retain all data.
-    return jsonify(activity.to_dict(include_ts=request.args.get('summary') != '1')), 201
+    return jsonify(activity.to_dict() if request.args.get('summary') == '1' else activity_detail(activity)), 201
 
 
 @app.route('/api/activities/manual', methods=['POST'])
@@ -999,17 +1064,7 @@ def load_analytics_rows():
         load_only(Activity.id, Activity.sport), selectinload(Activity.analytics_cache)).order_by(Activity.date, Activity.id).all()
     rows = []
     for activity in activities:
-        cache = activity.analytics_cache
-        if cache is None or cache.version != ANALYTICS_VERSION or cache.sport != activity.sport:
-            with db.session.no_autoflush:
-                summary = activity_summary(activity, json.loads(activity.time_series or '[]'), json.loads(activity.fit_details or '{}'))
-            if cache is None:
-                cache = AnalyticsCache(activity=activity)
-                db.session.add(cache)
-            cache.version, cache.sport, cache.summary = ANALYTICS_VERSION, activity.sport, json.dumps(summary)
-        else:
-            summary = json.loads(cache.summary)
-        rows.extend({**row, 'activityId': activity.id} for row in summary)
+        rows.extend({**row, 'activityId': activity.id} for row in cached_summary(activity))
     return rows
 
 
