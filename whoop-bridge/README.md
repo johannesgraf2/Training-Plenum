@@ -17,7 +17,7 @@ Der Strap koppelt sich nur mit einem Gerät. In der WHOOP-App den Strap entferne
 
 ## 2. Installieren und verbinden
 
-In Training Plēnum *Profil → WHOOP-Strap verbinden → Token erzeugen* wählen. Dort stehen beide Befehle zum Kopieren bereit:
+In Training Plēnum *Seitenleiste → WHOOP → Token erzeugen* wählen. Dort stehen beide Befehle zum Kopieren bereit:
 
 ```bash
 cd /Pfad/zu/Training-Plenum

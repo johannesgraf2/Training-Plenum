@@ -5,7 +5,7 @@ Training Plēnum lässt sich von unterwegs öffnen und mit Claude verbinden, ohn
 - **Von unterwegs:** [Tailscale](https://tailscale.com) verbindet Rechner und Handy zu einem privaten Netz (Tailnet). Training Plēnum ist dann unter `https://<rechner>.<tailnet>.ts.net` erreichbar, mit gültigem Zertifikat, aber nur für deine eigenen Geräte.
 - **Claude:** Training Plēnum ist ein [MCP-Server](https://modelcontextprotocol.io). Claude liest darüber Aktivitäten, Umfang, Fitness, Bestwerte, geplante Einheiten und WHOOP-Erholung und plant auf Wunsch Einheiten in den Kalender.
 
-Alles Nötige steht in der App: Menü oben rechts (dein Name) → **Claude & Fernzugriff**. Dort siehst du, ob Tailscale läuft und was freigegeben ist. Die Befehle und Adressen zum Kopieren stehen ebenfalls dort.
+Alles Nötige steht in der App: in der Seitenleiste unter **Claude & Fernzugriff**. Dort siehst du, ob Tailscale läuft und was freigegeben ist. Die Befehle und Adressen zum Kopieren stehen ebenfalls dort.
 
 ## 1. Von unterwegs öffnen
 
