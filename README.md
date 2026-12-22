@@ -37,7 +37,7 @@ Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und
 <table>
   <tr>
     <td width="50%"><a href="docs/screenshots/kalender.png"><img src="docs/screenshots/kalender.png" alt="Monatskalender mit absolvierten und geplanten Einheiten sowie Wochensummen"></a><br><b>Kalender:</b> absolvierte und geplante Einheiten (gestrichelt), rechts die Wochensummen je Sportart. Geplante Workouts lassen sich per Drag &amp; Drop verschieben.</td>
-    <td width="50%"><a href="docs/screenshots/aktivitaet.png"><img src="docs/screenshots/aktivitaet.png" alt="Aktivitätsdetails mit Kennzahlen und Verlaufsdiagrammen für Herzfrequenz, Leistung, Geschwindigkeit und Kadenz"></a><br><b>Aktivität:</b> Kennzahlen, erkannte Sensoren und der komplette Verlauf von Puls, Leistung, Tempo, Kadenz und Höhe. Darüber liegt die interaktive Karte.</td>
+    <td width="50%"><a href="docs/screenshots/aktivitaet.png"><img src="docs/screenshots/aktivitaet.png" alt="Aktivitätsdetails mit Kennzahlen und Verlaufsdiagrammen für Herzfrequenz, Leistung, Geschwindigkeit und Kadenz"></a><br><b>Aktivität:</b> Kennzahlen, erkannte Sensoren und der komplette Verlauf von Puls, Leistung, Tempo, Kadenz und Höhe. Die interaktive Karte darüber ist im Bild ausgeblendet.</td>
   </tr>
   <tr>
     <td><a href="docs/screenshots/dashboard.png"><img src="docs/screenshots/dashboard.png" alt="Dashboard mit Jahreskennzahlen, Sportarten-Mix, Jahresvergleich, Bestwerten und Trainingsumfang"></a><br><b>Dashboard:</b> Jahreszahlen, Sportarten-Mix, Jahresvergleich, Bestwerte und der Wochenumfang.</td>
@@ -103,7 +103,7 @@ Es zählen nur echte, zusammenhängende Aufzeichnungen. Lücken über 30 Sekunde
 
 ## Dashboard
 
-Ganz oben steht deine **Fitness**: wie fit du heute bist, über alle Sportarten, mit Veränderung und Verlauf für 1 Monat bis 2 Jahre (ähnlich wie bei Strava).
+Unter den Jahreszahlen und Bestwerten steht deine **Fitness**: wie fit du heute bist, über alle Sportarten, mit Veränderung und Verlauf für 1 Monat bis 2 Jahre (ähnlich wie bei Strava).
 
 Außerdem zeigt das **Dashboard** für ein Jahr oder **All-Time**:
 
@@ -115,7 +115,7 @@ Außerdem zeigt das **Dashboard** für ein Jahr oder **All-Time**:
 
 Jedes Diagramm zeigt die genauen Werte und hat eine aufklappbare Tabelle. Darunter steht die Liste aller Aktivitäten.
 
-**FTP und maximale Herzfrequenz** trägst du unter **FTP & Zonen** ein. Ohne diese Werte können Fitness, Zonen und TSS nicht berechnet werden.
+**FTP und maximale Herzfrequenz** trägst du im Menü oben rechts (dein Name) unter **Profil und Leistungswerte** ein. Ohne diese Werte können Fitness, Zonen und TSS nicht berechnet werden.
 
 ## Workouts planen und auf den Garmin bringen
 
