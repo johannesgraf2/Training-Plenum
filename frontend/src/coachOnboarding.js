@@ -211,5 +211,5 @@ export function jobState(data = {}) {
     return { key, label: step.label || CREATE_STEPS.find(([id]) => id === key)?.[1] || key, status: stepStatus(step.status) };
   }) : CREATE_STEPS.map(([key, label], index) => ({ key, label, status: status === 'done' ? 'done' : index === 0 && status === 'running' ? 'running' : 'pending' }));
   const error = typeof job.error === 'string' ? job.error : job.error?.message || (status === 'failed' ? job.message : null);
-  return { id: job.id || job.jobId || data.jobId || null, status, steps, error: error || null };
+  return { id: job.id || job.jobId || data.jobId || null, status, steps, error: error || null, ...(job.claude ? { claude: job.claude } : {}) };
 }

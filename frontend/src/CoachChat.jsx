@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
+import ClaudeWait from './ClaudeWait';
 import './CoachPlan.css';
 
 // The coach chat: the one way to change the plan or ask about it. A change from the coach arrives as a card;
@@ -73,6 +74,8 @@ export function ChangeCard({ change, busy, onConfirm, onDiscard }) {
   </div>;
 }
 
+const POLL_MS = 1500;
+
 /** Chat window (full-screen sheet on the phone). start = {ref, message, key}: a new key sets the reference and sends the message. */
 export default function CoachChat({ apiBase = '', providerReady, start, onClose, onProviderSettings, onChanged }) {
   const [messages, setMessages] = useState(null);
@@ -84,11 +87,33 @@ export default function CoachChat({ apiBase = '', providerReady, start, onClose,
   const input = useRef(null);
   const list = useRef(null);
   const started = useRef(null);
+  const [pending, setPending] = useState(null);  // The message Claude is answering in the background.
+  const timer = useRef(null);
+  const open = useRef(true);
+  // Shows the history. A message Claude still works on is polled, also after the chat was closed and opened again.
+  function show(data) {
+    if (!open.current) return;
+    const waiting = data.pending?.status === 'running' ? data.pending : null;
+    clearTimeout(timer.current);
+    setPending(waiting); setSending(!!waiting);
+    setMessages(waiting ? [...data.messages, { id: 'pending', role: 'athlete', text: waiting.message, ref: waiting.ref, change: null }] : data.messages);
+    if (waiting) {
+      const poll = () => { timer.current = setTimeout(() => request(apiBase, '/api/coach/chat').then(show, () => { if (open.current) poll(); }), POLL_MS); };
+      poll();
+    } else if (data.pending) {
+      setDraft(data.pending.message); setRef(data.pending.ref || null); setError(data.pending.error);
+      request(apiBase, '/api/coach/chat/pending', 'DELETE').catch(() => {});  // Seen: the text is back in the input.
+    }
+  }
   useEffect(() => {
-    let active = true;
-    request(apiBase, '/api/coach/chat').then(data => { if (active) setMessages(data.messages); }, e => { if (active) { setMessages([]); setError(e.message); } });
-    return () => { active = false; };
+    open.current = true;
+    request(apiBase, '/api/coach/chat').then(show, e => { if (open.current) { setMessages([]); setError(e.message); } });
+    return () => { open.current = false; clearTimeout(timer.current); };
   }, [apiBase]);
+  async function withdraw() {
+    const { message, ref: about } = pending;
+    try { show(await request(apiBase, '/api/coach/chat/pending', 'DELETE')); setDraft(message); setRef(about || null); } catch (e) { setError(e.message); }
+  }
   useEffect(() => {
     const onKey = event => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -102,19 +127,21 @@ export default function CoachChat({ apiBase = '', providerReady, start, onClose,
     setSending(true); setError(''); setDraft('');
     setMessages(current => [...(current || []), { id: 'pending', role: 'athlete', text: message, ref: about, change: null }]);
     try {
-      const data = await request(apiBase, `/api/coach/chat?${tzQuery()}`, 'POST', { message, ref: about });
-      setMessages(data.messages); setRef(null);
+      setRef(null);
+      show(await request(apiBase, `/api/coach/chat?${tzQuery()}`, 'POST', { message, ref: about }));
     } catch (e) {
       // Nothing was saved: the text goes back into the input.
-      setMessages(current => (current || []).filter(m => m.id !== 'pending')); setDraft(message); setError(e.message);
-    } finally { setSending(false); }
+      setMessages(current => (current || []).filter(m => m.id !== 'pending')); setDraft(message); setRef(about); setError(e.message);
+      setSending(false);
+    }
   }
   // A prepared message (quick button in Heute, an action of a session) is sent right away.
   useEffect(() => {
     if (!start || started.current === start.key || messages === null) return;
     started.current = start.key;
     setRef(start.ref || null);
-    if (start.message) send(start.message, start.ref || null);
+    if (start.message && sending) setDraft(start.message);  // Claude still answers the message before.
+    else if (start.message) send(start.message, start.ref || null);
     else input.current?.focus();
   }, [start, messages === null]);
 
@@ -147,7 +174,8 @@ export default function CoachChat({ apiBase = '', providerReady, start, onClose,
           <p>{message.text}</p>
           {message.change && <ChangeCard change={message.change} busy={busy || sending} onConfirm={() => decide(message.change, 'confirm')} onDiscard={() => decide(message.change, 'discard')} />}
         </div>)}
-        {sending && <div className="chat-message coach"><p><span className="coach-spinner" />Der Coach denkt nach …</p></div>}
+        {sending && <div className="chat-message coach"><p><span className="coach-spinner" />{!pending ? 'Der Coach denkt nach …' : pending.claude?.status === 'waiting' ? 'Deine Nachricht liegt für Claude bereit.' : 'Claude antwortet für den Coach …'}</p>
+          {pending && <><ClaudeWait claude={pending.claude} /><div className="coach-actions"><button type="button" onClick={withdraw}>Nachricht zurückziehen</button></div></>}</div>}
       </div>
       {error && <div role="alert" className="coach-message error">{error}</div>}
       <footer className="chat-foot">

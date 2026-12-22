@@ -6,6 +6,10 @@ newer clients that first probe with `server/discover` get "method not found" for
 with the same checks and the same Garmin calendar sync on changes. Tools that change planned workouts exist only
 while the athlete allows writing. GPS positions never leave: activity details carry no coordinates.
 
+With Claude chosen as AI provider the coach's requests go through here too (claude_bridge.py): Claude takes them with
+`next_coach_request` and answers with `answer_coach_request`. These two work without the write permission, because the
+athlete starts every request in the app and the coach checks and stores the answer like that of any provider.
+
 Two kinds of bearer token open /mcp:
 - The personal token, created in the app and shown once, for Claude Code and Claude Desktop (mcp-remote). Only its
   SHA-256 is stored, like the WHOOP bridge token.
@@ -31,7 +35,9 @@ from dateutil.tz import gettz
 from flask import jsonify, make_response, redirect, request
 from jsonschema import Draft202012Validator
 
+from ai_provider import parse_json
 from analytics import HR_LIMITS, POWER_LIMITS, activity_summary, zones
+from claude_bridge import BRIDGE, COACH_PROMPT, BridgeError
 from remote_access import allowed_origins
 
 VERSION = '1.0.0'
@@ -56,7 +62,13 @@ INSTRUCTIONS = (
     'Minuten, Distanz in km, Leistung in Watt, Puls in bpm, Pace in Sekunden pro km. Fitness ist die CTL (42 Tage), '
     'Zonen beziehen sich auf die gespeicherte FTP und HFmax. Werte sind eigene Berechnungen der Plattform; WHOOP-Werte '
     'sind Näherungen, kein Medizinprodukt. Plane Einheiten nur, wenn der Athlet darum bittet, und nenne Datum und '
-    'Inhalt, bevor du sie anlegst oder änderst. Gesperrte Einheiten lassen sich nicht ändern.')
+    'Inhalt, bevor du sie anlegst oder änderst. Gesperrte Einheiten lassen sich nicht ändern. Bittet der Athlet dich, die '
+    'Anfragen des AI Coachs zu beantworten, nimm next_coach_request und answer_coach_request im Wechsel, bis keine mehr offen ist.')
+COACH_WAIT_SECONDS = 20  # The next step of a plan follows seconds after an answer; below the 60 s of common proxies.
+COACH_HOW_TO = (
+    'Übernimm die Rolle aus instructions und triff die Entscheidung allein aus context. Rufe dann answer_coach_request mit '
+    'dieser requestId und answer auf; answer ist genau ein JSON-Objekt nach answerSchema mit allen Pflichtfeldern, nicht '
+    'benötigte Werte sind null. Texte für den Athleten auf Deutsch.')
 
 
 class ToolError(Exception):
@@ -363,6 +375,35 @@ def register_mcp(app, db, user_id):
         internal('DELETE', f'/api/workouts/{arguments["id"]}')
         return {'deleted': arguments['id']}
 
+    def require_coach():
+        if not app.extensions['coach_uses_claude']():
+            raise ToolError('Der AI Coach nutzt gerade nicht Claude. Der Athlet wählt das in Training Plēnum unter '
+                            'AI Coach → Einstellungen → AI-Provider → Claude.')
+        db.session.commit()  # Release SQLite reads while waiting.
+
+    def next_coach_request(arguments):
+        require_coach()
+        found = BRIDGE.next(arguments.get('waitSeconds', COACH_WAIT_SECONDS))
+        if found is None:
+            return {'status': 'idle', 'message': 'Gerade ist keine Anfrage des Coachs offen. Neue entstehen, wenn der Athlet in '
+                                                 'Training Plēnum etwas planen lässt oder dem Coach schreibt.'}
+        return {'status': 'request', 'howToAnswer': COACH_HOW_TO, 'requestId': found.pop('id'), **found}
+
+    def answer_coach_request(arguments):
+        require_coach()
+        answer = arguments['answer']
+        if isinstance(answer, str):  # Some clients send nested objects as text.
+            try:
+                answer = parse_json(answer)
+            except (ValueError, RecursionError):
+                raise ToolError('answer ist kein gültiges JSON.') from None
+        try:
+            BRIDGE.answer(arguments['requestId'], answer)
+        except BridgeError as error:
+            raise ToolError(str(error)) from None
+        return {'status': 'accepted', 'message': 'Training Plēnum prüft die Antwort jetzt gegen die Trainingsregeln. Rufe wieder '
+                                                 'next_coach_request auf: Der nächste Schritt oder eine Korrektur kann folgen.'}
+
     sports = {'type': 'string', 'enum': ['ride', 'run', 'swim', 'walking', 'hiking', 'multisport']}
     tools = [
         ('get_training_overview', 'Trainingsüberblick', READ, schema(), training_overview, False,
@@ -411,11 +452,29 @@ def register_mcp(app, db, user_id):
         ('delete_planned_workout', 'Einheit löschen', {**WRITE, 'destructiveHint': True, 'idempotentHint': True},
          schema({'id': ID}, ['id']), delete_workout, True,
          'Löscht ein geplantes Workout aus dem Kalender. Gesperrte Einheiten sind ausgenommen.'),
+        ('next_coach_request', 'Coach-Anfrage abholen', READ,
+         schema({'waitSeconds': {'type': 'integer', 'minimum': 0, 'maximum': 50, 'default': COACH_WAIT_SECONDS,
+                                 'description': 'So lange auf eine neue Anfrage warten'}}),
+         next_coach_request, False,
+         'Holt die nächste offene Anfrage des AI Coachs (Plan, Woche, Anpassung oder Chat-Nachricht), die der Athlet in '
+         'Training Plēnum gestellt hat, mit Anweisungen, Kontext und Antwortschema. Beantworte sie mit answer_coach_request. '
+         'Nur verwenden, wenn der Athlet darum bittet; status idle heißt, es ist nichts offen.'),
+        ('answer_coach_request', 'Coach-Anfrage beantworten', WRITE,
+         schema({'requestId': {**ID, 'description': 'requestId aus next_coach_request'},
+                 'answer': {'type': ['object', 'string'], 'description': 'Die vollständige Antwort als JSON-Objekt nach answerSchema'}},
+                ['requestId', 'answer']),
+         answer_coach_request, False,
+         'Beantwortet eine Anfrage aus next_coach_request. Passt die Antwort nicht zum Schema, nennt das Ergebnis die Fehler und '
+         'die Anfrage bleibt offen. Danach wieder next_coach_request aufrufen, bis der status idle ist.'),
     ]
     tools = {name: {'name': name, 'title': title, 'annotations': {'title': title, **hints}, 'inputSchema': input_schema,
                     'handler': handler, 'write': write, 'description': description,
                     'validator': Draft202012Validator(input_schema)}
              for name, title, hints, input_schema, handler, write, description in tools}
+    # A coach request carries the training context and the answer schema; Claude Code would cut it at its default limit.
+    tools['next_coach_request']['_meta'] = {'anthropic/maxResultSizeChars': 500000}
+    prompts = {'coach': {'name': 'coach', 'title': 'Coach-Anfragen beantworten',
+                         'description': 'Beantwortet die offenen Anfragen des AI Coachs in Training Plēnum.'}}
 
     def call_tool(params, allow_write):
         tool = tools.get(params.get('name'))
@@ -458,21 +517,29 @@ def register_mcp(app, db, user_id):
                 row.last_client = client
                 db.session.commit()
             result = {'protocolVersion': requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
-                      'capabilities': {'tools': {'listChanged': False}},
+                      'capabilities': {'tools': {'listChanged': False}, 'prompts': {'listChanged': False}},
                       'serverInfo': {'name': 'training-plenum', 'title': 'Training Plēnum', 'version': VERSION},
                       'instructions': INSTRUCTIONS}
         elif method == 'ping':
             result = {}
         elif method == 'tools/list':
-            result = {'tools': [{key: tool[key] for key in ('name', 'title', 'description', 'inputSchema', 'annotations')}
+            result = {'tools': [{key: tool[key] for key in ('name', 'title', 'description', 'inputSchema', 'annotations', '_meta') if key in tool}
                                 for tool in tools.values() if allow_write or not tool['write']]}
         elif method == 'tools/call':
             try:
                 result = call_tool(params, allow_write)
             except LookupError as error:
                 return rpc_error(identity, -32602, str(error))
-        elif method in ('resources/list', 'resources/templates/list', 'prompts/list'):
-            result = {{'resources/list': 'resources', 'resources/templates/list': 'resourceTemplates', 'prompts/list': 'prompts'}[method]: []}
+        elif method == 'prompts/list':
+            result = {'prompts': list(prompts.values())}
+        elif method == 'prompts/get':
+            prompt = prompts.get(params.get('name'))
+            if prompt is None:
+                return rpc_error(identity, -32602, f'Unbekannter Prompt: {params.get("name")}')
+            result = {'description': prompt['description'],
+                      'messages': [{'role': 'user', 'content': {'type': 'text', 'text': COACH_PROMPT}}]}
+        elif method in ('resources/list', 'resources/templates/list'):
+            result = {{'resources/list': 'resources', 'resources/templates/list': 'resourceTemplates'}[method]: []}
         else:
             return rpc_error(identity, -32601, f'Method not found: {method}')
         return {'jsonrpc': '2.0', 'id': identity, 'result': result}
@@ -663,6 +730,7 @@ def register_mcp(app, db, user_id):
         body = (f'<h1>{html.escape(client.name)} möchte auf Training Plēnum zugreifen</h1>'
                 f'<p>Die App darf deine Trainingsdaten <strong>{level}</strong>. Danach geht es zurück zu '
                 f'<strong>{html.escape(target)}</strong>.</p>'
+                '<p>Wählst du Claude als Provider des AI Coachs, beantwortet sie auch dessen Anfragen.</p>'
                 '<form method="post" action="/oauth/authorize">' + hidden +
                 '<label for="code">Freigabecode</label>'
                 '<input id="code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" '
@@ -779,6 +847,15 @@ def register_mcp(app, db, user_id):
             if grant.family in families:
                 families[grant.family]['lastUsedAt'] = max(filter(None, [families[grant.family]['lastUsedAt'], utc(grant.used_at)]))
         return sorted(families.values(), key=lambda entry: entry['approvedAt'] or '', reverse=True)
+
+    def connection():
+        """Whether Claude has a way in and when it last used one, for the coach's provider settings."""
+        row = access()
+        apps = connections()
+        used = [utc(row.token_used_at) if row and row.token_hash else None, *(entry['lastUsedAt'] for entry in apps)]
+        return {'connected': bool(apps or (row and row.token_hash)), 'lastUsedAt': max(filter(None, used), default=None)}
+
+    app.extensions['mcp_connection'] = connection
 
     def status_body():
         row = access()

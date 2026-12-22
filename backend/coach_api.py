@@ -14,8 +14,9 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.orm import load_only
 from werkzeug.exceptions import NotFound
 
-from ai_provider import (DEFAULT_MODEL, REASONING_EFFORTS, ProviderError, decrypt_key, encrypt_key, ensure_server_key,
+from ai_provider import (CLAUDE, DEFAULT_MODEL, REASONING_EFFORTS, ProviderError, decrypt_key, encrypt_key, ensure_server_key,
                          get_provider, key_file, usage_cost, validate_model, validate_reasoning_effort)
+from claude_bridge import BRIDGE, COACH_PROMPT
 from athlete_context import build_snapshot, run_threshold_pace, session_pattern, summarize_period, training_background
 from coach_blocks import (BLOCK_RESPONSE_SCHEMA, BLOCK_TYPES, DELOAD_PHASES, GROUPS, SECONDARY_FOCUS, SITUATIONS, block_for_week,
                           LONG_RUNS, block_guidance, block_status, easy_runs_too_long, runs_over_long_run, block_type, catalog as block_catalog, check_block, check_choice, check_event_rules, check_formats,
@@ -139,6 +140,9 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
     app.extensions['coach_jobs'] = {}
     # Jobs the athlete stopped while their thread still runs: their next step or provider answer ends them unsaved.
     app.extensions['coach_stopped'] = set()
+    # The chat message Claude is answering in the background, or that failed there: id, message, ref and error.
+    app.extensions['coach_chat_pending'] = None
+    chat_lock = threading.Lock()
     app.extensions['coach_key_source'] = ensure_server_key()
 
     @app.errorhandler(CoachError)
@@ -462,12 +466,21 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         except (ValueError, TypeError):
             configured = False
         source = app.extensions.get('coach_key_source')
+        # How Claude is connected (mcp_server.py), also before it is chosen as provider.
+        connection = app.extensions['mcp_connection']() if 'mcp_connection' in app.extensions else {'connected': False, 'lastUsedAt': None}
         return {'provider': setting.provider if setting else 'openai', 'model': setting.model if setting else DEFAULT_MODEL,
+                'claude': {**connection, 'prompt': COACH_PROMPT},
                 'reasoningEffort': setting.reasoning_effort if setting else None,
-                'configured': bool(setting), 'keyLast4': setting.key_last4 if setting else None, 'encryptionConfigured': configured,
+                'configured': bool(setting), 'keyLast4': (setting.key_last4 or None) if setting else None, 'encryptionConfigured': configured,
                 # Where the server key comes from, so the athlete knows what to back up. Never the key itself.
                 'encryptionKeySource': source if configured or source in ('invalid', 'unavailable') else None,
                 'encryptionKeyFile': str(key_file()) if source in ('file', 'created', 'invalid', 'unavailable') else None}
+
+    def uses_claude():
+        setting = db.session.get(AIProviderSettings, user_id)
+        return setting is not None and setting.provider == CLAUDE
+
+    app.extensions['coach_uses_claude'] = uses_claude
 
     @app.route('/api/ai-provider', methods=['GET', 'PUT', 'DELETE'])
     def provider_settings():
@@ -478,6 +491,7 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
             if setting:
                 db.session.delete(setting)
                 db.session.commit()
+                BRIDGE.cancel()
             return jsonify(provider_status())
         schema = obj({'provider': text(50), 'model': text(100), 'apiKey': text(1000),
                       'reasoningEffort': {'enum': [*REASONING_EFFORTS, None]}})
@@ -485,30 +499,45 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         data = validate(request.get_json(silent=True), schema)
         get_provider(data['provider'])
         validate_model(data['model'])
-        if not setting and not data.get('apiKey'):
+        claude = data['provider'] == CLAUDE
+        if claude and data.get('apiKey'):
+            raise CoachError('Claude braucht keinen API-Key.')
+        # A saved key stays while Claude answers, so switching back needs no new one.
+        if not claude and not data.get('apiKey') and not (setting and setting.encrypted_key):
             raise CoachError('Bitte einen API-Key hinterlegen.')
-        if setting and data['provider'] != setting.provider and not data.get('apiKey'):
-            raise CoachError('Ein Providerwechsel erfordert einen neuen API-Key.')
         if not setting:
-            setting = AIProviderSettings(user_id=user_id)
+            setting = AIProviderSettings(user_id=user_id, encrypted_key='', key_last4='')
             db.session.add(setting)
         if data.get('apiKey'):
             setting.encrypted_key = encrypt_key(data['apiKey'])
             setting.key_last4 = data['apiKey'][-4:]
-        setting.provider, setting.model = data['provider'], data['model']
-        setting.reasoning_effort = validate_reasoning_effort(data.get('reasoningEffort'))
+        setting.provider, setting.model = data['provider'], CLAUDE if claude else data['model']
+        setting.reasoning_effort = None if claude else validate_reasoning_effort(data.get('reasoningEffort'))
         db.session.commit()
+        if not claude:
+            BRIDGE.cancel()  # Nobody would answer the requests still waiting for Claude.
         return jsonify(provider_status())
 
     def configured_provider():
         setting = db.session.get(AIProviderSettings, user_id)
         if setting is None:
-            raise CoachError('Bitte zuerst einen AI-Provider und API-Key konfigurieren.')
-        return get_provider(setting.provider), decrypt_key(setting.encrypted_key), setting.model, setting.reasoning_effort
+            raise CoachError('Bitte zuerst einen AI-Provider konfigurieren: OpenAI mit API-Key oder Claude über MCP.')
+        key = None if setting.provider == CLAUDE else decrypt_key(setting.encrypted_key)
+        return get_provider(setting.provider), key, setting.model, setting.reasoning_effort
 
     @app.route('/api/ai-provider/test', methods=['POST'])
     def provider_test():
         provider, key, model, _ = configured_provider()
+        if uses_claude():
+            # Claude calls TrainHub, never the other way round: the last call is the evidence.
+            connection = app.extensions['mcp_connection']()
+            if not connection['connected']:
+                raise ProviderError('Claude ist noch nicht verbunden. Richte die Verbindung in der Seitenleiste unter '
+                                    '„Claude & Fernzugriff“ ein.')
+            if not connection['lastUsedAt']:
+                raise ProviderError('Die Verbindung ist eingerichtet, Claude hat sich aber noch nicht gemeldet. Frag Claude zum '
+                                    'Beispiel nach deinen letzten Aktivitäten und teste dann noch einmal.')
+            return jsonify(provider=CLAUDE, model=CLAUDE, connected=True, message='Claude ist verbunden und kann Anfragen des Coachs beantworten.')
         return jsonify(provider.test_connection(key, model))
 
     def usage_recorder(kind, model):
@@ -1480,14 +1509,9 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
                         raise CoachError('Ausgelassene Einheiten müssen zur Rückblick-Woche gehören.')
                     context['feedback']['missedSessions'] = {'source': 'athlete', 'ids': data['missedSessions']}
                     reported = {'week': data['feedbackWeek'], 'ids': data['missedSessions']}
-        provider, key, model, reasoning_effort = configured_provider()
-        db.session.commit()  # Release SQLite reads while awaiting the provider.
         response_schema = {'block': BLOCK_RESPONSE_SCHEMA, 'season': SEASON_RESPONSE_SCHEMA,
                            **response_schemas(SESSION_SCHEMA)}[kind]
-        decision = provider.generate(key, model, instructions, context, response_schema, reasoning_effort=reasoning_effort,
-                                     on_usage=usage_recorder(kind, model))
-        validate(decision, response_schema)  # Also enforce schema for alternate provider adapters.
-        decision = copy.deepcopy(decision)
+        decision = generate(kind, context, response_schema)
         hinweise = [h.strip() for h in decision.pop('hinweise') if h.strip()]
         rejected = []
         if kind == 'season':
@@ -1643,6 +1667,7 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
                 job.error = 'Die Planung wurde unterbrochen. Bitte erneut versuchen.'
                 db.session.commit()
         return {'id': job.id, 'kind': job.kind, 'status': job.status, 'steps': json.loads(job.steps), 'error': job.error,
+                'claude': BRIDGE.state(job.id) if job.status == 'running' else None,
                 'result': json.loads(job.result) if job.result else None,
                 'createdAt': job.created_at.replace(tzinfo=timezone.utc).isoformat(timespec='seconds')}
 
@@ -1727,10 +1752,18 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
 
     def generate(kind, context, schema):
         provider, key, model, reasoning_effort = configured_provider()
+        owner = g.get('coach_job')
+        # Claude's request carries its job or chat message, so stopping that withdraws it.
+        extra = {'owner': owner, 'kind': kind, 'stopped': lambda: owner in app.extensions['coach_stopped']} if uses_claude() else {}
         db.session.commit()  # Release SQLite reads while awaiting the provider.
-        decision = provider.generate(key, model, instructions, context, schema, reasoning_effort=reasoning_effort,
-                                     on_usage=usage_recorder(kind, model))
-        if g.get('coach_job') in app.extensions['coach_stopped']:
+        try:
+            decision = provider.generate(key, model, instructions, context, schema, reasoning_effort=reasoning_effort,
+                                         on_usage=usage_recorder(kind, model), **extra)
+        except ProviderError:
+            if owner in app.extensions['coach_stopped']:
+                raise JobStopped() from None
+            raise
+        if owner in app.extensions['coach_stopped']:
             raise JobStopped()  # The answer of a stopped job is never saved.
         return copy.deepcopy(validate(decision, schema))  # Also enforce schema for alternate provider adapters.
 
@@ -2030,6 +2063,7 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
                 step['status'] = 'stopped' if step['status'] in ('running', 'pending') else step['status']
             job.steps, job.status, job.error = packed(steps), 'stopped', 'Gestoppt. Bereits Geplantes bleibt erhalten.'
             db.session.commit()
+            BRIDGE.cancel(job.id)
         return jsonify(job=job_view(job))
 
     def reviewed_weeks(plan):
@@ -2358,6 +2392,8 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         today = datetime.now(zone()).date()
         if request.method == 'POST':
             validate(request.get_json(silent=True) or {}, obj({}))
+            if uses_claude():
+                raise CoachError('Mit Claude als Provider gilt der Richtwert.')
             data = recommendation_input(current_profile, today, recent_weekly_hours(today))
             if data['event'] is None:
                 raise CoachError('Für eine Empfehlung braucht der Coach ein A-Event.')
@@ -2368,7 +2404,8 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
             save_plan(plan)
             db.session.commit()
         recommendation, data = current_recommendation(current_profile, plan, today)
-        configured = db.session.get(AIProviderSettings, user_id) is not None
+        # The page asks by itself and waits for the answer; Claude only answers once the athlete turns to it.
+        configured = db.session.get(AIProviderSettings, user_id) is not None and not uses_claude()
         event = data['event']
         return jsonify({'recommendation': recommendation, 'baseHours': base_hours(data), 'recentWeeklyHours': data['recentWeeklyHours'],
                         'event': {key: event[key] for key in ('title', 'sport', 'subtype', 'goal')} if event else None,
@@ -2486,8 +2523,24 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
             return 'expired'
         return proposal.status
 
+    def drop_pending_message():
+        """Withdraws the message Claude is answering, or clears a failed one."""
+        with chat_lock:
+            pending = app.extensions['coach_chat_pending']
+            app.extensions['coach_chat_pending'] = None
+            if pending and not pending['error']:
+                app.extensions['coach_stopped'].add(pending['id'])
+        if pending:
+            BRIDGE.cancel(pending['id'])
+
+    def pending_view():
+        pending = app.extensions['coach_chat_pending']
+        return pending and {'message': pending['message'], 'ref': pending['ref'], 'error': pending['error'],
+                            'status': 'failed' if pending['error'] else 'running', 'claude': BRIDGE.state(pending['id'])}
+
     def hide_chat():
         """"Neuer Chat": earlier messages are hidden, an open change card is discarded; the plan stays as it is."""
+        drop_pending_message()
         CoachChatMessage.query.filter_by(user_id=user_id, hidden=False).update({'hidden': True})
         CoachProposal.query.filter_by(user_id=user_id, kind='chat', status='pending').update({'status': 'discarded'})
 
@@ -2504,7 +2557,7 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         rows = CoachChatMessage.query.filter_by(user_id=user_id, hidden=False).order_by(CoachChatMessage.id).all()
         identities = [row.proposal_id for row in rows if row.proposal_id]
         proposals = {p.id: p for p in CoachProposal.query.filter(CoachProposal.id.in_(identities)).all()} if identities else {}
-        return {'messages': [{'id': row.id, 'role': row.role, 'text': row.text, 'ref': json.loads(row.ref) if row.ref else None,
+        return {'pending': pending_view(), 'messages': [{'id': row.id, 'role': row.role, 'text': row.text, 'ref': json.loads(row.ref) if row.ref else None,
                               'createdAt': row.created_at.replace(tzinfo=timezone.utc).isoformat(timespec='seconds'),
                               'change': change_view(proposals.get(row.proposal_id))} for row in rows]}
 
@@ -2661,20 +2714,8 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         was = f'{min(before):g}' if min(before) == max(before) else f'{min(before):g}–{max(before):g}'
         return volume, [f"{span}: je {item['hours']:g} h (bisher {was} h)".replace('.', ',')]
 
-    @app.route('/api/coach/chat', methods=['GET', 'POST', 'DELETE'])
-    def chat():
-        """Chat history; a new message with an optional reference; DELETE starts a new chat."""
-        if request.method == 'GET':
-            return jsonify(chat_view())
-        if request.method == 'DELETE':
-            hide_chat()
-            db.session.commit()
-            return jsonify(chat_view())
-        data = validate(request.get_json(silent=True), MESSAGE_SCHEMA)
-        message = data['message'].strip()
-        if not message:
-            raise CoachError('Bitte eine Nachricht schreiben.')
-        configured_provider()
+    def answer_message(data, message):
+        """Asks the coach and saves the message with its answer and a possible change card."""
         plan, current_profile = current_plan(), profile()
         today = datetime.now(zone()).date()
         ref = check_ref(data.get('ref'), plan['weeks'])
@@ -2703,7 +2744,8 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
             # A new change card replaces the open one.
             CoachProposal.query.filter_by(user_id=user_id, kind='chat', status='pending').update({'status': 'discarded'})
             proposal = CoachProposal(user_id=user_id, kind='chat', fingerprint=base, definition=packed(
-                {'kind': 'chat', **change, 'timezone': request.args.get('timezone', 'Europe/Berlin'), 'decision': decision['change']}))
+                {'kind': 'chat', **change, 'decision': decision['change'],
+                 'timezone': g.get('coach_timezone') or request.args.get('timezone', 'Europe/Berlin')}))
             db.session.add(proposal)
             db.session.flush()
         db.session.add(CoachChatMessage(user_id=user_id, role='coach', text=decision['reply'].strip(),
@@ -2712,4 +2754,69 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
             db.session.add(CoachChatMessage(user_id=user_id, role='system',
                                             text=f'Die Änderung wurde nicht übernommen, der Plan bleibt unverändert: {rejected[1]}'))
         db.session.commit()
+
+    def answer_in_background(data, message):
+        """Claude may take minutes, longer than a page can wait for a response: the client polls the chat instead."""
+        pending = {'id': str(uuid.uuid4()), 'message': message, 'ref': data.get('ref'), 'error': None}
+        with chat_lock:
+            current = app.extensions['coach_chat_pending']
+            if current and not current['error']:
+                return jsonify(error='Claude beantwortet noch deine letzte Nachricht.', **chat_view()), 409
+            app.extensions['coach_chat_pending'] = pending
+        timezone_name = request.args.get('timezone', 'Europe/Berlin')
+
+        def finish(error=None):
+            with chat_lock:
+                if app.extensions['coach_chat_pending'] is pending:
+                    app.extensions['coach_chat_pending'] = {**pending, 'error': error} if error else None
+
+        def run():
+            with app.app_context():
+                g.coach_timezone, g.coach_job = timezone_name, pending['id']
+                try:
+                    answer_message(data, message)
+                    finish()
+                except JobStopped:
+                    db.session.rollback()  # drop_pending_message already cleared it.
+                except (CoachError, TemplateError, ProviderError, WorkoutError) as error:
+                    db.session.rollback()
+                    finish(str(error))
+                except Exception:  # noqa: BLE001 - the message must end with a result, never stay pending
+                    db.session.rollback()
+                    app.logger.exception('Coach chat message failed')
+                    finish('Bei der Antwort ist ein unerwarteter Fehler aufgetreten. Bitte erneut versuchen.')
+                finally:
+                    app.extensions['coach_stopped'].discard(pending['id'])
+                    db.session.remove()
+
+        db.session.commit()
+        thread = threading.Thread(target=run, name='coach-chat', daemon=True)
+        app.extensions['coach_jobs'][pending['id']] = thread
+        thread.start()
+        return jsonify(chat_view()), 202
+
+    @app.route('/api/coach/chat/pending', methods=['DELETE'])
+    def drop_chat_message():
+        """Withdraws the message Claude has not answered yet; nothing of it is saved."""
+        drop_pending_message()
+        return jsonify(chat_view())
+
+    @app.route('/api/coach/chat', methods=['GET', 'POST', 'DELETE'])
+    def chat():
+        """Chat history; a new message with an optional reference; DELETE starts a new chat."""
+        if request.method == 'GET':
+            return jsonify(chat_view())
+        if request.method == 'DELETE':
+            hide_chat()
+            db.session.commit()
+            return jsonify(chat_view())
+        data = validate(request.get_json(silent=True), MESSAGE_SCHEMA)
+        message = data['message'].strip()
+        if not message:
+            raise CoachError('Bitte eine Nachricht schreiben.')
+        configured_provider()
+        check_ref(data.get('ref'), current_plan()['weeks'])
+        if uses_claude():
+            return answer_in_background(data, message)
+        answer_message(data, message)
         return jsonify(chat_view()), 201

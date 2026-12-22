@@ -6,6 +6,7 @@ import { localDate, stepDescription, workoutOverview } from './workoutModel';
 import { sportLabels } from './sports';
 import { Icon } from './icons';
 import { HorizonSetting, PhaseEditor, WeekHoursChart } from './PlanEditor.jsx';
+import ClaudeWait from './ClaudeWait';
 import './CoachPlan.css';
 
 // The plan area: phase bar up to the event (blocks changed by hand with "Ändern"), weekly hours up to the goal, how many
@@ -73,7 +74,8 @@ export function JobProgress({ job, stopping, onStop }) {
   const index = Math.max(0, steps.findIndex(s => s.status === 'running'));
   return <div role="status" className="coach-message coach-job"><span className="coach-spinner" />
     <span>{steps[index]?.label || 'Nächste Woche'} … Der Coach plant.{steps.length > 1 ? ` Schritt ${index + 1} von ${steps.length}.` : ''}</span>
-    {onStop && <button type="button" disabled={stopping} onClick={onStop}>{stopping ? 'Wird gestoppt …' : 'Stoppen'}</button>}</div>;
+    {onStop && <button type="button" disabled={stopping} onClick={onStop}>{stopping ? 'Wird gestoppt …' : 'Stoppen'}</button>}
+    <ClaudeWait claude={job.claude} /></div>;
 }
 
 function PhaseBar({ overview, today }) {

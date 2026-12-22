@@ -16,7 +16,10 @@ from cryptography.fernet import Fernet, InvalidToken
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError
 
+from claude_bridge import BRIDGE, WAIT_SECONDS, Cancelled, Unanswered
+
 DEFAULT_MODEL = 'gpt-4.1-mini'
+CLAUDE = 'claude'  # Provider and model name of the coach answered by Claude over MCP, without an API key.
 KEY_ENV = 'TRAINHUB_AI_ENCRYPTION_KEY'
 KEY_FILE_ENV = 'TRAINHUB_AI_ENCRYPTION_KEY_FILE'
 DEFAULT_KEY_FILE = Path(__file__).resolve().parent.parent / '.run' / 'ai-encryption-key.txt'
@@ -131,6 +134,11 @@ def _unique_object(pairs):
     return result
 
 
+def parse_json(text):
+    """JSON without duplicate properties and non-finite numbers."""
+    return json.loads(text, parse_constant=_reject_constant, object_pairs_hook=_unique_object)
+
+
 def validate_response(value, schema):
     """Validate even when a provider claims it already enforced a strict schema."""
     try:
@@ -193,7 +201,7 @@ class OpenAIProvider(AIProvider):
                 raw = response.read(MAX_RESPONSE_BYTES + 1)
                 if len(raw) > MAX_RESPONSE_BYTES:
                     raise ProviderError('Die AI-Antwort überschreitet die erlaubte Größe.')
-            result = json.loads(raw.decode('utf-8'), parse_constant=_reject_constant, object_pairs_hook=_unique_object)
+            result = parse_json(raw.decode('utf-8'))
             if not isinstance(result, dict):
                 raise ProviderError('Der AI-Provider hat keine gültige JSON-Antwort geliefert.')
             return result
@@ -274,13 +282,34 @@ class OpenAIProvider(AIProvider):
         if len(texts) != 1:
             raise ProviderError('Der AI-Provider hat keine eindeutige strukturierte Empfehlung geliefert.')
         try:
-            value = json.loads(texts[0], parse_constant=_reject_constant, object_pairs_hook=_unique_object)
+            value = parse_json(texts[0])
         except (ValueError, TypeError, RecursionError):
             raise ProviderError('Die AI-Antwort enthält kein gültiges JSON.') from None
         return validate_response(value, schema)
 
 
-PROVIDERS = {'openai': OpenAIProvider()}
+class ClaudeProvider(AIProvider):
+    """Claude, connected as an MCP client, answers the requests with the athlete's own Claude access (claude_bridge.py)."""
+
+    def test_connection(self, api_key, model):
+        raise ProviderError('Claude ruft Training Plēnum auf, nicht umgekehrt; ein Test von hier aus ist nicht möglich.')
+
+    def generate(self, api_key, model, instructions, context, schema, reasoning_effort=None, on_usage=None, *,
+                 owner=None, kind=None, stopped=lambda: False):
+        """Claude reports no tokens, so on_usage is never called. owner names the job or message, to withdraw its request."""
+        try:
+            return validate_response(BRIDGE.ask(owner, kind, instructions, context, schema, stopped), schema)
+        except Unanswered as error:
+            minutes = WAIT_SECONDS // 60
+            raise ProviderError(f'Claude hat die Anfrage abgeholt, aber {minutes} Minuten lang nicht beantwortet. Bitte erneut versuchen.'
+                                if error.taken else
+                                f'Claude hat die Anfrage {minutes} Minuten lang nicht abgeholt. Bitte erneut versuchen und in Claude '
+                                'die offenen Coach-Anfragen bearbeiten lassen.') from None
+        except Cancelled:
+            raise ProviderError('Die Anfrage an Claude wurde zurückgezogen.') from None
+
+
+PROVIDERS = {'openai': OpenAIProvider(), CLAUDE: ClaudeProvider()}
 
 
 def get_provider(name):
