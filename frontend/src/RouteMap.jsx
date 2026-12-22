@@ -1,22 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { fixed, number } from './activityFormat';
+import { Icon } from './icons';
 import { buildRoute, nearestPointIndex } from './routeGeometry';
 import './RouteMap.css';
 
 const EMPTY = [];
 const NOOP = () => {};
-const formatNumber = (number, digits = 1) => Number.isFinite(number) ? number.toLocaleString('de-DE', { maximumFractionDigits: digits }) : '—';
-const formatTime = seconds => {
-  if (!Number.isFinite(seconds)) return '—';
-  const value = Math.round(seconds);
-  return [Math.floor(value / 3600), Math.floor(value / 60) % 60, value % 60].map(n => String(n).padStart(2, '0')).join(':');
-};
+// Share of the phone map that the sheet covers while it is up: 1 - 38svh / 82svh, the heights in ActivityPhone.css.
+const SHEET_SHARE = 1 - 38 / 82;
 
-// Share of the phone map that the sheet covers while it is up: 1 - 46svh / 82svh, the heights in ActivityPhone.css.
-const SHEET_SHARE = 1 - 46 / 82;
-
-/** With phone, only the map itself for ActivityPhone; "full" says that the sheet is pulled down, fitRequest asks to show the whole route again. */
+/** The recorded route on a map; nothing without GPS. With phone it fills the area behind the sheet of ActivityPhone: "full" says that the sheet is pulled down, fitRequest asks to show the whole route again. */
 export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelectRecord = NOOP, phone = false, full = false, fitRequest = 0 }) {
   const route = useMemo(() => buildRoute(data), [data]);
   const pointsByRecord = useMemo(() => new Map(route.points.map(point => [point.record, point])), [route]);
@@ -48,7 +43,7 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
     // Fingers zoom the phone map, so it needs no buttons; half steps let the route fill the small area.
     const map = L.map(host.current, { scrollWheelZoom: false, attributionControl: true, ...(phone && { zoomControl: false, zoomSnap: 0.5 }) });
     mapRef.current = map;
-    if (!phone) map.zoomControl.setPosition('topleft');
+    if (!phone) map.zoomControl.setPosition('bottomleft');
     const tiles = L.tileLayer(process.env.REACT_APP_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
       maxZoom: 19,
@@ -60,7 +55,6 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
     tiles.on('tileerror', () => setTileError(true));
     tiles.addTo(map);
     tilesRef.current = tiles;
-    if (!phone) L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
     const bounds = L.latLngBounds(route.points.map(point => point.position));
     // On the phone the route stays clear of the round buttons above and the sheet below.
     const fit = animate => map.fitBounds(bounds, phone
@@ -112,54 +106,36 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
     cursor.setStyle({ opacity: current ? 1 : 0, fillOpacity: current ? 1 : 0 });
     if (current) cursor.setLatLng(current.position);
   }, [current, visible, onSelectRecord]);
-  useEffect(() => { mapRef.current?.invalidateSize({ pan: false }); }, [expanded]);
   const firstFit = useRef(true);
   useEffect(() => {
     if (firstFit.current) { firstFit.current = false; return; }
+    mapRef.current?.invalidateSize({ pan: false });
     fitRef.current?.(true);
-  }, [full, fitRequest]);
+  }, [full, fitRequest, expanded]);
 
-  if (!route.points.length) return <section className="activity-section route-empty"><h2>Strecke</h2><p>Diese Aktivität enthält keine GPS-Positionen. Eine Route kann deshalb nicht angezeigt werden.</p></section>;
-  const goTo = index => {
-    onSelectRecord(route.points[index].record);
-    mapRef.current?.panTo(route.points[index].position);
-  };
-  const overview = () => {
-    const map = mapRef.current;
-    if (map) map.setView(L.latLngBounds(route.points.map(point => point.position)).getCenter(), 5);
-  };
+  if (!route.points.length) return null;
+  const retry = tileError && <p role="status">Karte unvollständig geladen. <button type="button" onClick={() => { setTileError(false); tilesRef.current?.redraw(); }}>Erneut laden</button></p>;
+
+  const point = selectedRecord && current ? [
+    Number.isFinite(record.distance) && `${fixed(record.distance / 1000, 1)} km`,
+    Number.isFinite(record.hr) && `${number(record.hr)} bpm`,
+    Number.isFinite(record.power) && `${number(record.power)} W`,
+  ].filter(Boolean) : [];
 
   if (phone) return <section className={`phone-map${full ? ' phone-map-full' : ''}`} aria-label="GPS-Strecke">
     <div ref={host} className="route-map" role="region" aria-label="OpenStreetMap mit aufgezeichneter Route" />
     <div className="phone-map-notes">
-      {tileError && <p role="status">Karte unvollständig geladen. <button type="button" onClick={() => { setTileError(false); tilesRef.current?.redraw(); }}>Erneut laden</button></p>}
-      {selectedRecord && current && <p className="phone-map-point">{[
-        formatTime(record.time),
-        Number.isFinite(record.distance) && `${formatNumber(record.distance / 1000, 2)} km`,
-        Number.isFinite(record.hr) && `${record.hr} bpm`,
-        Number.isFinite(record.power) && `${record.power} W`,
-      ].filter(Boolean).join(' · ')}</p>}
+      {retry}
+      {!!point.length && <p className="phone-map-point">{point.join(' · ')}</p>}
     </div>
   </section>;
 
-  return <section className="activity-section route-section" aria-label="GPS-Strecke">
-    <div className="route-heading"><div><h2>Deine Strecke</h2></div>
-      <div className="route-actions"><button type="button" onClick={() => fitRef.current?.()}>Gesamte Strecke</button><button type="button" onClick={overview}>Umgebung</button><button type="button" aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Karte verkleinern' : 'Karte vergrößern'}</button></div>
+  return <section className={`route-card${expanded ? ' route-card-expanded' : ''}`} aria-label="GPS-Strecke">
+    <div ref={host} className="route-map" role="region" aria-label="OpenStreetMap mit aufgezeichneter Route" />
+    <div className="route-buttons">
+      <button type="button" className="activity-button" aria-label="Gesamte Strecke zeigen" title="Gesamte Strecke zeigen" onClick={() => fitRef.current?.()}><Icon name="fit" size={18} /></button>
+      <button type="button" className="activity-button" aria-label={expanded ? 'Karte verkleinern' : 'Karte vergrößern'} title={expanded ? 'Karte verkleinern' : 'Karte vergrößern'} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}><Icon name="expand" size={18} /></button>
     </div>
-    {tileError && <div className="route-map-error" role="status">Einige Kartenausschnitte konnten nicht geladen werden. Die GPS-Strecke bleibt sichtbar. <button type="button" onClick={() => { setTileError(false); tilesRef.current?.redraw(); }}>Erneut laden</button></div>}
-    <div ref={host} className={`route-map ${expanded ? 'route-map-expanded' : ''}`} role="region" aria-label="OpenStreetMap mit aufgezeichneter Route" />
-    <div className="route-legend"><button type="button" onClick={() => goTo(0)}><span className="route-dot route-start-dot" />Start anzeigen</button><button type="button" onClick={() => goTo(route.points.length - 1)}><span className="route-dot route-finish-dot" />Ziel anzeigen</button><span>{formatNumber(route.points.length, 0)} GPS-Punkte{route.segments.length > 1 ? ` · ${route.segments.length} Abschnitte` : ''}</span></div>
-    <div className="route-point-details" aria-live="off">
-      {[
-        ['Zeit seit Start', formatTime(record.time)],
-        ['Distanz', Number.isFinite(record.distance) ? `${formatNumber(record.distance / 1000, 2)} km` : '—'],
-        ['Geschwindigkeit', Number.isFinite(record.speed) ? `${formatNumber(record.speed)} km/h` : '—'],
-        ['Herzfrequenz', Number.isFinite(record.hr) ? `${record.hr} bpm` : '—'],
-        ['Leistung', Number.isFinite(record.power) ? `${record.power} W` : '—'],
-      ].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}
-    </div>
-    {!current && <p className="route-help">Für diesen Zeitpunkt wurde keine GPS-Position aufgezeichnet.</p>}
-    <p className="route-help">Bewege die Maus über ein Diagramm im Aktivitätsverlauf: Der Punkt auf der Karte folgt dem gewählten Zeitpunkt. Du kannst auch direkt auf die Strecke klicken.{route.segments.length > 1 ? ' Aufzeichnungslücken werden nicht durch Linien verbunden.' : ''}</p>
-    <p className="route-provider">Kartenhintergrund: OpenStreetMap · benötigt Internet. Die Strecke wird aus deiner gespeicherten Aktivität im Browser gezeichnet.</p>
+    {retry && <div className="route-note">{retry}</div>}
   </section>;
 }

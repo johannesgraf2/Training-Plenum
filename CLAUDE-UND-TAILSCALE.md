@@ -157,6 +157,7 @@ Tailscale läuft auf dem Host: `tailscale serve --bg 80` (nginx) und für Claude
 | `tailscale serve` meldet „Access denied“ | Windows: PowerShell als Administrator starten. Linux: `sudo` voranstellen oder einmalig `sudo tailscale set --operator=$USER`. |
 | Die Freigabeseite sagt „keinen gültigen Freigabecode“ | Der Code ist abgelaufen, verbraucht oder wurde 5-mal falsch eingegeben: einen neuen erzeugen. |
 | Coach zeigt „Wartet auf Claude“ und nichts passiert | Den angezeigten Satz an Claude schicken. Kennt Claude die Werkzeuge nicht, ist die Verbindung älter als diese Funktion: den Connector in Claude trennen und neu verbinden bzw. Claude Code neu starten. |
+| „Die AI-Features sind ausgeschaltet“ | Im Menü oben rechts (dein Name) **AI-Features** einschalten. Token und Freigaben gelten danach weiter. |
 | „Der AI Coach nutzt gerade nicht Claude“ | Unter AI Coach → Einstellungen → AI-Provider Claude auswählen und speichern. |
 | Claude Desktop zeigt den Server nicht an | Node.js installiert? `npx -y mcp-remote …` einmal im Terminal starten; Fehler stehen dort und im Log von Claude Desktop. |
 

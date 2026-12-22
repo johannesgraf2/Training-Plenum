@@ -16,7 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from dateutil.tz import gettz
 from fit_import import parse_fit_file, FitImportError, read_fit_bytes
 from best_efforts import TARGETS, VERSION as EFFORT_VERSION, activity_efforts
-from analytics import VERSION as ANALYTICS_VERSION, activity_summary, aggregate, fitness, valid
+from analytics import VERSION as ANALYTICS_VERSION, activity_report, activity_summary, aggregate, fitness, valid
+from activity_preview import VERSION as PREVIEW_VERSION, preview
 from workout_export import WorkoutError, validate_workout, export_workout
 from training_plan import history_summary, make_block, date_range
 
@@ -50,6 +51,7 @@ class User(db.Model):
     sport = db.Column(db.String(50), default='cycling')
     ftp = db.Column(db.Float)
     max_hr = db.Column(db.Float)
+    ai_enabled = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     activities = db.relationship('Activity', backref='user', lazy=True)
 
@@ -57,7 +59,7 @@ class User(db.Model):
         return {
             'id': self.id, 'email': self.email, 'name': self.name,
             'age': self.age, 'weight': self.weight, 'sport': self.sport,
-            'ftp': self.ftp, 'maxHr': self.max_hr
+            'ftp': self.ftp, 'maxHr': self.max_hr, 'aiEnabled': bool(self.ai_enabled)
         }
 
 
@@ -164,6 +166,14 @@ class AnalyticsCache(db.Model):
     activity = db.relationship('Activity', backref=db.backref('analytics_cache', uselist=False, cascade='all, delete-orphan'))
 
 
+class PreviewCache(db.Model):
+    activity_id = db.Column(db.String(36), db.ForeignKey('activity.id'), primary_key=True)
+    version = db.Column(db.Integer, nullable=False)
+    sport = db.Column(db.String(50), nullable=False)
+    preview = db.Column(db.Text, nullable=False)
+    activity = db.relationship('Activity', backref=db.backref('preview_cache', uselist=False, cascade='all, delete-orphan'))
+
+
 def initialize_database():
     """Add FIT metadata to existing personal databases without replacing their data."""
     with app.app_context():
@@ -179,6 +189,8 @@ def initialize_database():
             for column in ('ftp', 'max_hr'):
                 if column not in user_columns:
                     connection.execute(text(f'ALTER TABLE user ADD COLUMN {column} FLOAT'))
+            if 'ai_enabled' not in user_columns:
+                connection.execute(text('ALTER TABLE user ADD COLUMN ai_enabled BOOLEAN NOT NULL DEFAULT 1'))
             if 'analytics_at' not in {column['name'] for column in inspect(connection).get_columns('whoop_account')}:
                 connection.execute(text('ALTER TABLE whoop_account ADD COLUMN analytics_at DATETIME'))
             if 'ai_provider_settings' in inspect(connection).get_table_names() and 'reasoning_effort' not in {
@@ -491,6 +503,14 @@ def health():
     return jsonify({'status': 'ok', 'version': '1.0.0'})
 
 
+def ai_enabled():
+    """The switch "AI-Features" in the settings. Off: no request to an AI provider and no answer to Claude."""
+    return db.session.query(User.ai_enabled).filter_by(id=DEMO_USER_ID).scalar() is not False
+
+
+app.extensions['ai_enabled'] = ai_enabled
+
+
 @app.route('/api/user', methods=['GET'])
 def get_user():
     u = User.query.get(DEMO_USER_ID)
@@ -519,7 +539,7 @@ def saved_workout(workout_id):
     row = PlannedWorkout.query.filter_by(id=workout_id, user_id=DEMO_USER_ID).first()
     if row is None:
         return jsonify({'error': 'Dieses Workout wurde nicht gefunden.'}), 404
-    if row.locked:
+    if row.locked and ai_enabled():  # Locks only guard against the coach and are released there.
         return jsonify({'error': 'Diese Einheit ist gesperrt. Bitte zuerst im AI Coach entsperren.'}), 409
     if request.method == 'DELETE':
         db.session.delete(row)
@@ -702,13 +722,18 @@ def update_user():
             return jsonify({'error': f'{field}: Bitte einen Wert zwischen {lower} und {upper} eingeben.'}), 400
     if data.get('age') is not None and data['age'] != int(data['age']):
         return jsonify({'error': 'age: Bitte ein ganzzahliges Alter eingeben.'}), 400
+    if 'aiEnabled' in data and not isinstance(data['aiEnabled'], bool):
+        return jsonify({'error': 'aiEnabled: Bitte true oder false senden.'}), 400
     if 'name' in data: u.name = data['name']
     if 'age' in data: u.age = data['age']
     if 'weight' in data: u.weight = data['weight']
     if 'sport' in data: u.sport = data['sport']
     if 'ftp' in data: u.ftp = data['ftp']
     if 'maxHr' in data: u.max_hr = data['maxHr']
+    if 'aiEnabled' in data: u.ai_enabled = data['aiEnabled']
     db.session.commit()
+    if data.get('aiEnabled') is False:
+        BRIDGE.cancel()  # Requests still waiting for Claude.
     return jsonify(u.to_dict())
 
 
@@ -743,10 +768,66 @@ def activity_sparklines():
     return jsonify({a.id: heart_rate_sparkline(json.loads(a.time_series or '[]')) for a in rows})
 
 
+def cached_summary(activity):
+    """The versioned analytics rows of one activity; reads the recording only when they are missing or outdated."""
+    cache = activity.analytics_cache
+    if cache is not None and cache.version == ANALYTICS_VERSION and cache.sport == activity.sport:
+        return json.loads(cache.summary)
+    with db.session.no_autoflush:
+        summary = activity_summary(activity, json.loads(activity.time_series or '[]'), json.loads(activity.fit_details or '{}'))
+    if cache is None:
+        cache = AnalyticsCache(activity=activity)
+        db.session.add(cache)
+    cache.version, cache.sport, cache.summary = ANALYTICS_VERSION, activity.sport, json.dumps(summary)
+    return summary
+
+
+def cached_preview(activity):
+    cache = activity.preview_cache
+    if cache is not None and cache.version == PREVIEW_VERSION and cache.sport == activity.sport:
+        return json.loads(cache.preview)
+    with db.session.no_autoflush:
+        result = preview(json.loads(activity.time_series or '[]'), activity.sport)
+    if cache is None:
+        cache = PreviewCache(activity=activity)
+        db.session.add(cache)
+    cache.version, cache.sport, cache.preview = PREVIEW_VERSION, activity.sport, json.dumps(result)
+    return result
+
+
+def save_caches():
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # An overlapping request cached the same activity; the computed response stays valid.
+        db.session.rollback()
+
+
+@app.route('/api/activities/previews', methods=['GET'])
+def activity_previews():
+    """What the activity list shows beside the stored totals: load, NP, route shape and curve. At most 50 activities a call."""
+    ids = [value for value in request.args.get('ids', '').split(',') if value][:50]
+    user = db.session.get(User, DEMO_USER_ID)
+    rows = Activity.query.filter(Activity.user_id == DEMO_USER_ID, Activity.id.in_(ids)).options(
+        defer(Activity.time_series), selectinload(Activity.analytics_cache), selectinload(Activity.preview_cache)).all() if ids else []
+    result = {}
+    for activity in rows:
+        report = activity_report(cached_summary(activity), user.ftp, user.max_hr)
+        result[activity.id] = {**cached_preview(activity), **{key: report[key] for key in ('load', 'loadSource', 'np')}}
+    save_caches()
+    return jsonify(result)
+
+
+def activity_detail(activity):
+    user = db.session.get(User, DEMO_USER_ID)
+    result = {**activity.to_dict(include_ts=True), 'analysis': activity_report(cached_summary(activity), user.ftp, user.max_hr)}
+    save_caches()
+    return result
+
+
 @app.route('/api/activities/<activity_id>', methods=['GET'])
 def get_activity(activity_id):
-    a = Activity.query.get_or_404(activity_id)
-    return jsonify(a.to_dict(include_ts=True))
+    return jsonify(activity_detail(Activity.query.get_or_404(activity_id)))
 
 
 @app.route('/api/activities/<activity_id>/file', methods=['GET'])
@@ -890,7 +971,7 @@ def upload_activity():
         return jsonify(body), rejected.status
 
     # Batch imports only need a lightweight list row; detail requests retain all data.
-    return jsonify(activity.to_dict(include_ts=request.args.get('summary') != '1')), 201
+    return jsonify(activity.to_dict() if request.args.get('summary') == '1' else activity_detail(activity)), 201
 
 
 @app.route('/api/activities/manual', methods=['POST'])
@@ -999,17 +1080,7 @@ def load_analytics_rows():
         load_only(Activity.id, Activity.sport), selectinload(Activity.analytics_cache)).order_by(Activity.date, Activity.id).all()
     rows = []
     for activity in activities:
-        cache = activity.analytics_cache
-        if cache is None or cache.version != ANALYTICS_VERSION or cache.sport != activity.sport:
-            with db.session.no_autoflush:
-                summary = activity_summary(activity, json.loads(activity.time_series or '[]'), json.loads(activity.fit_details or '{}'))
-            if cache is None:
-                cache = AnalyticsCache(activity=activity)
-                db.session.add(cache)
-            cache.version, cache.sport, cache.summary = ANALYTICS_VERSION, activity.sport, json.dumps(summary)
-        else:
-            summary = json.loads(cache.summary)
-        rows.extend({**row, 'activityId': activity.id} for row in summary)
+        rows.extend({**row, 'activityId': activity.id} for row in cached_summary(activity))
     return rows
 
 
@@ -1060,6 +1131,7 @@ def load_effort_rows():
     return result
 
 
+from claude_bridge import BRIDGE
 from remote_access import register_remote_access, start_claude_port
 from coach_api import register_coach
 from appearance import register_appearance

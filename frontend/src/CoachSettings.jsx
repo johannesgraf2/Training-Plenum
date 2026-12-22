@@ -4,7 +4,7 @@ import { SourceList } from './CoachOnboarding.jsx';
 import { ProviderForm, testedText } from './CoachProvider';
 import { DateField, Field, ThresholdFields, Tiles, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { EventForm, EventList, WeekPanel, WindowEditor, fittedWish, planSports, weekDraft, weekProblem, weekValues } from './PlanSteps';
-import { GOALS, METRICS, SPORT_NAMES, STAGE_SPORTS, dateLabel, lastAEvent, newId, splitEvents, weeksLabel } from './coachOnboarding';
+import { GOALS, METRICS, SPORT_NAMES, STAGE_SPORTS, dateLabel, goalAfterEvents, lastAEvent, newId, splitEvents, weeksLabel } from './coachOnboarding';
 import { localDate } from './workoutModel';
 import './CoachOnboarding.css';
 
@@ -187,9 +187,8 @@ function EventsSection({ ctx, planActive }) {
   const goal = GOALS.some(([key]) => key === profile.goal.type) ? profile.goal.type : null;
   // The goal follows the A event, so the start page and the earlier views show it too.
   const syncGoal = async list => {
-    const next = lastAEvent(splitEvents(list).upcoming);
-    if (next) await ctx.saveProfile({ goal: { type: 'event', name: next.title, date: next.startDate } });
-    else if (profile.goal.type === 'event') await ctx.saveProfile({ goal: { type: 'fitness', name: '', date: null } });
+    const next = goalAfterEvents(list, profile.goal);
+    if (next) await ctx.saveProfile({ goal: next });
   };
   const saveEvent = body => ctx.run('Event wird gespeichert …', async () => {
     const result = form === 'new' ? await ctx.request('/api/coach/events', 'POST', body) : await ctx.request(`/api/coach/events/${encodeURIComponent(form.id)}`, 'PUT', body);

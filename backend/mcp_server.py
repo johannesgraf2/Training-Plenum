@@ -38,6 +38,7 @@ from jsonschema import Draft202012Validator
 from ai_provider import parse_json
 from analytics import HR_LIMITS, POWER_LIMITS, activity_summary, zones
 from claude_bridge import BRIDGE, COACH_PROMPT, BridgeError
+from coach_domain import AI_OFF
 from remote_access import allowed_origins
 
 VERSION = '1.0.0'
@@ -508,6 +509,8 @@ def register_mcp(app, db, user_id):
         identity, params = message['id'], message.get('params') or {}
         if not isinstance(params, dict):
             return rpc_error(identity, -32602, 'params muss ein Objekt sein.')
+        if not app.extensions['ai_enabled']():
+            return rpc_error(identity, -32000, AI_OFF)
         row = access()
         allow_write = bool(row and row.allow_write)
         if method == 'initialize':

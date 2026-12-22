@@ -107,8 +107,12 @@ function eventProblem(draft) {
   return null;
 }
 
-/** draft and onDraft keep the unsaved input outside the form, so a step change or closing the wizard loses nothing. */
-export function EventForm({ initial, draft: kept, onDraft, busy, onSave, onCancel }) {
+// Without the coach a priority says how much a race counts, not how the plan prepares it.
+const PRIORITY_MEANING = { A: 'Dein Wettkampfziel auf der Startseite.', B: 'Ein wichtiges Rennen auf dem Weg dahin.', C: 'Ein Rennen als Training.' };
+
+/** draft and onDraft keep the unsaved input outside the form, so a step change or closing the wizard loses nothing.
+ * planned: the coach plans for this event; without it the form leaves out what only matters to the coach. */
+export function EventForm({ initial, draft: kept, onDraft, planned = true, busy, onSave, onCancel }) {
   const [draft, setDraft] = useState(() => kept || (initial ? draftOf(initial) : blankEvent()));
   // Every field patch keeps the others, the title included.
   const set = patch => setDraft(d => ({ ...d, ...patch }));
@@ -134,8 +138,8 @@ export function EventForm({ initial, draft: kept, onDraft, busy, onSave, onCance
     </div>
     <h4>Priorität</h4>
     <div className="onboarding-priorities" role="radiogroup" aria-label="Priorität">{Object.entries(PRIORITIES).map(([key, [name, text]]) =>
-      <button key={key} type="button" role="radio" aria-checked={draft.priority === key} onClick={() => set({ priority: key, handling: null })}><strong>{key} · {name}</strong><small>{text}</small></button>)}</div>
-    {draft.priority !== 'A' && <><h4>Wie soll der Coach damit umgehen?</h4>
+      <button key={key} type="button" role="radio" aria-checked={draft.priority === key} onClick={() => set({ priority: key, handling: null })}><strong>{key} · {name}</strong><small>{planned ? text : PRIORITY_MEANING[key]}</small></button>)}</div>
+    {planned && draft.priority !== 'A' && <><h4>Wie soll der Coach damit umgehen?</h4>
       <div className="onboarding-priorities" role="radiogroup" aria-label="Wie soll der Coach damit umgehen?">{HANDLING[draft.priority].map(([key, name, text], index) =>
         <button key={key} type="button" role="radio" aria-checked={(draft.handling || HANDLING[draft.priority][0][0]) === key} onClick={() => set({ handling: key })}><strong>{name}{index === 0 ? ' (Standard)' : ''}</strong><small>{text}</small></button>)}</div></>}
     <div className="coach-form-grid">
@@ -148,7 +152,7 @@ export function EventForm({ initial, draft: kept, onDraft, busy, onSave, onCance
       {[['days', 'Tage', 60], ['hours', 'Stunden', 23], ['minutes', 'Minuten', 59]].map(([key, label, max]) =>
         <Field key={key} label={label}><input type="number" min="0" max={max} step="1" inputMode="numeric" value={draft[key]} onChange={e => set({ [key]: e.target.value })} /></Field>)}
     </div>}
-    <Field label="Beschreibung (optional)" hint="Geht als Wunsch an den Coach."><textarea maxLength={1500} value={draft.description} onChange={e => set({ description: e.target.value })} /></Field>
+    <Field label="Beschreibung (optional)" hint={planned ? 'Geht als Wunsch an den Coach.' : undefined}><textarea maxLength={1500} value={draft.description} onChange={e => set({ description: e.target.value })} /></Field>
     {problem && <p className="coach-muted" role="note">{problem}</p>}
     {hints.map(hint => <p key={hint} className="onboarding-hint" role="note">{hint}</p>)}
     <div className="coach-actions"><button type="button" className="coach-primary" disabled={!!problem || busy} onClick={() => onSave(eventBody(draft))}>Event speichern</button><button type="button" disabled={busy} onClick={onCancel}>Abbrechen</button></div>

@@ -95,3 +95,17 @@ test('closes with Escape and links to goals in the AI Coach', async () => {
   expect(onOpenWhoop).toHaveBeenCalled();
   expect(host.querySelector('[role="dialog"]')).toBeNull();
 });
+
+test('the AI switch saves only itself and keeps its state when saving fails', async () => {
+  await render();
+  await open();
+  const ai = () => host.querySelector('[role="switch"]');
+  expect(ai().checked).toBe(true);
+  await act(async () => ai().click());
+  expect(saved).toEqual({ aiEnabled: false });
+  expect(onSaved).toHaveBeenLastCalledWith(expect.objectContaining({ aiEnabled: false }), false);
+  global.fetch = jest.fn(async () => response({ error: 'Datenbank gesperrt.' }, false));
+  await act(async () => ai().click());
+  expect(host.querySelector('[role="alert"]').textContent).toBe('Datenbank gesperrt.');
+  expect(ai().checked).toBe(true);
+});

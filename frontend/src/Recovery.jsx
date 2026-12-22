@@ -180,7 +180,8 @@ export function RecoveryChart({ keys, days }) {
   const active = index == null ? null : days[keys[index]];
   const describe = (key, day) => (day ? [fullDate(key), day.readiness != null ? `Readiness ${day.readiness}` : 'Readiness kalibriert',
     day.hrv != null && `HRV ${number(day.hrv)} ms${day.hrvBaseline ? ` (Normalbereich ${number(day.hrvBaseline.low)}–${number(day.hrvBaseline.high)})` : ''}`,
-    day.rhr != null && `Ruhepuls ${number(day.rhr)} bpm`].filter(Boolean).join(' · ') : `${fullDate(key)}: keine Daten`);
+    day.rhr != null && `Ruhepuls ${number(day.rhr)} bpm`,
+    day.sleep?.minutes != null && `Schlaf ${hm(day.sleep.minutes)}`].filter(Boolean).join(' · ') : `${fullDate(key)}: keine Daten`);
   const pick = event => {
     const box = event.currentTarget.getBoundingClientRect();
     const position = ((event.clientX - box.left) / box.width * width - 57) / (right - 57);
@@ -193,7 +194,6 @@ export function RecoveryChart({ keys, days }) {
     setHover(Math.max(0, Math.min(keys.length - 1, (index ?? keys.length - 1) + moves[event.key])));
   };
   const ticks = [low, Math.round((low + high) / 2), high];
-  const recorded = keys.filter(key => days[key]);
   return <div className="analysis-chart recovery-chart" ref={frame}>
     <svg viewBox={`0 0 ${width} 220`} role="img" aria-label="HRV mit Normalbereich und Readiness pro Tag" tabIndex="0"
       onMouseMove={pick} onClick={pick} onMouseLeave={() => setHover(null)} onKeyDown={keyboard} onBlur={() => setHover(null)}>
@@ -208,15 +208,7 @@ export function RecoveryChart({ keys, days }) {
       <text x={right} y="214" textAnchor="end">Heute</text>
       {index != null && <line className="recovery-marker" x1={x(index)} x2={x(index)} y1="14" y2="196" />}
     </svg>
-    <div className="analysis-chart-caption" aria-live="polite">{index != null ? describe(keys[index], active) : 'Diagramm berühren oder mit den Pfeiltasten auswählen für genaue Werte.'}</div>
-    <details className="analysis-data"><summary>Werte als Tabelle</summary><div className="analysis-table-scroll"><table>
-      <caption>Erholung pro Nacht</caption>
-      <thead><tr><th>Tag</th><th>Readiness</th><th>HRV</th><th>Normalbereich</th><th>Ruhepuls</th><th>Schlaf</th></tr></thead>
-      <tbody>{recorded.slice().reverse().map(key => { const day = days[key]; return <tr key={key}><th scope="row">{fullDate(key)}</th>
-        <td>{day.readiness ?? '—'}</td><td>{day.hrv != null ? `${number(day.hrv)} ms` : '—'}</td>
-        <td>{day.hrvBaseline ? `${number(day.hrvBaseline.low)}–${number(day.hrvBaseline.high)}` : '—'}</td>
-        <td>{day.rhr != null ? `${number(day.rhr)} bpm` : '—'}</td><td>{hm(day.sleep?.minutes)}</td></tr>; })}</tbody>
-    </table></div></details>
+    <div className="analysis-chart-caption" aria-live="polite">{index != null ? describe(keys[index], active) : ''}</div>
   </div>;
 }
 

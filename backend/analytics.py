@@ -229,6 +229,24 @@ def training_load(row, ftp, max_hr):
     return (load, 'hr') if load is not None else (None, None)
 
 
+def activity_report(rows, ftp=None, max_hr=None):
+    """Load, normalized power and zone times of one activity; values its recording cannot support are None."""
+    loads = [training_load(row, ftp, max_hr) for row in rows]
+    sources = {source for _, source in loads}
+    known = bool(loads) and None not in sources
+    single = rows[0] if len(rows) == 1 else None
+    # NP needs a mostly recorded session, like the heart-rate load.
+    np = single['power']['np'] if single and valid(single.get('seconds')) and single['power']['seconds'] >= single['seconds'] / 2 else None
+    total = bucket('activity')
+    for row in rows:
+        add(total, row, ftp, max_hr)
+    return {'load': round(sum(load for load, _ in loads), 1) if known else None,
+            'loadSource': (sources.pop() if len(sources) == 1 else 'mixed') if known else None,
+            'np': round(np) if np is not None else None, 'ftp': ftp, 'maxHr': max_hr,
+            'powerZones': [round(value) for value in total['powerZones']] if total['known']['power'] else None,
+            'hrZones': [round(value) for value in total['hrZones']] if total['known']['hr'] else None}
+
+
 def fitness(rows, zone, ftp=None, max_hr=None, today=None):
     """Daily fitness over all sports for the last two years, independent of dashboard filters."""
     today = today or datetime.now(zone).date()

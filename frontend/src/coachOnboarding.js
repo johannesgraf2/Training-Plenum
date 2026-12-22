@@ -140,6 +140,12 @@ export function defaultEnd(start, events = []) {
   return last || addDays(start, 12 * 7 - 1);
 }
 export const lastAEvent = (events = []) => events.filter(e => e.priority === 'A').sort((a, b) => (a.endDate || a.startDate).localeCompare(b.endDate || b.startDate)).at(-1);
+/** The goal of the profile after a change of the events: it follows the last A event. Null when nothing changes. */
+export function goalAfterEvents(events, goal) {
+  const next = lastAEvent(splitEvents(events).upcoming);
+  if (next) return { type: 'event', name: next.title, date: next.startDate };
+  return goal.type === 'event' ? { type: 'fitness', name: '', date: null } : null;
+}
 export const weeksLabel = (start, end) => { const weeks = Math.round((daysBetween(start, end) + 1) / 7); return `${weeks} ${weeks === 1 ? 'Woche' : 'Wochen'}`; };
 
 // --- Availability windows -----------------------------------------------------------------------

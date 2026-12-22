@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
+import { aiOn } from './aiFeatures';
 import { saveTheme, storedTheme } from './theme';
 import { IMAGE_TYPES, removeImage, setBackground, uploadImage, useAppearance } from './appearance';
 import './UserMenu.css';
@@ -41,6 +42,27 @@ function BackgroundSetting({ apiBase }) {
       onChange={event => { const file = event.target.files[0]; event.target.value = ''; if (file) run(() => uploadImage(apiBase, 'background', file)); }} />
     {error && <p role="alert" className="user-menu-error">{error}</p>}
     <p className="user-menu-note">Das Foto bleibt lokal auf diesem Rechner. JPEG, PNG oder WebP bis 10 MB.</p>
+  </div>;
+}
+
+/** One switch for everything with AI: the coach, its check-ins and suggestions, and the access for Claude. */
+function AiSetting({ apiBase, user, onSaved }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function change(event) {
+    const aiEnabled = event.target.checked;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch(`${apiBase}/api/user`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aiEnabled }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Die Einstellung konnte nicht gespeichert werden.');
+      onSaved?.(data, false);
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  return <div className="user-menu-gruppe">
+    <label className="user-menu-ai"><span>AI-Features<small>AI Coach, Check-ins, Vorschläge und Zugang für Claude</small></span>
+      <input type="checkbox" role="switch" className="schalter" checked={aiOn(user)} disabled={busy || !user} onChange={change} /></label>
+    {error && <p role="alert" className="user-menu-error">{error}</p>}
   </div>;
 }
 
@@ -105,8 +127,9 @@ export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfi
       </form> : <>
         <div className="user-menu-gruppe">
           <button type="button" className="user-menu-link" onClick={() => setEdit(true)}>Profil und Leistungswerte <Icon name="chevron" size={14} /></button>
-          {onOpenCoachProfile && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenCoachProfile(); }}>Ziele und Verfügbarkeit <Icon name="chevron" size={14} /></button>}
+          {onOpenCoachProfile && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenCoachProfile(); }}>{aiOn(user) ? 'Ziele und Verfügbarkeit' : 'Wettkämpfe und Ziele'} <Icon name="chevron" size={14} /></button>}
         </div>
+        <AiSetting apiBase={apiBase} user={user} onSaved={onSaved} />
         <div className="user-menu-gruppe">
           <div className="user-menu-theme" role="radiogroup" aria-label="Darstellung">
             <span>Darstellung</span>
@@ -118,7 +141,7 @@ export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfi
         <div className="user-menu-gruppe">
           {onOpenGarmin && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenGarmin(); }}>Garmin Connect <Icon name="chevron" size={14} /></button>}
           {onOpenWhoop && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenWhoop(); }}>WHOOP <Icon name="chevron" size={14} /></button>}
-          {onOpenRemote && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenRemote(); }}>Claude &amp; Fernzugriff <Icon name="chevron" size={14} /></button>}
+          {onOpenRemote && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenRemote(); }}>{aiOn(user) ? 'Claude & Fernzugriff' : 'Fernzugriff'} <Icon name="chevron" size={14} /></button>}
         </div>
       </>}
     </div>}

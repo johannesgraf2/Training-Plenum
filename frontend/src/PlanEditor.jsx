@@ -219,10 +219,6 @@ export function WeekHoursChart({ overview, today, apiBase, disabled, onSaved }) 
       onSave={change => save(stored, change)} onReset={() => save(stored, { week: weeks[selected].week, kind: null, hours: null })}
       onClose={() => setSelected(null)} />}
     {selected == null && error && <div role="alert" className="coach-message error">{error}</div>}
-    <details className="plan-hours-table"><summary>Als Tabelle</summary>
-      <table className="coach-table"><thead><tr><th>Woche</th><th>Beginn</th><th>Phase</th><th>Stunden</th></tr></thead>
-        <tbody>{weeks.map(w => <tr key={w.week}><td>{w.number}</td><td>{shortDate(w.startDate)}</td><td>{w.phaseName || '—'}{w.deload ? ' · Erholung' : ''}</td><td>{fmt(w.hours)} h{w.own ? ' · eigene' : ''}</td></tr>)}</tbody></table>
-    </details>
   </figure>;
 }
 

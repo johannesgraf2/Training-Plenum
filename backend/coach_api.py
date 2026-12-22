@@ -22,7 +22,7 @@ from coach_blocks import (BLOCK_RESPONSE_SCHEMA, BLOCK_TYPES, DELOAD_PHASES, GRO
                           LONG_RUNS, block_guidance, block_status, easy_runs_too_long, runs_over_long_run, block_type, catalog as block_catalog, check_block, check_choice, check_event_rules, check_formats,
                           check_options, check_week_rules,
                           interval_formats, migrate_plan, new_block, place_block, public_blocks, rule_texts, run_focus)
-from coach_domain import (CoachError, DAYS, DAY_NAMES, DEFAULT_PROFILE, MAX_EVENTS, WEEK_OVERRIDE_SCHEMA, DAILY_SCHEMA,
+from coach_domain import (AI_OFF, CoachError, DAYS, DAY_NAMES, DEFAULT_PROFILE, MAX_EVENTS, WEEK_OVERRIDE_SCHEMA, DAILY_SCHEMA,
                           CHECK_IN_SCHEMA, apply_patch, complete_event, complete_profile, day_date, effective_availability, iso_week,
                           min_ride_minutes, num, obj, plan_settings, preferred_hours, response_schemas, rest_day_pairs, text,
                           onboarded, ten_k_pace, threshold_pace, update_profile, validate, week_events, week_season, week_start)
@@ -144,6 +144,7 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
     app.extensions['coach_chat_pending'] = None
     chat_lock = threading.Lock()
     app.extensions['coach_key_source'] = ensure_server_key()
+    ai_enabled = app.extensions['ai_enabled']
 
     @app.errorhandler(CoachError)
     @app.errorhandler(TemplateError)
@@ -519,6 +520,8 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         return jsonify(provider_status())
 
     def configured_provider():
+        if not ai_enabled():
+            raise CoachError(AI_OFF)
         setting = db.session.get(AIProviderSettings, user_id)
         if setting is None:
             raise CoachError('Bitte zuerst einen AI-Provider konfigurieren: OpenAI mit API-Key oder Claude über MCP.')
@@ -1754,7 +1757,7 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         provider, key, model, reasoning_effort = configured_provider()
         owner = g.get('coach_job')
         # Claude's request carries its job or chat message, so stopping that withdraws it.
-        extra = {'owner': owner, 'kind': kind, 'stopped': lambda: owner in app.extensions['coach_stopped']} if uses_claude() else {}
+        extra = {'owner': owner, 'kind': kind, 'stopped': lambda: owner in app.extensions['coach_stopped'] or not ai_enabled()} if uses_claude() else {}
         db.session.commit()  # Release SQLite reads while awaiting the provider.
         try:
             decision = provider.generate(key, model, instructions, context, schema, reasoning_effort=reasoning_effort,
@@ -1762,9 +1765,13 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         except ProviderError:
             if owner in app.extensions['coach_stopped']:
                 raise JobStopped() from None
+            if not ai_enabled():
+                raise CoachError(AI_OFF) from None
             raise
         if owner in app.extensions['coach_stopped']:
             raise JobStopped()  # The answer of a stopped job is never saved.
+        if not ai_enabled():
+            raise CoachError(AI_OFF)  # Switched off while the provider was answering.
         return copy.deepcopy(validate(decision, schema))  # Also enforce schema for alternate provider adapters.
 
     # --- Weekly volume: recommendation, curve and the athlete's own weeks ----------------------------------

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Select from './Select';
 
 import ActivityDetail from './ActivityDetail';
+import ActivityList from './ActivityList';
 import DataHub, { timeAgo } from './DataHub';
 import Dashboard from './Dashboard';
 import AICoach, { isoWeek } from './AICoach';
@@ -10,6 +11,8 @@ import Home from './Home';
 import { Sidebar, Topbar } from './Shell';
 import { Icon } from './icons';
 import UserMenu from './UserMenu';
+import EventsDialog from './EventsDialog';
+import { aiOn, storeAi, storedAi } from './aiFeatures';
 import WhoopSync from './WhoopSync';
 import { garminRequest } from './GarminSync';
 import { ReadinessBadge, WeekRecovery, weekRecovery } from './Recovery';
@@ -17,7 +20,7 @@ import WorkoutEditor from './WorkoutEditor';
 import { localDate, summary as workoutSummary, workoutTotals } from './workoutModel';
 import './Calendar.css';
 import { collectDroppedFiles } from './importQueue';
-import { SportMark, sportColor, sportLabels } from './sports';
+import { sportColor, sportLabels } from './sports';
 import RemoteAccess from './RemoteAccess';
 import { resolveApiBase } from './apiBase';
 import './App.css';
@@ -108,7 +111,7 @@ const fmt = {
 
 
 const NARROW_KEY = 'trainhub-sidebar-narrow';
-const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', dashboard: 'Dashboard', coach: 'AI Coach' };
+const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', activities: 'Aktivitäten', dashboard: 'Dashboard', coach: 'AI Coach' };
 
 // ─── MAIN APP ───
 export default function App() {
@@ -136,7 +139,11 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
   const showToast = useCallback(text => { setToast(text); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 4000); }, []);
-  const [listed, setListed] = useState(25);
+  // The list stays mounted behind an opened activity, so going back finds the same filter, weeks and place.
+  const [listOpened, setListOpened] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const listVisible = page === 'activities' && !selected;
+  const listPlace = useRef(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const [narrow, setNarrowState] = useState(() => { try { return window.localStorage.getItem(NARROW_KEY) === '1'; } catch { return false; } });
@@ -149,6 +156,13 @@ export default function App() {
   const [calDay, setCalDay] = useState(() => localDate(new Date()));
   const calSwipe = useRef(null);
   const [user, setUser] = useState(null);
+  const [userAsked, setUserAsked] = useState(false);
+  // The switch in the profile menu: off hides the coach with everything it suggests; planning by hand stays.
+  const ai = user ? aiOn(user) : storedAi();
+  const aiRef = useRef(ai);
+  aiRef.current = ai;
+  const [showEvents, setShowEvents] = useState(false);
+  const [eventsVersion, setEventsVersion] = useState(0);
   const [profileVersion, setProfileVersion] = useState(0);
   const [coachTab, setCoachTab] = useState({ tab: 'today', version: 0 });
   // The morning check-in opens by itself on the first visit of the day; the coach and the start page share its result.
@@ -172,8 +186,10 @@ export default function App() {
     setLoadError('');
     try {
       const full = activity.timeSeries ? activity : await api(`/api/activities/${activity.id}`);
+      if (listVisible) listPlace.current = window.scrollY;
       setSelected(full);
       window.location.hash = `activity/${full.id}`;
+      window.scrollTo(0, 0);
     } catch (error) { setLoadError('Aktivität konnte nicht geladen werden: ' + error.message); }
   };
 
@@ -188,7 +204,8 @@ export default function App() {
   useEffect(() => {
     let active = true;
     fetch(`${API}/api/user`).then(response => response.ok ? response.json() : null)
-      .then(saved => { if (active && saved) setUser(saved); }, () => {});
+      .then(saved => { if (active && saved) setUser(saved); }, () => {})
+      .then(() => { if (active) setUserAsked(true); });
     return () => { active = false; };
   }, []);
 
@@ -243,18 +260,29 @@ export default function App() {
   const refreshToday = useCallback(async ask => {
     try {
       const view = await loadToday(API);
+      if (!aiRef.current) return;
       setToday(view);
       if (view.onboarded === false && !onboardingShown.current) { onboardingShown.current = true; startOnboarding(); }
       else if (ask && shouldAskCheckIn(view)) setCheckInOpen(true);
     } catch { /* the coach is optional; without it the app works as before */ }
   }, []);
+  const switchedOff = useRef(false);
   useEffect(() => {
-    refreshToday(true);
+    if (user) storeAi(ai);
+    if (!userAsked) return undefined;
+    if (!ai) {
+      switchedOff.current = true; onboardingShown.current = true;
+      setToday(null); setCheckInOpen(false); setCoachOpened(false); setCoachBusy(''); setCoachDone(false);
+      setPage(current => (current === 'coach' ? 'home' : current));
+      return undefined;
+    }
+    // Switched on again in the menu, the coach waits on the start page instead of opening a dialog over it.
+    refreshToday(!switchedOff.current);
     // A tab left open overnight asks again on the next morning.
     const onFocus = () => refreshToday(true);
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [refreshToday]);
+  }, [refreshToday, userAsked, ai]);
 
   // Garmin Connect state for the header button. Optional like WHOOP: without it nothing changes.
   // New activities from the automatic sync or from loading the history show up without a reload.
@@ -280,11 +308,13 @@ export default function App() {
 
   const reloadWorkouts = () => api('/api/workouts').then(saved => { setPlannedWorkouts(saved); setWorkoutLoadError(''); })
     .catch(error => setWorkoutLoadError(error.message));
+  // "Behalten" protects a session from the coach only, so it means nothing without AI features.
+  const kept = workout => ai && workout.locked;
   // Moves a planned workout to another day: shown immediately, reverted if the server refuses.
   const moveWorkout = async (id, date) => {
     const workout = plannedWorkouts.find(w => w.id === id);
     setDropDate(null); setDraggedWorkout(null);
-    if (!workout || workout.locked || workout.date === date) return;
+    if (!workout || kept(workout) || workout.date === date) return;
     setMoveError('');
     setPlannedWorkouts(current => current.map(w => w.id === id ? { ...w, date } : w));
     const { id: _id, locked: _locked, ...definition } = workout;
@@ -296,6 +326,9 @@ export default function App() {
       setMoveError(`„${workout.name}“ konnte nicht verschoben werden. ${error.message}`);
     }
   };
+  useEffect(() => { if (listVisible) { setListOpened(true); window.scrollTo(0, listPlace.current); } }, [listVisible]);
+  const position = selected ? activities.findIndex(activity => activity.id === selected.id) : -1;
+  const step = offset => { const next = position < 0 ? null : activities[position + offset]; return next ? () => openActivity(next) : null; };
   useEffect(() => { if (coachVisible) { setCoachOpened(true); setCoachDone(false); } }, [coachVisible]);
   const coachVisibleRef = useRef(coachVisible);
   coachVisibleRef.current = coachVisible;
@@ -307,8 +340,13 @@ export default function App() {
   function startOnboarding() { setOnboardingVersion(v => v + 1); openCoachPlan(); }
   const checkInSaved = view => { setToday(view); setTodayVersion(v => v + 1); };
   const adjustAfterCheckIn = () => { setCheckInOpen(false); setCoachAdjust(v => v + 1); openCoachPlan(); };
-  // Goal, events and availability live in the coach settings.
-  const openCoachSettings = section => { setCoachTab(t => ({ tab: 'settings', section, version: t.version + 1 })); setPage('coach'); setSelected(null); window.location.hash = ''; };
+  // Goal, events and availability live in the coach settings; without AI features the events have their own dialog.
+  const openCoachSettings = section => {
+    if (!ai) { setShowEvents(true); return; }
+    setCoachTab(t => ({ tab: 'settings', section, version: t.version + 1 })); setPage('coach'); setSelected(null); window.location.hash = '';
+  };
+
+  const openPage = id => { listPlace.current = 0; setPage(id); setSelected(null); window.location.hash = ''; window.scrollTo(0, 0); };
 
   const todayStr = new Date().toDateString();
 
@@ -402,8 +440,8 @@ export default function App() {
           className={`calendar-planned-workout${draggedWorkout === workout.id ? ' dragging' : ''}`}
           style={{ '--calendar-sport-color': sportColor(workout.sport) }}
           aria-label={`${workout.name} am ${cell.date.toLocaleDateString('de-DE')} bearbeiten`}
-          draggable={!workout.locked}
-          title={workout.locked ? 'Wird behalten – im Plan des AI Coach lösen, um die Einheit zu verschieben' : 'Zum Verschieben auf einen anderen Tag ziehen'}
+          draggable={!kept(workout)}
+          title={kept(workout) ? 'Wird behalten – im Plan des AI Coach lösen, um die Einheit zu verschieben' : 'Zum Verschieben auf einen anderen Tag ziehen'}
           onDragStart={event => {
             event.dataTransfer.setData(WORKOUT_DRAG_TYPE, workout.id);
             event.dataTransfer.effectAllowed = 'move';
@@ -477,19 +515,20 @@ export default function App() {
         const selection = collectDroppedFiles(event.dataTransfer).then(files => ({ files }), error => ({ error }));
         setHub({ view: 'files', selection });
       }}>
-      <Sidebar page={page} selectedId={selected?.id} activities={activities} open={menuOpen} narrow={narrow} onNarrow={setNarrow} onClose={closeMenu}
+      <Sidebar page={page} selectedId={selected?.id} activities={activities} ai={ai} open={menuOpen} narrow={narrow} onNarrow={setNarrow} onClose={closeMenu}
         garminChip={garmin && !garmin.connected ? { text: 'nicht verbunden' } : garminChip && { ...garminChip, text: garminChip.text.replace(/^Garmin( ·|:) /, '') }}
         whoop={whoopDays[localDate(new Date())]?.readiness != null ? `Readiness ${whoopDays[localDate(new Date())].readiness}` : null}
         coachStatus={coachBusy && !coachVisible ? { text: 'plant …', tone: '', title: coachBusy } : !coachBusy && coachDone ? { text: 'fertig', tone: 'ok', title: 'Der Coach ist fertig' } : null}
-        onPage={id => { setPage(id); setSelected(null); window.location.hash = ''; window.scrollTo(0, 0); }}
+        onPage={openPage}
         onOpenActivity={openActivity} onOpenHub={openHub} onOpenWhoop={() => setShowWhoop(true)} onOpenRemote={() => setShowRemote(true)} />
       <div className="app-rahmen">
       {!(phone && selected) && <Topbar onMenu={() => setMenuOpen(true)} title={selected ? selected.title : PAGE_TITLES[page]} parent={selected ? PAGE_TITLES[page] : null}
         onParent={() => { setSelected(null); window.location.hash = ''; }}>
         {!selected && (page === 'home' || page === 'calendar') && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
         {!selected && page === 'dashboard' && <button type="button" className="knopf" onClick={() => openHub()}><Icon name="activity" size={16} /><span>Daten importieren</span></button>}
+        {listVisible && phone && !!activities.length && <button type="button" className="icon-knopf" aria-label="Suchen" aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={20} /></button>}
         <UserMenu apiBase={API} user={user}
-          onSaved={(saved, changed) => { setUser(saved); if (changed) { setProfileVersion(v => v + 1); showToast('Profil gespeichert.'); } }}
+          onSaved={(saved, changed) => { setUser(saved); if (changed) { if (selected) openActivity({ id: selected.id }); setProfileVersion(v => v + 1); showToast('Profil gespeichert.'); } }}
           onOpenCoachProfile={() => openCoachSettings('events')} onOpenWhoop={() => setShowWhoop(true)} onOpenGarmin={() => openHub('garmin')}
           onOpenRemote={() => setShowRemote(true)} />
       </Topbar>}
@@ -503,15 +542,15 @@ export default function App() {
       <main className={`app-main${page === 'calendar' && !selected ? ' app-main-wide' : ''}`}>
         {selected ? (
           <div className={`activity-page${phone ? ' activity-page-phone' : ''}`}>
-            <ActivityDetail key={selected.id} activity={selected} apiBase={API} phone={phone} onDelete={deleteActivity}
+            <ActivityDetail key={selected.id} activity={selected} apiBase={API} phone={phone} onDelete={deleteActivity} onPrevious={step(1)} onNext={step(-1)}
               onBack={() => { setSelected(null); window.location.hash = ''; }} />
           </div>
         ) : page === 'home' ? (
           <Home apiBase={API} activities={activities} plannedWorkouts={plannedWorkouts} workoutLoadError={workoutLoadError}
-            onReloadWorkouts={reloadWorkouts} onOpenActivity={openActivity} onOpenWorkout={setWorkoutEditor}
+            onReloadWorkouts={reloadWorkouts} onOpenActivity={openActivity} onAllActivities={() => openPage('activities')} onOpenWorkout={setWorkoutEditor}
             onEditGoal={() => openCoachSettings('events')} bestEffortsYear={calMonth.getFullYear()}
             whoopDays={whoopDays} onOpenWhoop={() => setShowWhoop(true)} onOpenCoach={openCoachPlan} onStartOnboarding={startOnboarding}
-            today={today} onOpenCheckIn={() => setCheckInOpen(true)} user={user} />
+            today={today} onOpenCheckIn={() => setCheckInOpen(true)} user={user} ai={ai} eventsVersion={eventsVersion} />
         ) : page === 'calendar' && phone ? (() => {
           const last = addDays(calWeekStart, 6), middle = addDays(calWeekStart, 3);
           const month = date => date.toLocaleDateString('de-DE', { month: 'short' });
@@ -608,34 +647,15 @@ export default function App() {
               );
             })}
           </div>
-        ) : page === 'coach' ? null : page === 'dashboard' ? (
+        ) : page === 'dashboard' ? (
           <div className="dashboard-page">
             <Dashboard key={profileVersion} apiBase={API} activities={activities} loading={loading} onOpenActivity={openActivity} onSettingsSaved={setUser} whoopDays={whoopDays} />
-
-            <section className="activity-list" aria-labelledby="all-activities">
-              <div className="activity-list-head">
-                <h3 id="all-activities">Alle Aktivitäten</h3>
-                <span>{Math.min(listed, activities.length)} von {activities.length}</span>
-              </div>
-              <div className="activity-list-grid activity-list-columns" aria-hidden="true">
-                <span>Aktivität</span><span>Datum</span><span>Dauer</span><span>Distanz</span><span>Ø HF</span><span>Leistung</span><span>Quelle</span>
-              </div>
-              {activities.slice(0, listed).map(a => (
-                <button type="button" key={a.id} className="activity-list-grid activity-list-row" onClick={() => openActivity(a)}>
-                  <span className="activity-list-title"><span className="activity-list-name">{a.title}</span><SportMark sport={a.sport} /></span>
-                  <span>{fmt.date(a.date)}</span>
-                  <span>{fmt.dur(a.duration)}</span>
-                  <span>{a.distance == null ? '—' : a.distance.toLocaleString('de-DE', { maximumFractionDigits: 2 })} km</span>
-                  <span>{a.hrAvg ?? '—'}</span>
-                  <span>{a.power != null ? `${a.power} W` : '—'}</span>
-                  <span className="activity-list-source">{a.source}</span>
-                </button>
-              ))}
-              {activities.length > listed && <button type="button" className="knopf activity-list-mehr" onClick={() => setListed(listed + 25)}>Weitere anzeigen</button>}
-            </section>
           </div>
         ) : null}
-        {coachOpened && <div hidden={!coachVisible}>
+        {listOpened && <div hidden={!listVisible}>
+          <ActivityList apiBase={API} activities={activities} loading={loading} user={user} phone={phone} searching={searching} onOpenActivity={openActivity} />
+        </div>}
+        {ai && coachOpened && <div hidden={!coachVisible}>
           <AICoach initialTab={coachTab.tab} initialSection={coachTab.section} tabVersion={coachTab.version} adjustVersion={coachAdjust} todayVersion={todayVersion}
             onboardingVersion={onboardingVersion}
             apiBase={API} workouts={plannedWorkouts} onOpenWorkout={openWorkout}
@@ -658,7 +678,8 @@ export default function App() {
         onOpen={id => { setHub(null); loadGarmin(); openActivity({ id }); }} />}
       {checkInOpen && today && <CheckInDialog apiBase={API} today={today} onClose={() => setCheckInOpen(false)} onSaved={checkInSaved} onAdjust={adjustAfterCheckIn} />}
       {showWhoop && <WhoopSync apiBase={API} onClose={() => { setShowWhoop(false); loadWhoop(); }} />}
-      {showRemote && <RemoteAccess apiBase={API} onClose={() => setShowRemote(false)} />}
+      {showEvents && <EventsDialog apiBase={API} onClose={() => setShowEvents(false)} onChanged={() => setEventsVersion(v => v + 1)} />}
+      {showRemote && <RemoteAccess apiBase={API} ai={ai} onClose={() => setShowRemote(false)} />}
 
       {/* Toast */}
       {toast && <div className="toast" role="status">{toast}</div>}
