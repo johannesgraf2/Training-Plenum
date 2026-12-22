@@ -36,7 +36,7 @@ function Workouts({ status, busy, onToggle }) {
   };
   return <section className="garmin-workouts" aria-label="Geplante Einheiten">
     <label className="garmin-switch">
-      <input type="checkbox" checked={status.pushWorkouts} disabled={busy || status.needsLogin} onChange={toggle} />
+      <input type="checkbox" className="schalter" checked={status.pushWorkouts} disabled={busy || status.needsLogin} onChange={toggle} />
       <span><strong>Geplante Einheiten an Garmin senden</strong>
         Ab heute landet jede geplante Einheit im Garmin-Connect-Kalender und von dort auf deinem Gerät. Verschieben, Ändern und Löschen werden übernommen.</span>
     </label>

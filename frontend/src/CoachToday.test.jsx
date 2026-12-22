@@ -32,8 +32,7 @@ const fillScales = async () => {
 
 test('a new complaint is asked in detail and the result shows the traffic light', async () => {
   await act(async () => root.render(<CheckInDialog apiBase="" today={today} onClose={closed} onSaved={saved} onAdjust={jest.fn()} />));
-  expect(container.textContent).toContain('Noch 33 Wochen bis Olympische Distanz');
-  expect(container.querySelector('.today-whoop').textContent).toContain('58');
+  expect(container.textContent).toContain('Morgen-Check-in');
   await fillScales();
   await answer('Schmerzen oder Verletzung?', 'ja');
   await answer('Wo?', 'Knöchel'); await answer('Seite', 'rechts'); await answer('Wann tut es weh?', 'während Belastung');

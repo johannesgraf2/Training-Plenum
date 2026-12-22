@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import CoachPlan, { replanText } from './CoachPlan';
+import { changeAndWait } from './testControls';
 
 const workout = { id: 'w1', name: 'Sweetspot Rad', sport: 'ride', date: '2026-10-20', steps: [
   { kind: 'step', intensity: 'warmup', duration: { type: 'time', value: 600 }, target: { type: 'power', low: 120, high: 150 } },
@@ -84,7 +85,7 @@ test('a session opens its detail; moving it asks the coach, keeping it locks the
   await click(button('Behalten'));
   expect(requests.find(r => r.path === '/api/workouts/w1/lock').body).toEqual({ locked: true });
   expect(button('Wird behalten')).toBeDefined();
-  await act(async () => Simulate.change(container.querySelector('select[aria-label="Neuer Tag"]'), { target: { value: 'thu' } }));
+  await changeAndWait(container.querySelector('[aria-label="Neuer Tag"]'), 'thu');
   await click(button('Verschieben'));
   expect(asked).toHaveBeenCalledWith({ kind: 'session', week: '2026-W43', sessionId: 'w1', label: 'Di., 20.10. · Sweetspot Rad' }, 'Bitte verschiebe diese Einheit auf Donnerstag.');
   expect(container.querySelector('[role="dialog"]')).toBeNull();
@@ -226,7 +227,7 @@ test('blocks change by hand with fixed rules: no room means a conflict, freed we
   await press('Grundlage kürzer');
   expect(container.textContent).toContain('2 Wochen ohne Block');
   expect(button('Blöcke speichern').disabled).toBe(true);
-  await act(async () => Simulate.change(container.querySelector('[aria-label="Neuer Block"]'), { target: { value: 'vo2max' } }));
+  await changeAndWait(container.querySelector('[aria-label="Neuer Block"]'), 'vo2max');
   await click(button('Hinzufügen'));
   expect(button('Blöcke speichern').disabled).toBe(false);
   await click(button('Blöcke speichern'));

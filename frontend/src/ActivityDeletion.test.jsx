@@ -64,7 +64,7 @@ test('confirmation identifies the activity and cancellation or Escape never dele
 test('confirmed deletion persists and updates calendar, weekly totals, list and analytics while retaining other activities and plans', async () => {
   await act(async () => root.render(<App />));
   await click(button('Kalender'));
-  expect(container.textContent).toContain('35.0 km');
+  expect(container.textContent).toContain('35,0 km');
   await openActivity();
   await click(button('Aktivität löschen'));
   await click(button('Endgültig löschen'));
@@ -74,11 +74,11 @@ test('confirmed deletion persists and updates calendar, weekly totals, list and 
   expect(container.textContent).toContain('Aktivität gelöscht.');
   expect(container.textContent).not.toContain('Abendrunde');
   expect(container.textContent).toContain('Morgenrunde');
-  expect(container.textContent).toContain('10.0 km');
-  expect(container.textContent).not.toContain('35.0 km');
+  expect(container.textContent).toContain('10,0 km');
+  expect(container.textContent).not.toContain('35,0 km');
   expect(container.querySelector('.calendar-planned-workout').textContent).toContain('Geplante Runde');
   await click(button('Dashboard'));
-  expect(container.querySelector('.activity-list').textContent).toContain('1 Einträge');
+  expect(container.querySelector('.activity-list').textContent).toContain('1 von 1');
   expect(container.querySelector('[data-testid="analytics-input"]').textContent).toBe('ride-to-keep');
   act(() => root.unmount()); root = createRoot(container);
   await act(async () => root.render(<App />));

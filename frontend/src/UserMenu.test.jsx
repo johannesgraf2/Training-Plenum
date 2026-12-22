@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
-import UserMenu, { initials } from './UserMenu';
+import UserMenu from './UserMenu';
 import { applyTheme } from './theme';
 
 const stored = { id: 'u', name: 'Johannes Graf', email: 'athlete@trainhub.de', age: 30, weight: 75, ftp: 320, maxHr: 191 };
@@ -26,14 +26,15 @@ afterEach(() => { act(() => root.unmount()); host.remove(); global.fetch = origi
 const render = () => act(async () => root.render(<UserMenu apiBase="http://api" user={stored} onSaved={onSaved} onOpenCoachProfile={onOpenCoachProfile} onOpenWhoop={onOpenWhoop} />));
 const button = text => Array.from(host.querySelectorAll('button')).find(b => b.textContent.trim() === text);
 const open = () => act(async () => host.querySelector('.user-menu-trigger').click());
+const openProfile = async () => { await open(); await act(async () => button('Profil und Leistungswerte').click()); };
 const field = label => Array.from(host.querySelectorAll('label')).find(l => l.querySelector('span').textContent.startsWith(label)).querySelector('input');
 const type = (label, value) => act(async () => Simulate.change(field(label), { target: { value } }));
 
 test('shows only the compact trigger until opened and loads the stored profile', async () => {
   await render();
-  expect(host.querySelector('.user-menu-trigger').textContent).toContain('JG');
+  expect(host.querySelector('.user-menu-trigger').textContent).toContain(stored.name);
   expect(host.querySelector('[role="dialog"]')).toBeNull();
-  await open();
+  await openProfile();
   expect(global.fetch).toHaveBeenCalledWith('http://api/api/user');
   expect(field('FTP').value).toBe('333');
   expect(host.textContent).toContain('athlete@trainhub.de');
@@ -41,7 +42,7 @@ test('shows only the compact trigger until opened and loads the stored profile',
 
 test('saves the profile with numbers, empty fields as null, and reports the change', async () => {
   await render();
-  await open();
+  await openProfile();
   await type('Name', '  Alex Muster ');
   await type('Gewicht', '');
   await type('HFmax', '188');
@@ -53,7 +54,7 @@ test('saves the profile with numbers, empty fields as null, and reports the chan
 
 test('keeps the menu open with the backend error when saving fails', async () => {
   await render();
-  await open();
+  await openProfile();
   await type('Name', 'fail');
   await act(async () => Simulate.submit(host.querySelector('form')));
   expect(host.querySelector('[role="alert"]').textContent).toBe('name: ungültig');
@@ -87,12 +88,10 @@ test('closes with Escape and links to goals in the AI Coach', async () => {
   await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
   expect(host.querySelector('[role="dialog"]')).toBeNull();
   await open();
-  await act(async () => button('Ziele & Verfügbarkeit im AI Coach →').click());
+  await act(async () => button('Ziele und Verfügbarkeit').click());
   expect(onOpenCoachProfile).toHaveBeenCalled();
   await open();
-  await act(async () => button('WHOOP-Strap verbinden →').click());
+  await act(async () => button('WHOOP').click());
   expect(onOpenWhoop).toHaveBeenCalled();
   expect(host.querySelector('[role="dialog"]')).toBeNull();
-  expect(initials('  anna  maria  berg ')).toBe('AM');
-  expect(initials('')).toBe('?');
 });

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from './icons';
 import { bridgeUrl } from './WhoopSync';
 import './BatchImport.css';
 import './WhoopSync.css';
@@ -178,7 +179,7 @@ export default function RemoteAccess({ apiBase = '', onClose }) {
     <section className="batch-dialog remote-dialog" role="dialog" aria-modal="true" aria-labelledby="remote-title" onKeyDown={keys}>
       <header className="batch-header">
         <div><h2 id="remote-title">Claude &amp; Fernzugriff</h2><p>Training Plēnum von unterwegs über Tailscale öffnen und Claude mit deinen Trainingsdaten arbeiten lassen.</p></div>
-        <button ref={closeButton} type="button" className="batch-close" aria-label="Dialog schließen" onClick={onClose}>×</button>
+        <button ref={closeButton} type="button" className="batch-close" aria-label="Dialog schließen" onClick={onClose}><Icon name="close" size={16} /></button>
       </header>
       <div className="batch-content">
         {(!status || !remote) && !error && <p role="status" className="batch-help">Status wird geladen…</p>}

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import App from './App';
 import { newWorkout } from './workoutModel';
+import { changeField, dateInput, openOptions } from './testControls';
 
 jest.mock('./Dashboard', () => () => null);
 jest.mock('./BestEfforts', () => () => null);
@@ -51,7 +52,7 @@ test('a calendar day in the next month opens the builder on that date and a save
   click(container.querySelector('[aria-label="Nächster Monat"]'));
   expect(container.querySelectorAll('.calendar-add-workout')).toHaveLength(28);
   click(day('2026-02-01').querySelector('.calendar-add-workout'));
-  expect(container.querySelector('.workout-dialog input[type="date"]').value).toBe('2026-02-01');
+  expect(dateInput(container, 'Trainingsdatum').value).toBe('01.02.2026');
   click([...container.querySelectorAll('.workout-template')].find(b => b.textContent.includes('30 min konstant')));
   await act(async () => button('Workout speichern').click());
   expect(saved[0]).toMatchObject({ date: '2026-02-01', name: '30 min konstant' });
@@ -71,8 +72,8 @@ test('existing calendar plans reopen for editing, move when their date changes a
   saved = [{ ...newWorkout('2026-01-31'), id: 'existing', name: 'Kalender-Test' }];
   await renderCalendar();
   click(day('2026-01-31').querySelector('.calendar-planned-workout'));
-  expect(container.querySelector('.workout-dialog input[type="date"]').value).toBe('2026-01-31');
-  act(() => Simulate.change(container.querySelector('.workout-dialog input[type="date"]'), { target: { value: '2026-02-02' } }));
+  expect(dateInput(container, 'Trainingsdatum').value).toBe('31.01.2026');
+  changeField(dateInput(container, 'Trainingsdatum'), '02.02.2026');
   await act(async () => button('Workout speichern').click());
   click(container.querySelector('[aria-label="Workout-Editor schließen"]'));
   expect(day('2026-01-31').querySelector('.calendar-planned-workout')).toBeNull();
@@ -175,14 +176,14 @@ test('days show the WHOOP readiness and the week column its averages', async () 
 test('month and year are picked separately, so any year can be shown', async () => {
   saved = [{ ...newWorkout('2027-03-10'), id: 'next-year', name: 'Frühjahr' }];
   await renderCalendar();
-  const month = container.querySelector('select[aria-label="Monat wählen"]');
-  const year = container.querySelector('select[aria-label="Jahr wählen"]');
-  expect([...month.options].map(o => o.textContent)).toHaveLength(12);
-  expect([...year.options].map(o => o.value)).toEqual(['2027', '2026', '2025']);
-  act(() => Simulate.change(year, { target: { value: '2025' } }));
+  const month = container.querySelector('[aria-label="Monat wählen"]');
+  const year = container.querySelector('[aria-label="Jahr wählen"]');
+  expect(openOptions(month)).toHaveLength(12);
+  expect(openOptions(year).map(o => o.dataset.value)).toEqual(['2027', '2026', '2025']);
+  changeField(year, '2025');
   expect(container.querySelector('.calendar-toolbar h2').textContent).toBe('Januar 2025');
-  act(() => Simulate.change(year, { target: { value: '2027' } }));
-  act(() => Simulate.change(month, { target: { value: '2' } }));
+  changeField(year, '2027');
+  changeField(month, '2');
   expect(container.querySelector('.calendar-toolbar h2').textContent).toBe('März 2027');
   expect(day('2027-03-10').textContent).toContain('Frühjahr');
   click(button('Heute'));
@@ -235,10 +236,10 @@ describe('phone: one week at a time', () => {
     expect(title()).toMatch(/^KW 5 /);
     act(() => { Simulate.touchStart(phone, { touches: [{ clientX: 50, clientY: 300 }] }); Simulate.touchEnd(phone, { changedTouches: [{ clientX: 90, clientY: 500 }] }); });
     expect(title()).toMatch(/^KW 5 /);  // scrolling down is no swipe
-    act(() => Simulate.change(container.querySelector('select[aria-label="Monat wählen"]'), { target: { value: '2' } }));
+    changeField(container.querySelector('[aria-label="Monat wählen"]'), '2');
     expect(title()).toMatch(/^KW 10 2\. – 8\. März?\.?$/);
-    expect(container.querySelector('select[aria-label="Monat wählen"]').value).toBe('2');
-    act(() => Simulate.change(container.querySelector('select[aria-label="Jahr wählen"]'), { target: { value: '2025' } }));
+    expect(container.querySelector('[aria-label="Monat wählen"]').value).toBe('2');
+    changeField(container.querySelector('[aria-label="Jahr wählen"]'), '2025');
     expect(title()).toMatch(/^KW 10 3\. – 9\. März?\.?$/);
     click(button('Heute'));
     expect(title()).toMatch(/^KW 5 /);
@@ -249,6 +250,6 @@ describe('phone: one week at a time', () => {
     await renderCalendar();
     click(container.querySelector('[aria-label="Nächste Woche"]'));
     click(day('2026-02-04').querySelector('.calendar-add-workout'));
-    expect(container.querySelector('.workout-dialog input[type="date"]').value).toBe('2026-02-04');
+    expect(dateInput(container, 'Trainingsdatum').value).toBe('04.02.2026');
   });
 });

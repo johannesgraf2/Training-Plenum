@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from './icons';
 import './BatchImport.css';
 import './WhoopSync.css';
 
@@ -87,14 +88,14 @@ function Status({ status }) {
       <Row label="Strap" tone={bridge.strapConnected ? 'ok' : undefined}>{bridge.strapConnected ? `verbunden${bridge.strapName ? ` (${bridge.strapName})` : ''}` : 'nicht verbunden'}</Row>
       <Row label="Akku">{battery?.percent != null ? `${Math.round(battery.percent)} %${battery.charging ? ', lädt' : ''}` : '–'}</Row>
       <Row label="Daten bis">{when(status.dataThrough)}</Row>
-      <Row label="Herzfrequenz" tone={stats.lastHrAt ? 'ok' : undefined}>{stats.lastHrAt ? `✓ zuletzt ${when(stats.lastHrAt)}` : 'noch keine'}</Row>
-      <Row label="R-R-Abstände" tone={stats.lastRrAt ? 'ok' : undefined}>{stats.lastRrAt ? `✓ zuletzt ${when(stats.lastRrAt)}` : 'noch keine'}</Row>
+      <Row label="Herzfrequenz" tone={stats.lastHrAt ? 'ok' : undefined}>{stats.lastHrAt ? `zuletzt ${when(stats.lastHrAt)}` : 'noch keine'}</Row>
+      <Row label="R-R-Abstände" tone={stats.lastRrAt ? 'ok' : undefined}>{stats.lastRrAt ? `zuletzt ${when(stats.lastRrAt)}` : 'noch keine'}</Row>
       <Row label="Echtzeit-HF">{bridge.realtimeHr?.bpm ? `${bridge.realtimeHr.bpm} bpm` : '–'}</Row>
       <Row label="Datensätze">{(stats.records || 0).toLocaleString('de-DE')}{stats.undecoded ? `, ${stats.undecoded.toLocaleString('de-DE')} nicht dekodiert` : ''}</Row>
       <Row label="Letzter Sync">{when(bridge.lastSyncAt)}</Row>
       <Row label="Puffer auf dem Mac">{bridge.outboxFrames != null ? `${bridge.outboxFrames.toLocaleString('de-DE')} Frames` : '–'}</Row>
       <Row label="Firmware">{bridge.firmware?.harvard || '–'}</Row>
-      <Row label="Uhr des Straps" tone={bridge.clockOk === false ? 'bad' : undefined}>{bridge.clockOk == null ? '–' : bridge.clockOk ? '✓ gestellt' : 'nicht bestätigt'}</Row>
+      <Row label="Uhr des Straps" tone={bridge.clockOk === false ? 'bad' : undefined}>{bridge.clockOk == null ? '–' : bridge.clockOk ? 'gestellt' : 'nicht bestätigt'}</Row>
     </dl>
     {[status.lastError, bridge.strapError, bridge.uploadError, bridge.lastError].filter(Boolean).map(message =>
       <p key={message} className="batch-error">{message}</p>)}
@@ -136,7 +137,7 @@ export default function WhoopSync({ apiBase = '', onClose }) {
     <section className="batch-dialog whoop-dialog" role="dialog" aria-modal="true" aria-labelledby="whoop-title" onKeyDown={keys}>
       <header className="batch-header">
         <div><h2 id="whoop-title">WHOOP 4.0</h2><p>Der Strap liefert Herzfrequenz, R-R-Abstände und Bewegung direkt an Training Plēnum, ohne WHOOP-App. Eine kleine Bridge auf deinem Mac hält die Bluetooth-Verbindung.</p></div>
-        <button ref={closeButton} type="button" className="batch-close" aria-label="Dialog schließen" onClick={onClose}>×</button>
+        <button ref={closeButton} type="button" className="batch-close" aria-label="Dialog schließen" onClick={onClose}><Icon name="close" size={16} /></button>
       </header>
       <div className="batch-content">
         {!status && !error && <p role="status" className="batch-help">Status wird geladen…</p>}

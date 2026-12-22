@@ -80,12 +80,10 @@ test('the start page leads with today and the week, and shows the race goal inst
   await act(async () => root.render(<Home apiBase="http://api" activities={activities} plannedWorkouts={[threshold, easyRun]} onOpenWorkout={onOpenWorkout} onOpenActivity={onOpenActivity}
     onEditGoal={() => {}} onReloadWorkouts={() => {}} today={today} user={{ name: 'Nora Berger' }} />));
 
-  expect(container.querySelector('h1').textContent).toBe('Hey Nora!');
-  expect(container.querySelector('.home-date').textContent).toBe('Mittwoch, 28. Januar');
-  expect(container.querySelector('.home-kicker').textContent).toBe('KW 5Tag 3 von 7');
+  expect(container.querySelector('h1').textContent).toBe('Mittwoch, 28. Januar');
   // 2:51 h done, plus 30 min today and 45 min tomorrow still planned.
-  expect(container.querySelector('.home-lede').textContent).toBe('Heute steht Schwelle 3 × 12 min auf dem Plan. Diese Woche hast du 2:51 h absolviert von geplanten 4:06 h.');
-  expect(container.querySelector('.home-figures').textContent).toBe('2:51 hvon 4:06 h70,6 kmDistanz2 / 4Einheiten2.070 kcalKalorien');
+  expect(container.querySelector('.home-intro p').textContent).toBe('KW 5, Tag 3 von 7. Heute steht Schwelle 3 × 12 min auf dem Plan. Diese Woche hast du 2:51 h absolviert von geplanten 4:06 h.');
+  expect(container.querySelector('.home-kennzahlen').textContent).toBe('Trainingszeit2:51 hvon 4:06 h geplantDistanz70,6 kmdiese WocheEinheiten2 von 4Laufen 0:46 h, Radfahren 2:05 hKalorien2.070 kcaldiese Woche');
   expect(container.querySelector('.today-plan h3').textContent).toBe('Schwelle 3 × 12 min');
   expect(container.querySelectorAll('.today-plan .today-profile-bars i')).toHaveLength(3);
   expect(container.querySelector('.today-plan-notes').textContent).toBe('Gleichmäßig an der Schwelle fahren.');
@@ -108,9 +106,8 @@ test('the start page leads with today and the week, and shows the race goal inst
   expect(onOpenWorkout).toHaveBeenCalledWith(threshold);
 });
 
-test('without a name the greeting stays short, and without the coach there are no plan sections', async () => {
+test('without the coach there are no plan sections', async () => {
   await act(async () => root.render(<Home apiBase="http://api" activities={[]} plannedWorkouts={[]} onOpenWorkout={() => {}} onOpenActivity={() => {}} onEditGoal={() => {}} onReloadWorkouts={() => {}} />));
-  expect(container.querySelector('h1').textContent).toBe('Hey!');
   expect(container.querySelector('#home-events')).toBeNull();
   expect(container.querySelector('#home-phase')).toBeNull();
   expect(container.querySelector('#home-schedule')).toBeNull();
@@ -167,10 +164,9 @@ test('without a plan the training phase invites to create one', async () => {
 const renderHome = (props = {}) => act(async () => root.render(<Home apiBase="http://api" activities={[]} plannedWorkouts={[]} onOpenWorkout={() => {}}
   onOpenActivity={() => {}} onEditGoal={() => {}} onReloadWorkouts={() => {}} {...props} />));
 
-test('a day without plans or sessions is shown as a rest day under the landscape', async () => {
+test('a day without plans or sessions is shown as a rest day', async () => {
   await renderHome();
-  expect(container.querySelector('.home-kicker').textContent).toBe('KW 5Tag 3 von 7·Ruhetag');
-  expect(container.querySelector('.home-lede').textContent).toBe('Heute ist Ruhetag. Diese Woche hast du 0:00 h absolviert.');
+  expect(container.querySelector('.home-intro p').textContent).toBe('KW 5, Tag 3 von 7. Heute ist Ruhetag. Diese Woche hast du 0:00 h absolviert.');
   expect(container.querySelector('.home-rest h3').textContent).toBe('Ruhetag');
   expect(container.querySelector('.home-backdrop .home-landscape')).not.toBeNull();
 });

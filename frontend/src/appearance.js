@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 // Start-page images live on the local backend; every change is broadcast so the
 // user menu and the start page stay in sync without sharing state through App.
 const EVENT = 'trainhub:appearance';
-export const DEFAULT_APPEARANCE = { background: 'default', backgroundImage: null, raceGoalImage: null };
+export const DEFAULT_APPEARANCE = { background: 'none', backgroundImage: null, raceGoalImage: null };
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -39,7 +39,7 @@ export function useAppearance(apiBase) {
     let active = true;
     const update = event => { if (active) setState({ ...event.detail, loaded: true }); };
     window.addEventListener(EVENT, update);
-    // Without the backend the bundled illustration stays in place.
+    // Without the backend the start page stays without a picture.
     loadAppearance(apiBase).catch(() => { if (active) setState(current => ({ ...current, loaded: true })); });
     return () => { active = false; window.removeEventListener(EVENT, update); };
   }, [apiBase]);

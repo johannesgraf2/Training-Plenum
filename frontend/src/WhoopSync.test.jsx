@@ -53,7 +53,7 @@ test('shows bridge, strap and data status and requests a sync', async () => {
   expect(host.textContent).toContain('87 %');
   expect(host.textContent).toContain('3 nicht dekodiert');
   expect(host.textContent).toContain('58 bpm');
-  expect(host.textContent).toMatch(/Herzfrequenz✓ zuletzt/);
+  expect(host.textContent).toMatch(/Herzfrequenzzuletzt/);
   expect(host.textContent).toContain('Uhr des Straps–');
   expect(host.querySelector('code')).toBeNull();
   await click('Jetzt synchronisieren');

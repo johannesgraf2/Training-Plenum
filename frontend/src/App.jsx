@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import Select from './Select';
 
 import ActivityDetail from './ActivityDetail';
 import DataHub, { timeAgo } from './DataHub';
@@ -6,6 +7,8 @@ import Dashboard from './Dashboard';
 import AICoach, { isoWeek } from './AICoach';
 import { CheckInDialog, loadToday, shouldAskCheckIn } from './CoachToday';
 import Home from './Home';
+import { Sidebar, Topbar } from './Shell';
+import { Icon } from './icons';
 import UserMenu from './UserMenu';
 import WhoopSync from './WhoopSync';
 import { garminRequest } from './GarminSync';
@@ -104,6 +107,9 @@ const fmt = {
 };
 
 
+const NARROW_KEY = 'trainhub-sidebar-narrow';
+const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', dashboard: 'Dashboard', coach: 'AI Coach' };
+
 // ─── MAIN APP ───
 export default function App() {
   const [activities, setActivities] = useState([]);
@@ -128,6 +134,13 @@ export default function App() {
   const [dropDate, setDropDate] = useState(null);
   const [moveError, setMoveError] = useState('');
   const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+  const showToast = useCallback(text => { setToast(text); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 4000); }, []);
+  const [listed, setListed] = useState(25);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const [narrow, setNarrowState] = useState(() => { try { return window.localStorage.getItem(NARROW_KEY) === '1'; } catch { return false; } });
+  const setNarrow = value => { setNarrowState(value); try { window.localStorage.setItem(NARROW_KEY, value ? '1' : '0'); } catch { /* Private mode: applies for this visit only. */ } };
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
   // The phone shows one week at a time: a strip of its seven days, then the days one below the other.
   const phoneCalendar = useMediaQuery('(max-width: 700px)');
@@ -168,8 +181,7 @@ export default function App() {
     setActivities(current => current.filter(activity => activity.id !== id));
     setSelected(current => current?.id === id ? null : current);
     if (window.location.hash === `#activity/${id}`) window.location.hash = '';
-    setToast('Aktivität gelöscht.');
-    setTimeout(() => setToast(null), 3000);
+    showToast('Aktivität gelöscht.');
   };
 
   useEffect(() => {
@@ -376,7 +388,7 @@ export default function App() {
         }}>
         <div className="calendar-day-header">
           <span className="calendar-day-weekday" aria-hidden="true">{WEEKDAYS[ci]}</span>
-          <span className="calendar-day-number">{isToday ? `Heute ${cell.day}` : cell.day === 1 ? `1. ${cell.date.toLocaleDateString('de-DE', { month: 'short' })}` : cell.day}</span>
+          <span className="calendar-day-number">{cell.day === 1 ? `1. ${cell.date.toLocaleDateString('de-DE', { month: 'short' })}` : cell.day}</span>
           {phoneCalendar && free && <span className="calendar-day-free">frei</span>}
           <ReadinessBadge day={whoopDays[cellDate]} />
           <button type="button" className="calendar-add-workout"
@@ -438,14 +450,14 @@ export default function App() {
       {week.summary.count > 0 ? (<>
         {Object.entries(week.summary.bySport).map(([sport, data]) => (
           <div key={sport} className="calendar-summary-sport">
-            <div><span className="sport-mark"><i aria-hidden="true" style={{ background: sportColor(sport) }} />{sportLabels[sport] || sport}</span><strong>{data.distance.toFixed(1)} km</strong></div>
+            <div><span className="sport-mark"><i aria-hidden="true" style={{ background: sportColor(sport) }} />{sportLabels[sport] || sport}</span><strong>{data.distance.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</strong></div>
             <div className="calendar-summary-bar"><i style={{ width: `${(data.duration / maxDuration) * 100}%`, background: sportColor(sport) }} /></div>
           </div>
         ))}
         <dl>
           {[
             ['Dauer', fmt.durHM(week.summary.duration)],
-            ['Distanz', `${week.summary.distance.toFixed(1)} km`],
+            ['Distanz', `${week.summary.distance.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`],
             ...(week.summary.elevation > 0 ? [['Höhenmeter', `${fmt.num(week.summary.elevation)} m`]] : []),
             ['Kalorien', `${fmt.num(week.summary.calories)} kcal`],
           ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -464,29 +476,22 @@ export default function App() {
         const selection = collectDroppedFiles(event.dataTransfer).then(files => ({ files }), error => ({ error }));
         setHub({ view: 'files', selection });
       }}>
-      <header className="app-header">
-        <div className="app-header-start">
-          <span className="app-wordmark">Training <em>Plēnum</em></span>
-          <nav aria-label="Hauptnavigation" className="app-nav">
-            {[['home', 'Startseite'], ['calendar', 'Kalender'], ['dashboard', 'Dashboard'], ['coach', 'AI Coach']].map(([id, label]) => (
-              <button key={id} type="button" aria-current={page === id && !selected ? 'page' : undefined}
-                onClick={() => { setPage(id); setSelected(null); window.location.hash = ''; }}>{label}
-                {id === 'coach' && coachBusy && !coachVisible && <span className="app-nav-status busy" role="img" title={coachBusy} aria-label={`Läuft: ${coachBusy}`} />}
-                {id === 'coach' && !coachBusy && coachDone && <span className="app-nav-status done" role="img" title="Der Coach ist fertig" aria-label="Der Coach ist fertig" />}
-              </button>
-            ))}
-          </nav>
-        </div>
-        <div className="app-header-end">
-          <button type="button" className="app-import" onClick={() => openHub()}>
-            Daten{garminChip && <small className={`app-import-status${garminChip.tone ? ` ${garminChip.tone}` : ''}`}>{garminChip.text}</small>}
-          </button>
-          <UserMenu apiBase={API} user={user}
-            onSaved={(saved, changed) => { setUser(saved); if (changed) { setProfileVersion(v => v + 1); setToast('Profil gespeichert.'); setTimeout(() => setToast(null), 3000); } }}
-            onOpenCoachProfile={() => openCoachSettings('events')} onOpenWhoop={() => setShowWhoop(true)} onOpenGarmin={() => openHub('garmin')}
-            onOpenRemote={() => setShowRemote(true)} />
-        </div>
-      </header>
+      <Sidebar page={page} selectedId={selected?.id} activities={activities} open={menuOpen} narrow={narrow} onNarrow={setNarrow} onClose={closeMenu}
+        garminChip={garmin && !garmin.connected ? { text: 'nicht verbunden' } : garminChip && { ...garminChip, text: garminChip.text.replace(/^Garmin( ·|:) /, '') }}
+        whoop={whoopDays[localDate(new Date())]?.readiness != null ? `Readiness ${whoopDays[localDate(new Date())].readiness}` : null}
+        coachStatus={coachBusy && !coachVisible ? { text: 'plant …', tone: '', title: coachBusy } : !coachBusy && coachDone ? { text: 'fertig', tone: 'ok', title: 'Der Coach ist fertig' } : null}
+        onPage={id => { setPage(id); setSelected(null); window.location.hash = ''; window.scrollTo(0, 0); }}
+        onOpenActivity={openActivity} onOpenHub={openHub} onOpenWhoop={() => setShowWhoop(true)} onOpenRemote={() => setShowRemote(true)} />
+      <div className="app-rahmen">
+      <Topbar onMenu={() => setMenuOpen(true)} title={selected ? selected.title : PAGE_TITLES[page]} parent={selected ? PAGE_TITLES[page] : null}
+        onParent={() => { setSelected(null); window.location.hash = ''; }}>
+        {!selected && (page === 'home' || page === 'calendar') && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
+        {!selected && page === 'dashboard' && <button type="button" className="knopf" onClick={() => openHub()}><Icon name="activity" size={16} /><span>Daten importieren</span></button>}
+        <UserMenu apiBase={API} user={user}
+          onSaved={(saved, changed) => { setUser(saved); if (changed) { setProfileVersion(v => v + 1); showToast('Profil gespeichert.'); } }}
+          onOpenCoachProfile={() => openCoachSettings('events')} onOpenWhoop={() => setShowWhoop(true)} onOpenGarmin={() => openHub('garmin')}
+          onOpenRemote={() => setShowRemote(true)} />
+      </Topbar>
 
       {loading && <p role="status" className="app-notice">Aktivitäten werden geladen…</p>}
       {loadError && <div role="alert" className="app-notice app-notice-error">{loadError} <button type="button" onClick={() => window.location.reload()}>Erneut versuchen</button></div>}
@@ -496,7 +501,7 @@ export default function App() {
         <button type="button" onClick={() => openHub('files')}>Dateien importieren</button></p>}
       <main className={`app-main${page === 'calendar' && !selected ? ' app-main-wide' : ''}`}>
         {selected ? (
-          <div style={{ padding: '20px 0' }}>
+          <div className="activity-page">
             <ActivityDetail key={selected.id} activity={selected} apiBase={API} onDelete={deleteActivity}
               onBack={() => { setSelected(null); window.location.hash = ''; }} />
           </div>
@@ -518,17 +523,17 @@ export default function App() {
             <div className="calendar-toolbar">
               <h2>KW {Number(isoWeek(localDate(calWeekStart)).split('-W')[1])} <span>{span}</span></h2>
               <div className="calendar-pickers">
-                <select aria-label="Monat wählen" value={middle.getMonth()} onChange={e => showMonth(middle.getFullYear(), +e.target.value)}>
+                <Select aria-label="Monat wählen" value={middle.getMonth()} onChange={e => showMonth(middle.getFullYear(), +e.target.value)}>
                   {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{new Date(2026, i, 1).toLocaleDateString('de-DE', { month: 'long' })}</option>)}
-                </select>
-                <select aria-label="Jahr wählen" value={middle.getFullYear()} onChange={e => showMonth(+e.target.value, middle.getMonth())}>
+                </Select>
+                <Select aria-label="Jahr wählen" value={middle.getFullYear()} onChange={e => showMonth(+e.target.value, middle.getMonth())}>
                   {calYears.map(year => <option key={year} value={year}>{year}</option>)}
-                </select>
+                </Select>
               </div>
               <div className="calendar-nav">
                 <button type="button" onClick={showToday}>Heute</button>
-                <button type="button" aria-label="Vorherige Woche" onClick={() => showWeek(addDays(calWeekStart, -7))}>‹</button>
-                <button type="button" aria-label="Nächste Woche" onClick={() => showWeek(addDays(calWeekStart, 7))}>›</button>
+                <button type="button" aria-label="Vorherige Woche" onClick={() => showWeek(addDays(calWeekStart, -7))}><Icon name="links" size={16} /></button>
+                <button type="button" aria-label="Nächste Woche" onClick={() => showWeek(addDays(calWeekStart, 7))}><Icon name="chevron" size={16} /></button>
               </div>
             </div>
 
@@ -565,19 +570,19 @@ export default function App() {
             <div className="calendar-toolbar">
               <h2>{calMonth.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</h2>
               <div className="calendar-pickers">
-                <select aria-label="Monat wählen" value={calMonth.getMonth()}
+                <Select aria-label="Monat wählen" value={calMonth.getMonth()}
                   onChange={e => setCalMonth(new Date(calMonth.getFullYear(), +e.target.value, 1))}>
                   {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{new Date(2026, i, 1).toLocaleDateString('de-DE', { month: 'long' })}</option>)}
-                </select>
-                <select aria-label="Jahr wählen" value={calMonth.getFullYear()}
+                </Select>
+                <Select aria-label="Jahr wählen" value={calMonth.getFullYear()}
                   onChange={e => setCalMonth(new Date(+e.target.value, calMonth.getMonth(), 1))}>
                   {calYears.map(year => <option key={year} value={year}>{year}</option>)}
-                </select>
+                </Select>
               </div>
               <div className="calendar-nav">
                 <button type="button" onClick={() => { const now = new Date(); setCalMonth(new Date(now.getFullYear(), now.getMonth(), 1)); }}>Heute</button>
-                <button type="button" aria-label="Vorheriger Monat" onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1))}>‹</button>
-                <button type="button" aria-label="Nächster Monat" onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1))}>›</button>
+                <button type="button" aria-label="Vorheriger Monat" onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1))}><Icon name="links" size={16} /></button>
+                <button type="button" aria-label="Nächster Monat" onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1))}><Icon name="chevron" size={16} /></button>
               </div>
             </div>
 
@@ -609,12 +614,12 @@ export default function App() {
             <section className="activity-list" aria-labelledby="all-activities">
               <div className="activity-list-head">
                 <h3 id="all-activities">Alle Aktivitäten</h3>
-                <span>{activities.length} Einträge</span>
+                <span>{Math.min(listed, activities.length)} von {activities.length}</span>
               </div>
               <div className="activity-list-grid activity-list-columns" aria-hidden="true">
                 <span>Aktivität</span><span>Datum</span><span>Dauer</span><span>Distanz</span><span>Ø HF</span><span>Leistung</span><span>Quelle</span>
               </div>
-              {activities.map(a => (
+              {activities.slice(0, listed).map(a => (
                 <button type="button" key={a.id} className="activity-list-grid activity-list-row" onClick={() => openActivity(a)}>
                   <span className="activity-list-title"><span className="activity-list-name">{a.title}</span><SportMark sport={a.sport} /></span>
                   <span>{fmt.date(a.date)}</span>
@@ -625,6 +630,7 @@ export default function App() {
                   <span className="activity-list-source">{a.source}</span>
                 </button>
               ))}
+              {activities.length > listed && <button type="button" className="knopf activity-list-mehr" onClick={() => setListed(listed + 25)}>Weitere anzeigen</button>}
             </section>
           </div>
         ) : null}
@@ -636,6 +642,7 @@ export default function App() {
             onWorkoutsChanged={() => api('/api/workouts').then(saved => { setPlannedWorkouts(saved); setWorkoutLoadError(''); })} />
         </div>}
       </main>
+      </div>
 
       {workoutEditor && <WorkoutEditor apiBase={API} initial={workoutEditor.id ? workoutEditor : null} date={workoutEditor.date} ftp={user?.ftp} maxHr={user?.maxHr} startInLibrary={editorLibrary}
         onClose={() => { setWorkoutEditor(null); setEditorLibrary(false); }}
@@ -653,15 +660,7 @@ export default function App() {
       {showRemote && <RemoteAccess apiBase={API} onClose={() => setShowRemote(false)} />}
 
       {/* Toast */}
-      {toast && (
-        <div style={{
-          position: 'fixed', bottom: 24, right: 24, background: 'var(--btn-bg)', color: 'var(--btn-fg)', padding: '12px 20px',
-          borderRadius: 2, fontSize: 13, fontWeight: 600, boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
-          animation: 'slideUp 0.3s ease', zIndex: 2000
-        }}>{toast}</div>
-      )}
-
-      <style>{`@keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }`}</style>
+      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
 }

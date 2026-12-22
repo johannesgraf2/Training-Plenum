@@ -42,7 +42,7 @@ const title = () => host.querySelector('#hub-title').textContent;
 
 test('the overview shows every source, the Garmin state and both ways to the device', async () => {
   await render();
-  expect(title()).toBe('Daten & Geräte');
+  expect(title()).toBe('Import und Export');
   const sources = Array.from(host.querySelectorAll('.hub-source strong')).map(node => node.textContent);
   expect(sources).toEqual(['Garmin Connect', 'Garmin per USB', 'Dateien & Exporte', 'Manuell eintragen', 'Über Garmin Connect (automatisch)', 'Per USB als FIT-Datei']);
   expect(host.textContent).toContain('Zuletzt vor 2 h: 2 neu, 1 schon vorhanden');
@@ -64,8 +64,8 @@ test('without a connection the overview offers to connect and opens the Garmin v
   await click('Verbinden');
   expect(title()).toBe('Garmin Connect');
   expect(host.querySelector('input[type="email"]')).not.toBeNull();
-  await click('Daten & Geräte');
-  expect(title()).toBe('Daten & Geräte');
+  await click('Import und Export');
+  expect(title()).toBe('Import und Export');
 });
 
 test('lists the latest imports of every source and opens them', async () => {

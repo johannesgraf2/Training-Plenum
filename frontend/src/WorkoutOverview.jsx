@@ -37,7 +37,7 @@ export default function WorkoutOverview({ workout, selectedPath, onSelect, disab
   const current = hovered !== null ? segments[hovered] : segments.find(step => step.path === selectedPath);
   const activate = path => { if (!disabled) onSelect(path); };
   return <section className="workout-overview" aria-label="Gesamtübersicht">
-    <div className="workout-overview-heading"><div><span className="workout-eyebrow">Gesamtübersicht</span><h3>{hasPower ? 'Dein Leistungsprofil' : 'Dein Trainingsablauf'}</h3></div><span className="workout-chart-instruction">Block anklicken, um ihn zu bearbeiten</span></div>
+    <div className="workout-overview-heading"><div><h3>{hasPower ? 'Dein Leistungsprofil' : 'Dein Trainingsablauf'}</h3><span className="workout-eyebrow">Gesamtübersicht</span></div><span className="workout-chart-instruction">Block anklicken, um ihn zu bearbeiten</span></div>
     <div className="workout-metrics">
       <div><span>{allTimed ? 'Gesamtdauer' : allDistance ? 'Gesamtdistanz' : 'Geplante Abschnitte'}</span><strong>{allTimed ? minutes(time) : allDistance ? kilometres(distance) : summary(workout)}</strong></div>
       {/* Swimming: work is measured in lengths, rests in time. */}

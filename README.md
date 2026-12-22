@@ -30,9 +30,9 @@ Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und
 
 > Alle Screenshots zeigen erfundene Demo-Daten („Demo Athlet“), keine echten Aufzeichnungen. Zum Vergrößern ein Bild anklicken.
 
-**Startseite:** Begrüßung mit Datum, Wettkampfziel mit Countdown, das heutige Workout als Leistungsprofil, die Woche im Überblick, Events, Wochenumfang und Bestwerte.
+**Startseite:** das heutige Workout als Leistungsprofil, die Woche in Zahlen, Wettkampfziel mit Countdown, Erholung und Bestwerte. Links die Seitenleiste mit allen Bereichen, den letzten Einheiten und den Datenquellen.
 
-[![Startseite mit Wettkampfziel, heutigem Workout, Wochenumfang und Bestwerten](docs/screenshots/startseite.png)](docs/screenshots/startseite.png)
+[![Startseite mit Seitenleiste, heutigem Workout, Wochenzahlen, Wettkampfziel und Bestwerten](docs/screenshots/startseite.png)](docs/screenshots/startseite.png)
 
 <table>
   <tr>
@@ -49,14 +49,14 @@ Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und
   </tr>
   <tr>
     <td><a href="docs/screenshots/import.png"><img src="docs/screenshots/import.png" alt="Importdialog zum Ablegen von Dateien oder ganzen Ordnern"></a><br><b>Import:</b> einzelne Dateien oder einen ganzen Exportordner per Drag &amp; Drop übernehmen.</td>
-    <td><a href="docs/screenshots/ai-coach.png"><img src="docs/screenshots/ai-coach.png" alt="AI Coach mit Trainingsstunden der letzten Wochen und drei Einrichtungsschritten"></a><br><b>AI Coach:</b> Überblick über die letzten Wochen und in drei Schritten zum ersten Trainingsblock (Athletenprofil, eigener API-Key, Block planen).</td>
+    <td><a href="docs/screenshots/ai-coach.png"><img src="docs/screenshots/ai-coach.png" alt="AI Coach mit Phasenleiste bis zum Wettkampf und Stunden je Woche"></a><br><b>AI Coach:</b> der Plan bis zum Wettkampf mit Phasen, Belastungs- und Erholungswochen. Phasen und Umfang lassen sich direkt ändern.</td>
   </tr>
 </table>
 
 
 ## Aktivitäten importieren
 
-Alles rund um Daten liegt an einer Stelle: Oben rechts auf **Daten** klicken. Daneben steht, wann Garmin Connect zuletzt abgeglichen hat. Der Dialog **Daten & Geräte** zeigt alle Wege, Aktivitäten zu holen und Workouts aufs Gerät zu bringen, und darunter die zuletzt importierten Aktivitäten mit ihrer Herkunft.
+Alles rund um Daten liegt an einer Stelle: In der Seitenleiste unter **Daten** auf **Import und Export** klicken. Darunter steht bei **Garmin Connect**, wann zuletzt abgeglichen wurde. Der Dialog zeigt alle Wege, Aktivitäten zu holen und Workouts aufs Gerät zu bringen, und darunter die zuletzt importierten Aktivitäten mit ihrer Herkunft.
 
 | Weg | Wann | So geht's |
 |-----|------|-----------|
@@ -121,7 +121,7 @@ Jedes Diagramm zeigt die genauen Werte und hat eine aufklappbare Tabelle. Darunt
 
 **Workout erstellen:**
 
-1. Auf der **Startseite** bei **Heute** oder **Morgen** auf **Workout hinzufügen** klicken, oder im **Kalender** bei einem Tag auf **+**.
+1. Oben rechts auf **Workout planen** klicken, oder im **Kalender** bei einem Tag auf **+**.
 2. Sportart wählen und Schritte bauen: Aufwärmen, Intervalle mit Pause, Erholung, Abwärmen. Ziele gehen nach Watt, Pace, Tempo, Puls oder Kadenz.
 3. Oder eine fertige Einheit aus der **Vorlagen-Bibliothek** übernehmen (über 500 Vorlagen). Alle Werte bleiben änderbar.
 4. **Workout speichern**. Es erscheint dann im Kalender.
@@ -145,7 +145,7 @@ Getestet auf dem Edge 1050. Welche Ziele und Funktionen unterstützt werden, hä
 
 Training Plēnum holt neue Aktivitäten selbst aus Garmin Connect, als originale FIT-Datei mit allen Messpunkten, und schickt geplante Einheiten in deinen Garmin-Kalender. Kostenlos, aber über die **inoffizielle** Schnittstelle (Bibliothek [garminconnect](https://github.com/cyberjunky/python-garminconnect)), denn Garmin bietet für private Nutzer keine offizielle API an. Ändert Garmin den Login, kann der Abgleich vorübergehend ausfallen; Datei- und USB-Import funktionieren weiter.
 
-1. Oben rechts auf **Daten** klicken und bei **Garmin Connect** auf **Verbinden** (oder im Menü unter deinem Namen **Garmin Connect verbinden**).
+1. In der Seitenleiste unter **Daten** auf **Garmin Connect** klicken.
 2. E-Mail und Passwort des Garmin-Kontos eingeben. Ist die Zwei-Faktor-Anmeldung aktiv, danach den Code von Garmin eingeben.
 3. Der erste Abgleich holt die letzten 90 Tage, danach läuft er beim Start und alle 6 Stunden (`GARMIN_SYNC_INTERVAL_HOURS`, `0` schaltet ihn ab) oder per **Jetzt synchronisieren**.
 4. Optional: Unter **Ältere Aktivitäten nachladen** 1, 2, 3 oder 5 Jahre oder **Alles** wählen und **Nachladen** klicken.
@@ -172,7 +172,7 @@ Alle Details zur Einrichtung: [AI-COACH.md](AI-COACH.md)
 
 ## Von unterwegs und mit Claude
 
-Im Menü oben rechts (dein Name) unter **Claude & Fernzugriff** steht alles, was dafür nötig ist: der Tailscale-Status, die Befehle zum Kopieren, das Token und der Freigabecode.
+In der Seitenleiste unter **Claude & Fernzugriff** steht alles, was dafür nötig ist: der Tailscale-Status, die Befehle zum Kopieren, das Token und der Freigabecode.
 
 - **Von unterwegs:** Tailscale auf Rechner und Handy installieren, einmal `tailscale serve --bg 5000` (Windows-App) oder `tailscale serve --bg 80` (Docker) ausführen und auf dem Handy `https://<rechner>.<tailnet>.ts.net` öffnen. Die App ist nur in deinem Tailnet sichtbar.
 - **Claude Code und Claude Desktop** verbinden sich mit einem Token, das im Dialog erzeugt wird. Der Dialog zeigt dazu den fertigen Befehl bzw. die Konfiguration.
@@ -183,7 +183,7 @@ Einrichtung, Sicherheit, Docker und Fehlersuche: [CLAUDE-UND-TAILSCALE.md](CLAUD
 
 ## WHOOP 4.0 (in Arbeit)
 
-Training Plēnum liest einen **WHOOP 4.0** direkt aus, ohne WHOOP-App. Eine kleine Bridge auf dem Mac hält die Bluetooth-Verbindung und schickt die Rohdaten an Training Plēnum; Einrichtung und Status findest du im Menü oben rechts unter **WHOOP-Strap verbinden**.
+Training Plēnum liest einen **WHOOP 4.0** direkt aus, ohne WHOOP-App. Eine kleine Bridge auf dem Mac hält die Bluetooth-Verbindung und schickt die Rohdaten an Training Plēnum; Einrichtung und Status findest du in der Seitenleiste unter **WHOOP**.
 
 - **Stand (Phase 2):** Herzfrequenz, R-R-Abstände und Bewegung kommen an. Daraus berechnet Training Plēnum pro Tag Schlafdauer, nächtliche HRV (RMSSD), Ruhepuls, eine Readiness von 0 bis 100 gegenüber deiner persönlichen Baseline, Strain (0–21) und Schlafschuld. Die Readiness erscheint nach 4 Nächten (vorläufig) und ist ab 14 Nächten verlässlich. Die Werte stehen auf der Startseite (Kachel **Erholung** und ein Hinweis, wenn eine harte Einheit auf einen schlechten Erholungstag fällt), im Kalender (Punkt und Readiness je Tag, Wochenmittel) und im Dashboard (HRV mit Normalbereich und Readiness auf derselben Zeitachse wie die Fitness). Der KI-Coach folgt.
 - Alle Werte sind eigene Näherungen, keine offiziellen WHOOP-Scores und kein Medizinprodukt. Methoden: [RESEARCH-ANALYTICS.md](docs/whoop-integration/RESEARCH-ANALYTICS.md).
@@ -194,7 +194,7 @@ Einrichtung und Fehlersuche: [whoop-bridge/README.md](whoop-bridge/README.md). P
 
 ## Startseite anpassen
 
-Im Menü oben rechts (dein Name) unter **Hintergrund** wählst du **Landschaft**, ein eigenes **Foto** (JPEG, PNG oder WebP bis 10 MB) oder **Aus**. Die Wettkampfziel-Karte hat ein eigenes Foto: Kamera-Symbol zum Hinzufügen, Mülleimer zum Entfernen. Fotos bleiben auf deinem Rechner.
+Im Menü oben rechts (dein Name) unter **Hintergrund** wählst du **Landschaft**, ein eigenes **Foto** (JPEG, PNG oder WebP bis 10 MB) oder **Aus** (Standard). Die Wettkampfziel-Karte hat ein eigenes Foto: Kamera-Symbol zum Hinzufügen, Mülleimer zum Entfernen. Fotos bleiben auf deinem Rechner.
 
 ## Installation
 

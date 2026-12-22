@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import AICoach, { goalLabel, isoWeek, weekStart } from './AICoach';
+import { changeAndWait } from './testControls';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const MERGED = ['goal', 'availability', 'preferences', 'metrics', 'thresholds', 'background', 'onboarding'];
@@ -26,9 +27,9 @@ const overview = adapt => ({ frame: activePlan.frame, settings: activePlan.setti
 let container, root, originalFetch, requests, responses, server, changed;
 
 const button = text => [...container.querySelectorAll('button')].find(b => b.textContent === text || b.getAttribute('aria-label') === text);
-const inputFor = label => [...container.querySelectorAll('label')].find(l => l.firstElementChild?.textContent === label)?.querySelector('input, textarea, select');
+const inputFor = label => [...container.querySelectorAll('label')].find(l => l.firstElementChild?.textContent === label)?.querySelector('input, textarea, [role="combobox"]');
 const click = async element => { await act(async () => element.click()); };
-const change = async (element, value) => { await act(async () => Simulate.change(element, { target: { value } })); };
+const change = changeAndWait;
 const submit = async form => { await act(async () => Simulate.submit(form)); };
 const tick = async (ms = 0) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
 const writes = path => requests.filter(r => r.path === path && r.method !== 'GET');

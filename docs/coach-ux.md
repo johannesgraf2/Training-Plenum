@@ -54,7 +54,7 @@ Der Coach hat drei Bereiche:
 - **Plan:** Phasenleiste bis zum Event, Wochen, Events, Verlauf.
 - **Einstellungen:** Athletenprofil, Sportarten, Leistungsdaten, Verfügbarkeiten, Events und Ziele, Datenquellen, AI-Provider, Coach-Verhalten.
 
-Dazu kommt der **Coach-Chat** (Abschnitt 9): ein fester Button „Coach fragen“ in Heute und Plan, der den Chat als Fenster über dem aktuellen Bereich öffnet.
+Dazu kommt der **Coach-Chat** (Abschnitt 9): ein Button „Coach fragen“ oben rechts in Heute und Plan, der den Chat als Fenster über dem aktuellen Bereich öffnet.
 
 Ohne Plan zeigen „Heute“ und „Plan“ eine Startkarte: „Lass uns deinen Plan bauen“ → Onboarding.
 

@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import BestEfforts, { effortValue } from './BestEfforts';
+import { changeAndWait } from './testControls';
 
 const activities = [{ id: 'ride', date: '2026-06-01T12:00:00Z' }, { id: 'old', date: '2025-06-01T12:00:00Z' }];
 const activity = { id: 'ride', title: 'Best ride', date: '2026-06-01T12:00:00Z' };
@@ -24,12 +25,13 @@ afterEach(() => {
   delete global.IS_REACT_ACT_ENVIRONMENT;
 });
 const render = async (viewedYear = 2026) => act(async () => root.render(<BestEfforts activities={activities} apiBase="http://localhost:5000" viewedYear={viewedYear} onOpenActivity={open} />));
-const chooseYear = async value => act(async () => Simulate.change(host.querySelector('select'), { target: { value } }));
+const yearSelect = () => host.querySelector('[role="combobox"]');
+const chooseYear = value => changeAndWait(yearSelect(), value);
 const clickText = async text => act(async () => Array.from(host.querySelectorAll('button')).find(button => button.textContent === text).click());
 
 test('defaults to the viewed year with seven cycling durations and a link to the source activity', async () => {
   await render();
-  expect(host.querySelector('select').value).toBe('2026');
+  expect(yearSelect().value).toBe('2026');
   expect(global.fetch.mock.calls[0][0]).toContain('year=2026');
   expect(host.querySelectorAll('tbody tr')).toHaveLength(7);
   expect(host.textContent).toContain('320 W');
@@ -44,7 +46,7 @@ test('year and All-Time selection persist when switching to the five running dis
   expect(global.fetch.mock.lastCall[0]).toContain('year=2025');
   await chooseYear('all');
   await clickText('Laufen');
-  expect(host.querySelector('select').value).toBe('all');
+  expect(yearSelect().value).toBe('all');
   expect(global.fetch.mock.lastCall[0]).toContain('sport=run&year=all');
   expect(host.querySelectorAll('tbody tr')).toHaveLength(5);
   expect(host.textContent).toContain('1:29');
@@ -52,7 +54,7 @@ test('year and All-Time selection persist when switching to the five running dis
   expect(host.textContent).not.toContain('320 W');
   expect(host.querySelector('.best-efforts-link').textContent).toContain('01.06.26');
   await render(2025);
-  expect(host.querySelector('select').value).toBe('2025');
+  expect(yearSelect().value).toBe('2025');
 });
 
 test('missing measurements show dashes and request failures offer retry', async () => {

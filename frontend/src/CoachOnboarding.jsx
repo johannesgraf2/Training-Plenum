@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from './icons';
 import DataHub, { garminSummary } from './DataHub';
 import { useGarminStatus } from './GarminSync';
 import WhoopSync from './WhoopSync';
@@ -207,7 +208,7 @@ export default function CoachOnboarding({ apiBase = '', onClose, onCreated }) {
     <section ref={sheet} className="onboarding-sheet" role="dialog" aria-modal="true" aria-label="Plan bauen">
       <header className="onboarding-header">
         {step && step !== 'creating' ? <Progress step={step} /> : <span className="coach-eyebrow">Dein Plan</span>}
-        <button type="button" className="onboarding-close" disabled={!!busy || creating} onClick={close} aria-label="Schließen, später weitermachen">×</button>
+        <button type="button" className="onboarding-close icon-knopf" disabled={!!busy || creating} onClick={close} aria-label="Schließen, später weitermachen"><Icon name="close" size={16} /></button>
       </header>
       {error && <div role="alert" className="coach-message error">{error}{!data && <button type="button" onClick={() => setAttempt(a => a + 1)}>Erneut laden</button>}</div>}
       {busy && <div role="status" className="coach-message"><span className="coach-spinner" />{busy}</div>}

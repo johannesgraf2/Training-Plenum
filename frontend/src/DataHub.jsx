@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from './icons';
 import FileImport from './FileImport';
 import GarminConnect, { monthText, syncGarmin, useGarminStatus } from './GarminSync';
 import ManualEntry from './ManualEntry';
@@ -9,7 +10,7 @@ import './BatchImport.css';
 import './DataHub.css';
 
 const VIEWS = {
-  overview: ['Daten & Geräte', 'Aktivitäten holen und geplante Workouts aufs Gerät bringen.'],
+  overview: ['Import und Export', 'Aktivitäten holen und geplante Workouts aufs Gerät bringen.'],
   garmin: ['Garmin Connect', 'Neue Aktivitäten kommen automatisch als originale FIT-Datei, geplante Einheiten gehen in deinen Garmin-Kalender. Ohne Export und USB-Kabel.'],
   usb: ['Garmin per USB', 'Aktivitäten direkt vom angeschlossenen Gerät holen.'],
   files: ['Dateien & Exporte', 'Eine Datei, alle Dateien oder einen ganzen Exportordner.'],
@@ -43,7 +44,7 @@ function Source({ title, text, tone, onOpen, action }) {
   return <li className="hub-source">
     <button type="button" className="hub-source-main" onClick={onOpen}>
       <span><strong>{title}</strong><span className={tone ? `hub-${tone}` : undefined}>{text}</span></span>
-      <span className="hub-chevron" aria-hidden="true">›</span>
+      <span className="hub-chevron"><Icon name="chevron" size={16} /></span>
     </button>
     {action}
   </li>;
@@ -138,10 +139,10 @@ export default function DataHub({ apiBase, initialView = 'overview', initialSele
     <section ref={dialog} className="batch-dialog hub-dialog" role="dialog" aria-modal="true" aria-labelledby="hub-title" onKeyDown={keys}>
       <header className="batch-header">
         <div>
-          {view !== 'overview' && <button type="button" className="hub-back" disabled={busy} onClick={() => go('overview')}>‹ Daten &amp; Geräte</button>}
+          {view !== 'overview' && <button type="button" className="hub-back" disabled={busy} onClick={() => go('overview')}><Icon name="links" size={14} /> Import und Export</button>}
           <h2 id="hub-title">{title}</h2><p>{subtitle}</p>
         </div>
-        <button type="button" className="batch-close" aria-label="Dialog schließen" disabled={busy} onClick={close}>×</button>
+        <button type="button" className="batch-close" aria-label="Dialog schließen" disabled={busy} onClick={close}><Icon name="close" size={16} /></button>
       </header>
       {view === 'overview' && <Overview apiBase={apiBase} garmin={garmin.status} setGarmin={garmin.setStatus} workouts={workouts} activities={activities} go={go} onOpen={open} />}
       {view === 'garmin' && <GarminConnect apiBase={apiBase} status={garmin.status} setStatus={garmin.setStatus} loadError={garmin.error} onBusyChange={setBusy} />}

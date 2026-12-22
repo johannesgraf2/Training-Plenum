@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { DateField } from './OnboardingUI';
 import { sportLabels } from './sports';
 import { localDate } from './workoutModel';
 import './GarminSync.css';
@@ -18,6 +19,7 @@ export default function ManualEntry({ apiBase, onSaved, onBusyChange }) {
 
   async function save(event) {
     event.preventDefault();
+    if (!draft.date || draft.date > localDate()) { setError('Bitte ein Datum bis heute wählen.'); return; }
     setBusy(true); setError('');
     try {
       const body = {
@@ -42,7 +44,7 @@ export default function ManualEntry({ apiBase, onSaved, onBusyChange }) {
           onClick={() => setDraft(current => ({ ...current, sport }))}>{sportLabels[sport]}</button>)}
       </div>
       <div className="hub-fields">
-        <label className="garmin-field">Datum<input type="date" required max={localDate()} value={draft.date} onChange={set('date')} /></label>
+        <DateField label="Datum" value={draft.date} max={localDate()} onChange={date => set('date')({ target: { value: date } })} />
         <label className="garmin-field">Startzeit<input type="time" value={draft.time} onChange={set('time')} /></label>
         <label className="garmin-field hub-wide">Titel<input maxLength={200} placeholder={sportLabels[draft.sport]} value={draft.title} onChange={set('title')} /></label>
         <label className="garmin-field">Dauer (min)<input type="number" required min={1} max={1440} step={1} value={draft.duration} onChange={set('duration')} /></label>

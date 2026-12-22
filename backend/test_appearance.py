@@ -53,9 +53,10 @@ class AppearanceTests(unittest.TestCase):
         return self.client.post(f'/api/appearance/{slot}/image', data={'file': (BytesIO(content), name)},
                                 content_type='multipart/form-data')
 
-    def test_defaults_to_the_bundled_background_without_images(self):
+    def test_starts_without_a_background_picture(self):
+        (self.uploads / 'appearance' / 'settings.json').unlink()
         self.assertEqual(self.client.get('/api/appearance').json,
-                         {'background': 'default', 'backgroundImage': None, 'raceGoalImage': None})
+                         {'background': 'none', 'backgroundImage': None, 'raceGoalImage': None})
 
     def test_uploading_a_background_switches_to_it_and_serves_it_locally(self):
         response = self.upload('background', PNG)
