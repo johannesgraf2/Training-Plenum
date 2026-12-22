@@ -114,3 +114,18 @@ test('tile failures leave the GPS view usable and offer a retry', () => {
   expect(tiles.redraw).toHaveBeenCalledTimes(1);
   expect(host.querySelector('[role="status"]')).toBeNull();
 });
+
+test('the phone map keeps the route clear of the sheet, refits when it moves and names a tapped point', () => {
+  const data = [{ lat: 48, lng: 9, time: 0, hr: 120 }, { lat: 48.001, lng: 9.001, time: 8, hr: 142, distance: 1500 }];
+  act(() => root.render(<RouteMap phone data={data} />));
+  const map = L.map.mock.results[0].value;
+  Object.defineProperty(host.querySelector('.route-map'), 'clientHeight', { value: 820 });
+  expect(host.querySelector('.phone-map-point')).toBeNull();
+  expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  act(() => root.render(<RouteMap phone data={data} full />));
+  expect(map.fitBounds.mock.calls[1][1].paddingBottomRight).toEqual([32, 52]);
+  act(() => root.render(<RouteMap phone data={data} selectedRecord={data[1]} />));
+  expect(map.fitBounds.mock.calls[2][1].paddingBottomRight[1]).toBeCloseTo(52 + 360);
+  expect(host.querySelector('.phone-map-point').textContent).toBe('00:00:08 · 1,5 km · 142 bpm');
+  expect(L.map).toHaveBeenCalledTimes(1);
+});
