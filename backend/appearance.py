@@ -1,7 +1,7 @@
 """Personal images for the start page: the hero background and the race-goal photo.
 
 Images stay on this machine inside the upload folder, like the original FIT files.
-The hero background has three modes: the bundled illustration, an uploaded photo, or none.
+The start-page picture has three modes: the bundled illustration, an uploaded photo, or none (the default).
 """
 import json
 import os
@@ -40,7 +40,7 @@ def register_appearance(app):
                 value = json.load(handle)
         except (OSError, ValueError):
             value = {}
-        mode = value.get('background') if value.get('background') in BACKGROUND_MODES else 'default'
+        mode = value.get('background') if value.get('background') in BACKGROUND_MODES else 'none'
         if mode == 'custom' and not stored_file('background'):
             mode = 'default'
         return {'background': mode}
