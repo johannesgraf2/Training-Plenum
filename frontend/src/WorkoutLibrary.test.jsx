@@ -4,6 +4,7 @@ import { Simulate } from 'react-dom/test-utils';
 import WorkoutEditor from './WorkoutEditor';
 import { intensityZone, toDraft, toWorkout, workoutOverview, workoutTotals } from './workoutModel';
 import { applyCustomTemplate, createLibraryWorkout, customProfile, libraryKeyTarget, libraryPhases, libraryProfile, libraryTags, searchCustomTemplates, searchLibrary, workoutLibrary } from './workoutLibraryData';
+import { dateInput, openOptions } from './testControls';
 
 let container, root, originalFetch;
 beforeEach(() => {
@@ -206,7 +207,7 @@ test('swimming workouts can be picked from the library and edited as pool sessio
   act(() => container.querySelector('[aria-label="Vorlage 10 × 100 m CSS übernehmen"]').click());
   expect(container.querySelector('[aria-label="Workout-Sportart"]').value).toBe('swim');
   expect(container.querySelector('.workout-name input').value).toBe('10 × 100 m CSS');
-  const targets = Array.from(container.querySelector('[aria-label="Schritt 2.1: Ziel"]').options).map(o => o.value);
+  const targets = openOptions(container.querySelector('[aria-label="Schritt 2.1: Ziel"]')).map(o => o.dataset.value);
   expect(targets).toEqual(['none', 'heart_rate']);
   expect(container.querySelector('.workout-overview').textContent).toContain('Schwimmstrecke');
 });
@@ -275,7 +276,7 @@ test('own templates appear in the library next to the examples, apply to the cho
   act(() => container.querySelector('[aria-label="Vorlage Meine 4 × 8 min übernehmen"]').click());
   expect(container.querySelector('.library')).toBeNull();
   expect(container.querySelector('.workout-name input').value).toBe('Meine 4 × 8 min');
-  expect(container.querySelector('input[type="date"]').value).toBe('2026-10-03');
+  expect(dateInput(container, 'Trainingsdatum').value).toBe('03.10.2026');
   expect(container.querySelector('[aria-label="Block 2: Wiederholungen"]').value).toBe('4');
   await act(async () => button('Beispiel-Einheiten durchsuchen').click());
   act(() => button('Löschen').click());

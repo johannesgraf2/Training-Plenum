@@ -277,7 +277,6 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
   const restDay = !todayPlans.length && !todayActs.length;
   const tomorrowPlans = plannedWorkouts.filter(w => w.date === tomorrowKey);
   const coachIds = new Set((day?.sessions || []).filter(session => session.source === 'coach').map(session => session.id));
-  const firstName = (user?.name || '').trim().split(/\s+/)[0];
   const hint = planningHint(whoopDays[todayKey], todayKey, plannedWorkouts);
 
   const lede = todayPlans.length ? <>Heute steht <strong>{todayPlans[0].name || 'ein Workout'}</strong> auf dem Plan.</>
@@ -286,19 +285,10 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
 
   return <div className="home">
     <HeroBackdrop apiBase={apiBase} appearance={appearance} />
-    <section className="home-hero">
-      <div className="home-hero-text">
-        <p className="home-kicker">
-          <span className="home-week-pill">KW {Number(isoWeek(todayKey).split('-W')[1])}</span>
-          <span>Tag {(today.getDay() + 6) % 7 + 1} von 7</span>
-          {restDay && <><span aria-hidden="true">·</span><span className="home-kicker-rest">Ruhetag</span></>}
-        </p>
-        <h1>Hey{firstName ? <> <em>{firstName}</em></> : null}!</h1>
-        <p className="home-date">{longDay(today)}</p>
-        <p className="home-lede">{lede} Diese Woche hast du <strong className="home-time">{hm(done)}</strong> absolviert{target > done ? <> von geplanten <strong className="home-time">{hm(target)}</strong></> : null}.</p>
-      </div>
-      <RaceGoal apiBase={apiBase} onEdit={onEditGoal} photo={imageUrl(apiBase, appearance.raceGoalImage)} />
-    </section>
+    <header className="home-intro">
+      <h1>{longDay(today)}</h1>
+      <p>KW {Number(isoWeek(todayKey).split('-W')[1])}, Tag {(today.getDay() + 6) % 7 + 1} von 7. {lede} Diese Woche hast du <strong className="home-time">{hm(done)}</strong> absolviert{target > done ? <> von geplanten <strong className="home-time">{hm(target)}</strong></> : null}.</p>
+    </header>
 
     <div className="home-grid">
       <div className="home-main">
@@ -316,6 +306,15 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
             </div>}
           </div>
           {workoutLoadError && <p role="alert" className="home-error">{workoutLoadError} <button type="button" className="home-link" onClick={onReloadWorkouts}>Erneut laden</button></p>}
+        </section>
+
+        <section className="home-kennzahlen" aria-label="Diese Woche">
+          <div><span>Trainingszeit</span><strong>{hm(done)}</strong>
+            <div className="home-fortschritt" role="img" aria-label={`${Math.round(share * 100)} % der geplanten Zeit`}><i style={{ width: `${share * 100}%` }} /></div>
+            <small>{target > done ? `von ${hm(target)} geplant` : 'diese Woche'}</small></div>
+          <div><span>Distanz</span><strong>{distance.toLocaleString('de-DE', { maximumFractionDigits: 1 })} km</strong><small>diese Woche</small></div>
+          <div><span>Einheiten</span><strong>{weekActs.length}{openPlans > 0 && ` von ${sessions}`}</strong><small>{bySport.length ? bySport.map(([sport, minutes]) => `${sportLabels[sport] || sport} ${hm(minutes)}`).join(', ') : 'noch keine diese Woche'}</small></div>
+          <div><span>Kalorien</span><strong>{Math.round(calories).toLocaleString('de-DE')} kcal</strong><small>diese Woche</small></div>
         </section>
 
         <section className="home-card home-block" aria-labelledby="home-week-overview">
@@ -343,39 +342,13 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
               <span className="num">{a.power ?? '—'}</span>
               <Icon name="chevron" size={16} className="home-table-chevron" />
             </button>)}
-          </div> : <p className="home-muted">Noch keine Aktivitäten. Über „Daten“ Garmin Connect verbinden, die Garmin per USB auslesen oder Dateien importieren.</p>}
+          </div> : <p className="home-muted">Noch keine Aktivitäten. Über „Import und Export“ Garmin Connect verbinden, die Garmin per USB auslesen oder Dateien importieren.</p>}
         </section>
       </div>
 
       <aside className="home-side">
+        <RaceGoal apiBase={apiBase} onEdit={onEditGoal} photo={imageUrl(apiBase, appearance.raceGoalImage)} />
         <RecoveryTile days={whoopDays} todayKey={todayKey} onOpenWhoop={onOpenWhoop} />
-        <section className="home-card home-block" aria-labelledby="home-week-title">
-          <div className="home-block-head"><h2 id="home-week-title">Diese Woche</h2></div>
-          <div className="home-figures">
-            <div>
-              <svg className="home-ring" viewBox="0 0 64 64" role="img" aria-label={`${Math.round(share * 100)} % der geplanten Zeit`}>
-                <circle cx="32" cy="32" r="26" /><circle cx="32" cy="32" r="26" className="value" strokeDasharray={`${share * 163.4} 164`} />
-              </svg>
-              <p><strong>{hm(done)}</strong><span>{target > done ? `von ${hm(target)}` : 'Trainingszeit'}</span></p>
-            </div>
-            <div>
-              <span className="home-figure-icon"><Icon name="pin" size={20} /></span>
-              <p><strong>{distance.toLocaleString('de-DE', { maximumFractionDigits: 1 })} <small>km</small></strong><span>Distanz</span></p>
-            </div>
-            <div>
-              <span className="home-figure-icon"><Icon name="check" size={20} /></span>
-              <p><strong>{weekActs.length}{openPlans > 0 && <small> / {sessions}</small>}</strong><span>Einheiten</span></p>
-            </div>
-            <div>
-              <span className="home-figure-icon warm"><Icon name="flame" size={20} /></span>
-              <p><strong>{Math.round(calories).toLocaleString('de-DE')} <small>kcal</small></strong><span>Kalorien</span></p>
-            </div>
-          </div>
-          {bySport.length > 0 && <div className="home-split">
-            <div className="home-split-bar">{bySport.map(([sport, minutes]) => <i key={sport} style={{ flexGrow: minutes, background: sportColor(sport) }} />)}</div>
-            <div className="home-split-legend">{bySport.map(([sport, minutes]) => <span key={sport}><i style={{ background: sportColor(sport) }} />{sportLabels[sport] || sport} {hm(minutes)}</span>)}</div>
-          </div>}
-        </section>
         <div className="home-card"><BestEfforts apiBase={apiBase} activities={activities} viewedYear={bestEffortsYear} onOpenActivity={onOpenActivity} /></div>
       </aside>
     </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Select from './Select';
 import { request } from './CoachChat';
 import { Icon } from './icons';
 import { SCALE_STEPS, add, body, editorState, grow, layout, move, remove, setTaper, shrink, volumeBody, weekChoice } from './phaseEditing';
@@ -57,8 +58,8 @@ export function PhaseEditor({ apiBase, overview, onSaved, onCancel }) {
         </li></React.Fragment>;
     })}{gaps.filter(g => g.before === state.items.length).map(gapRow)}</ol>
     <div className="plan-editor-add">
-      <select aria-label="Neuer Block" value={adding} onChange={e => setAdding(e.target.value)}><option value="">Block hinzufügen …</option>
-        {types.filter(t => !t.endsByGoal).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+      <Select aria-label="Neuer Block" value={adding} onChange={e => setAdding(e.target.value)}><option value="">Block hinzufügen …</option>
+        {types.filter(t => !t.endsByGoal).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
       <button type="button" disabled={!adding} onClick={() => { apply(add(state, adding, types.find(t => t.id === adding)?.defaultWeeks)); setAdding(''); }}>Hinzufügen</button>
     </div>
     {state.message && <p className={`coach-message${state.conflict ? ' error' : ''}`} role={state.conflict ? 'alert' : 'status'}>{state.message}</p>}
@@ -166,7 +167,7 @@ export function WeekHoursChart({ overview, today, apiBase, disabled, onSaved }) 
   const shown = hover != null ? weeks[hover] : null;
   const open = i => { if (editable && !disabled) { setError(''); setSelected(i); } };
   return <figure className="plan-hours" aria-label="Wochenstunden bis zum Ziel">
-    <figcaption><span className="coach-eyebrow">Wochen · Stunden und Belastung</span>
+    <figcaption><h3>Stunden und Belastung je Woche</h3>
       <span className="plan-hours-legend"><span><i className="load" />Belastung</span><span><i className="deload" />Erholung &amp; Taper</span>
         {editable && <span><i className="own" />Eigene Woche</span>}</span></figcaption>
     {editable && <div className="plan-hours-scale">
@@ -244,7 +245,7 @@ export function HorizonSetting({ apiBase, overview, disabled, onSaved, onRebuild
     setBusy(false);
   };
   return <section className="coach-card plan-horizon" aria-label="Wochen ausarbeiten">
-    <div><span className="coach-eyebrow">Ausarbeiten</span><h3>Wie viele Wochen im Voraus?</h3>
+    <div><h3>Wie viele Wochen im Voraus?</h3>
       <p className="coach-muted">So viele Wochen bekommen konkrete Einheiten im Kalender. Die Phasen und Zielstunden bis zum Ziel bleiben davon unberührt.</p></div>
     <div className="plan-horizon-control">
       <div className="plan-editor-weeks" role="group" aria-label="Wochen im Voraus">

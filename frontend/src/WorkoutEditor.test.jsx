@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import WorkoutEditor from './WorkoutEditor';
 import { exampleWorkout, shortCyclingIntervals, summary, toDraft, toWorkout, workoutOverview, workoutTemplates, workoutTotals } from './workoutModel';
+import { changeField, dateInput } from './testControls';
 
 let container, root, originalFetch, clickSpy;
 beforeEach(() => {
@@ -16,7 +17,7 @@ afterEach(() => {
   delete global.IS_REACT_ACT_ENVIRONMENT;
 });
 const button = text => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes(text));
-const edit = (label, value) => act(() => Simulate.change(container.querySelector(`[aria-label="${label}"]`), { target: { value } }));
+const edit = (label, value) => changeField(container.querySelector(`[aria-label="${label}"]`), value);
 const render = props => act(() => root.render(<WorkoutEditor apiBase="" date="2026-09-24" onClose={jest.fn()} onSaved={jest.fn()} onDeleted={jest.fn()} {...props} />));
 
 test('example preserves repeat structure and shows known duration plus distance', () => {
@@ -83,7 +84,7 @@ test('export downloads actual response bytes and uses current unsaved edits', as
   global.fetch = jest.fn().mockResolvedValue({ ok: true, blob: async () => blob });
   render({ initial: { ...exampleWorkout('2026-09-24'), id: 'old' } });
   expect(container.querySelector('.workout-export-name strong').textContent).toBe('24.09.2026 · 5 × 1000 m Intervalle');
-  act(() => Simulate.change(container.querySelector('input[type="date"]'), { target: { value: '2026-09-25' } }));
+  changeField(dateInput(container, 'Trainingsdatum'), '25.09.2026');
   expect(container.querySelector('.workout-export-name strong').textContent).toBe('25.09.2026 · 5 × 1000 m Intervalle');
   edit('Schritt 2.1: Ziel', 'power');
   await act(async () => button('Garmin FIT').click());

@@ -41,7 +41,7 @@ afterEach(() => {
   act(() => root.unmount()); container.remove(); global.fetch = originalFetch;
   delete global.IS_REACT_ACT_ENVIRONMENT;
 });
-const nav = text => [...container.querySelectorAll('.app-nav button')].find(b => b.textContent === text);
+const nav = text => [...container.querySelectorAll('[aria-label="Hauptnavigation"] button')].find(b => b.querySelector('span').textContent === text);
 const click = element => act(() => element.click());
 const coach = () => container.querySelector('.fake-coach');
 
@@ -50,20 +50,19 @@ test('a running coach request goes on while the athlete looks at the calendar an
   expect(coach()).toBeNull(); // The coach loads only once it is opened.
   click(nav('AI Coach'));
   click([...coach().querySelectorAll('button')].find(b => b.textContent === 'Plan anpassen lassen'));
-  expect(container.querySelector('.app-nav-status')).toBeNull(); // No marker while the coach is on screen.
+  expect(container.querySelector('.leiste-status')).toBeNull(); // No marker while the coach is on screen.
 
   click(nav('Kalender'));
   expect(coach().closest('[hidden]')).not.toBeNull();
-  expect(container.querySelector('.app-nav-status.busy').getAttribute('aria-label')).toBe('Läuft: Der Coach passt deinen Plan an …');
+  expect(container.querySelector('.leiste-status').getAttribute('title')).toBe('Der Coach passt deinen Plan an …');
   click(nav('Dashboard'));
   await act(async () => mockFinish('Plan angepasst'));
-  expect(container.querySelector('.app-nav-status.busy')).toBeNull();
-  expect(container.querySelector('.app-nav-status.done')).not.toBeNull();
+  expect(container.querySelector('.leiste-status').textContent).toBe('fertig');
 
   click(nav('AI Coach'));
   expect(coach().closest('[hidden]')).toBeNull();
   expect(container.querySelector('[data-testid="result"]').textContent).toBe('Plan angepasst');
-  expect(container.querySelector('.app-nav-status')).toBeNull();
+  expect(container.querySelector('.leiste-status')).toBeNull();
   expect(mockMounts).toBe(1);
 });
 

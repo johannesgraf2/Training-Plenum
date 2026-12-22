@@ -83,9 +83,9 @@ export default function WorkoutLibrary({ apiBase = '', sport: initialSport, date
 
   return <div className="library">
     <div className="library-header">
-      <div><span className="workout-eyebrow">Vorlagen-Bibliothek</span><h3>{workoutLibrary.length} Beispiel-Einheiten{custom.length > 0 && ` · ${custom.length} eigene`}</h3>
+      <div><h3>{workoutLibrary.length} Beispiel-Einheiten{custom.length > 0 && ` · ${custom.length} eigene`}</h3><span className="workout-eyebrow">Vorlagen-Bibliothek</span>
         <p>Nach Tags oder Blockphase filtern. Progressionen zeigen Start, Mitte und Ende eines Trainingsblocks. Die Vorlage ersetzt den aktuellen Ablauf, alle Werte bleiben anpassbar.</p></div>
-      <button type="button" onClick={onClose}>← Zurück zum Workout</button>
+      <button type="button" onClick={onClose}>Zurück zum Workout</button>
     </div>
     <div className="library-controls">
       <label className="library-search">Suchen<input ref={searchRef} type="search" aria-label="Vorlagen durchsuchen" value={query} placeholder="z. B. vo2max, threshold, base, 4x4, Block-Ende" onChange={e => setQuery(e.target.value)} /></label>

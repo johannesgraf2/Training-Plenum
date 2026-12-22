@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Select from './Select';
 import { CheckInHistory } from './CoachToday';
 import { ChangeCard, request } from './CoachChat';
 import { localDate, stepDescription, workoutOverview } from './workoutModel';
@@ -107,8 +108,7 @@ function WeekCard({ week, today, workoutsById, onOpen, onAsk, onReview }) {
   const reviewable = week.state !== 'future' && !value.review;
   return <article className={`coach-card plan-week ${week.state}`} aria-label={`Woche ${week.number}`}>
     <div className="plan-week-head"><div>
-      <span className="coach-eyebrow">Woche {week.number}{week.phaseName ? ` · ${week.phaseName}` : ''} · {shortDay(week.startDate)}{week.state === 'current' ? ' · diese Woche' : ''}</span>
-      <h3>{fmt(value.calculatedHours ?? value.targetHours)} h · {value.focus || 'Trainingswoche'}</h3></div><Badge week={week} /></div>
+      <h3>{fmt(value.calculatedHours ?? value.targetHours)} h · {value.focus || 'Trainingswoche'}</h3><span className="coach-eyebrow">Woche {week.number}{week.phaseName ? ` · ${week.phaseName}` : ''} · {shortDay(week.startDate)}{week.state === 'current' ? ' · diese Woche' : ''}</span></div><Badge week={week} /></div>
     <ol className="plan-days">{DAYS.map(([day, short], index) => {
       const date = new Date(Date.parse(`${week.startDate}T12:00:00Z`) + index * 86400000).toISOString().slice(0, 10);
       const sessions = value.sessions.filter(s => s.rendered?.date === date).sort((a, b) => a.id.localeCompare(b.id));
@@ -158,8 +158,8 @@ function SessionDetail({ session, week, workout, today, busy, onClose, onAsk, on
   const ask = message => { onClose(); onAsk(ref, message); };
   return <div className="chat-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="chat-window plan-detail" role="dialog" aria-modal="true" aria-label={session.rendered.name}>
-      <header className="chat-head"><div><span className="coach-eyebrow">{longDay(date)} · {SPORTS[TEMPLATE_SPORT(session.template)]} · {hm(session.rendered.durationMin)}</span><h2>{session.rendered.name}</h2></div>
-        <div className="chat-head-actions"><button type="button" aria-label="Schließen" onClick={onClose}>✕</button></div></header>
+      <header className="chat-head"><div><h2>{session.rendered.name}</h2><span className="coach-eyebrow">{longDay(date)} · {SPORTS[TEMPLATE_SPORT(session.template)]} · {hm(session.rendered.durationMin)}</span></div>
+        <div className="chat-head-actions"><button type="button" className="icon-knopf" aria-label="Schließen" onClick={onClose}><Icon name="close" size={16} /></button></div></header>
       <div className="plan-detail-body">
         <Structure workout={session.rendered.workout} />
         {session.manuallyEdited && <p className="coach-message plan-edited">{session.locked ? 'Von dir geändert. „Behalten“ ist an: Der Coach lässt die Einheit so.'
@@ -171,8 +171,8 @@ function SessionDetail({ session, week, workout, today, busy, onClose, onAsk, on
           {past ? <p className="coach-muted">Die Einheit liegt in der Vergangenheit.</p> : <>
             <div className="plan-detail-actions">
               <button type="button" disabled={busy} onClick={() => ask('Bitte tausche diese Einheit gegen eine Alternative mit gleichem Ziel.')}>Andere Einheit vorschlagen</button>
-              <div className="plan-move"><select aria-label="Neuer Tag" value={moveTo} onChange={e => setMoveTo(e.target.value)}><option value="">Tag wählen …</option>
-                {days.map(([day, long, value]) => <option key={day} value={day}>{long}, {shortDay(value).split(', ')[1]}</option>)}</select>
+              <div className="plan-move"><Select aria-label="Neuer Tag" value={moveTo} onChange={e => setMoveTo(e.target.value)}><option value="">Tag wählen …</option>
+                {days.map(([day, long, value]) => <option key={day} value={day}>{long}, {shortDay(value).split(', ')[1]}</option>)}</Select>
                 <button type="button" disabled={!moveTo || busy} onClick={() => ask(`Bitte verschiebe diese Einheit auf ${DAYS.find(([d]) => d === moveTo)[2]}.`)}>Verschieben</button></div>
             </div>
             <p className="coach-muted">Öffnet den Coach-Chat. Er prüft Verfügbarkeiten und Wochenbelastung und zeigt dir die Änderung, bevor sie gilt.</p></>}
@@ -219,7 +219,7 @@ export function WeekReview({ apiBase = '', week, completedHours, onSaved, onClos
     } catch (e) { setError(e.message); setBusy(false); }
   }
   return <section className="coach-card plan-review" aria-label="Wochenrückblick">
-    <span className="coach-eyebrow">Wochenrückblick · Woche {week.number}</span><h2>Wie lief deine Woche?</h2>
+    <h2>Wie lief deine Woche?</h2><span className="coach-eyebrow">Wochenrückblick · Woche {week.number}</span>
     <div className="coach-feedback"><div><small>Geplant</small><strong>{fmt(week.plan.calculatedHours)} h</strong></div><div><small>Absolviert{week.state === 'current' ? ' (bis heute)' : ''}</small><strong>{fmt(completedHours)} h</strong></div>
       <div><small>Ausgelassen (deine Angabe)</small><strong>{missed.length}</strong></div></div>
     <fieldset className="plan-chips"><legend>Wie anstrengend war die Woche?</legend>{EFFORT.map((label, i) => <button key={label} type="button" aria-pressed={effort === i + 1} onClick={() => setEffort(i + 1)}>{i + 1} · {label}</button>)}</fieldset>
@@ -306,7 +306,7 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
 
   if (error && !overview) return <div role="alert" className="coach-message error">{error}</div>;
   if (!overview) return <p role="status" className="coach-muted">Plan wird geladen …</p>;
-  if (!overview.frame) return <section className="coach-card coach-onboarding-start"><span className="coach-eyebrow">Plan</span><h2>Lass uns deinen Plan bauen</h2>
+  if (!overview.frame) return <section className="coach-card coach-onboarding-start"><h2>Lass uns deinen Plan bauen</h2>
     <p className="coach-muted">Ziel, Zeitraum und Verfügbarkeiten, dann legt der Coach Phasen bis zu deinem Event fest und arbeitet die ersten 3 Wochen aus. Etwa 5 Minuten.</p>
     <div className="coach-actions"><button type="button" className="coach-primary" onClick={onStart}>Los geht's</button></div></section>;
 
@@ -327,10 +327,9 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
   return <div className="coach-plan">
     <section className="coach-card plan-head" aria-label="Plan">
       <div className="plan-head-top"><div>
-        <span className="coach-eyebrow">{event ? `${event.title} · ${fullDate(event.startDate)}` : `Dein Plan bis ${fullDate(overview.frame.endDate)}`}</span>
-        <h2>{event ? (countdown === 0 ? 'Diese Woche ist es so weit' : `Noch ${countdown} ${countdown === 1 ? 'Woche' : 'Wochen'}`) : `${weeks.length} Wochen`}{current ? ` · Woche ${current.number} von ${weeks.length}` : ''}</h2></div>
+        <h2>{event ? (countdown === 0 ? 'Diese Woche ist es so weit' : `Noch ${countdown} ${countdown === 1 ? 'Woche' : 'Wochen'}`) : `${weeks.length} Wochen`}{current ? ` · Woche ${current.number} von ${weeks.length}` : ''}</h2><span className="coach-eyebrow">{event ? `${event.title} · ${fullDate(event.startDate)}` : `Dein Plan bis ${fullDate(overview.frame.endDate)}`}</span></div>
         {!editing && <button type="button" className="plan-edit" disabled={advance?.status === 'running'} onClick={() => setEditing(true)}>Phasen ändern</button>}</div>
-      <div className="plan-section-label"><span className="coach-eyebrow">Phasen</span>
+      <div className="plan-section-label"><h3>Phasen</h3>
         <small>{editing ? 'Reihenfolge und Länge der Schwerpunkte ändern. Stunden und Belastung einzelner Wochen änderst du unten im Diagramm.'
           : 'Der Schwerpunkt je Zeitraum, z. B. Grundlage, VO2max oder Schwelle.'}</small></div>
       {editing ? <PhaseEditor key={`${overview.frame.id}-${reloads}`} apiBase={apiBase} overview={overview} onCancel={() => setEditing(false)}
@@ -349,8 +348,7 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
       : <><strong>Deine Einstellungen haben sich geändert.</strong> Soll ich deinen Plan daran anpassen?</>}</span>
       <button type="button" onClick={() => onAdapt?.(overview.adapt?.changes || [])}>Plan anpassen</button></div>}
     {proposal && <section className="coach-card" aria-label={rebuilt ? 'Neu ausgearbeitete Wochen' : settingsChange ? 'Anpassung an deine Einstellungen' : 'Anpassung nach deiner Woche'}>
-      <span className="coach-eyebrow">{rebuilt ? 'Neu ausgearbeitet' : settingsChange ? 'Nach deinen Einstellungen' : 'Nach deiner letzten Woche'}</span>
-      <h2>{rebuilt ? 'Sollen die neu ausgearbeiteten Wochen gelten?' : 'Soll ich die ausgearbeiteten Wochen anpassen?'}</h2>
+      <h2>{rebuilt ? 'Sollen die neu ausgearbeiteten Wochen gelten?' : 'Soll ich die ausgearbeiteten Wochen anpassen?'}</h2><span className="coach-eyebrow">{rebuilt ? 'Neu ausgearbeitet' : settingsChange ? 'Nach deinen Einstellungen' : 'Nach deiner letzten Woche'}</span>
       <ChangeCard change={{ summary: rebuilt ? 'Alle Wochen nach ihrer Phase und den aktuellen Leitlinien neu ausgearbeitet'
         : settingsChange ? 'Passend zu deinen geänderten Einstellungen' : 'Leichter nach einer schwierigen Woche', status: proposal.status, hinweise: proposal.hinweise, weeks: proposalWeeks }} busy={busy}
         onConfirm={() => decide('confirm')} onDiscard={() => decide('discard')} /></section>}
@@ -359,7 +357,7 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
     {worked.map(w => <WeekCard key={w.week} week={w} today={today} workoutsById={workoutsById} onOpen={(session, week) => setDetail({ session, week })} onAsk={ref => onAsk(ref)} onReview={setReview} />)}
     {past.length > 0 && !past.at(-1).plan?.review && past.at(-1).plan && <div className="coach-message"><span>Der Rückblick für Woche {past.at(-1).number} fehlt noch.</span>
       <button type="button" onClick={() => setReview(past.at(-1))}>Wochenrückblick</button></div>}
-    {outlined.length > 0 && <section className="coach-card plan-outlined" aria-label="Vorgemerkte Wochen"><span className="coach-eyebrow">Vorgemerkt · Phase und Zielstunden</span>
+    {outlined.length > 0 && <section className="coach-card plan-outlined" aria-label="Vorgemerkte Wochen"><h2>Vorgemerkte Wochen</h2>
       <ul>{outlined.map(w => <li key={w.week}><strong>Woche {w.number}</strong><span>{w.phaseName || '—'} · {fmt(w.targetHours)} h{w.deload ? ' · Entlastung' : ''}</span>
         <small>{shortDay(w.startDate)} · {replanText(w, mode, today)}</small>{w.events.map(e => <span key={e.id} className={`plan-event ${e.priority}`}>{e.priority} · {e.title}</span>)}</li>)}</ul>
       {mode === 'manual' && overview.nextManualWeek && <div className="coach-actions"><button type="button" className="coach-primary" disabled={advance?.status === 'running'} onClick={onAdvance}>Nächste Woche planen</button></div>}

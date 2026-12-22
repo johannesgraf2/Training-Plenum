@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from './icons';
 import { localDate } from './workoutModel';
 import CoachOnboarding from './CoachOnboarding.jsx';
 import CoachChat from './CoachChat';
@@ -54,7 +55,7 @@ export function weekStart(week) {
 function OnboardingStart({ profile, onStart }) {
   const started = (profile.onboarding?.completed || []).some(step => step !== 'created');
   return <section className="coach-card coach-onboarding-start" aria-label="Plan bauen">
-    <span className="coach-eyebrow">Ca. 5 Minuten</span><h2>Lass uns deinen Plan bauen</h2>
+    <h2>Lass uns deinen Plan bauen</h2><span className="coach-eyebrow">Ca. 5 Minuten</span>
     <p className="coach-muted">Sportarten, Leistungsdaten, Ziel und Zeitfenster – danach legt der Coach Phasen fest und plant die ersten 3 Wochen.</p>
     <div className="coach-actions"><button type="button" className="coach-primary" onClick={onStart}>{started ? 'Weitermachen' : "Los geht's"}</button></div>
   </section>;
@@ -256,8 +257,7 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
   </>;
 
   return <div className="ai-coach">
-    <header className="coach-heading"><div><span className="coach-eyebrow">Training Plēnum / Dein Training, mit Kontext</span><h1>AI Coach <span className="coach-beta">BYOK</span></h1><p>Deine Trainingsdaten. Deine Ziele. Ein Plan, den du freigibst.</p></div><button type="button" className={`coach-connection ${provider?.configured ? 'ready' : ''}`} title="AI Provider und Modell einstellen" onClick={() => setTab('settings', 'provider')}><i />{provider?.configured ? `Provider verbunden · ${provider.model}` : 'Provider einrichten'}</button></header>
-    <nav className="coach-tabs" aria-label="AI Coach Bereiche">{TABS.map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}{key === 'today' && dayView && dayView.onboarded !== false && !dayView.checkIn && dayView.dailyCheckIn && <span className="coach-tab-dot" aria-label="Check-in offen" />}</button>)}</nav>
+    <div className="coach-heading"><nav className="coach-tabs" aria-label="AI Coach Bereiche">{TABS.map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}{key === 'today' && dayView && dayView.onboarded !== false && !dayView.checkIn && dayView.dailyCheckIn && <span className="coach-tab-dot" aria-label="Check-in offen" />}</button>)}</nav><button type="button" className={`coach-connection ${provider?.configured ? 'ready' : ''}`} title="AI Provider und Modell einstellen" onClick={() => setTab('settings', 'provider')}><i />{provider?.configured ? `Provider verbunden · ${provider.model}` : 'Provider einrichten'}</button>{!loading && planActive && ['today', 'plan'].includes(tab) && !chat && <button type="button" className="coach-primary" onClick={() => openChat()}><Icon name="coach" size={16} />Coach fragen</button>}</div>
     {messages}
     {loading && <p role="status" className="coach-muted">Athletenkontext wird geladen …</p>}
 
@@ -270,7 +270,7 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
           {planToday && <QuickActions level={dayView.readiness.level} disabled={!!busy} onAsk={message => openChat(todayRef, message)} />}
         </ReadinessCard> : dayView.onboarded === false ? null : <div className="coach-message coach-checkin-open"><span><strong>Dein Morgen-Check-in fehlt noch.</strong> Mit ihm weiß der Coach, wie es dir heute geht.</span><button type="button" disabled={!!busy} onClick={() => setCheckInOpen(true)}>Check-in ausfüllen</button></div>}
         {planToday && <HintCards hints={dayView.hints} onReview={key => { setReviewWeek({ week: key, key: Date.now() }); setTab('plan'); }} onPlan={() => setTab('plan')} />}
-        <section className="coach-card"><span className="coach-eyebrow">Heute</span><TodaySessions sessions={dayView.sessions} />
+        <section className="coach-card"><h2>Heute</h2><TodaySessions sessions={dayView.sessions} />
           <div className="coach-actions"><button type="button" onClick={() => setTab('plan')}>Zum Plan</button></div></section>
         {planToday && <Outlook days={dayView.outlook} />}
         <InjuryList injuries={dayView.injuries} busy={!!busy} onHeal={heal} />
@@ -289,7 +289,6 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
       onAdjust={planActive ? () => { setCheckInOpen(false); adjustToToday(); } : undefined} />}
     {onboarding && <CoachOnboarding apiBase={apiBase} onClose={() => { setOnboarding(false); setReloads(n => n + 1); }}
       onCreated={() => { setOnboarding(false); setTab('plan'); setReloads(n => n + 1); onWorkoutsChanged?.(); }} />}
-    {!loading && planActive && ['today', 'plan'].includes(tab) && !chat && <button type="button" className="coach-ask" onClick={() => openChat()}>Coach fragen</button>}
     {chat && <CoachChat apiBase={apiBase} providerReady={!!provider?.configured} start={chat} onClose={() => setChat(null)}
       onProviderSettings={() => { setChat(null); setTab('settings', 'provider'); }}
       onChanged={async () => { await afterPlanChange(); refreshToday(); }} />}

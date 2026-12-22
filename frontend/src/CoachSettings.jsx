@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Select from './Select';
 import { SourceList } from './CoachOnboarding.jsx';
 import { KeyNotice, ProviderForm } from './CoachProvider';
 import { DateField, Field, ThresholdFields, Tiles, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
@@ -76,7 +77,7 @@ function TrainingSection({ ctx }) {
   return <Section title="Sportarten im Plan" intro={`Was der Coach für dich plant.${locked.length ? ' Sportarten deiner Events sind fest dabei.' : ''}`}>
     <Tiles label="Sportarten im Plan" items={[['ride', 'Radfahren'], ['run', 'Laufen'], ['strength', 'Kraft & Core']]} isOn={key => chosen.includes(key)} onToggle={toggle} locked={key => locked.includes(key)} />
     {endurance.length > 0 && <div className="coach-form-grid">{endurance.map(sport => <Field key={sport} label={`Primärmetrik ${SPORT_NAMES[sport]}`}>
-      <select value={metrics[sport]} onChange={e => setMetrics(m => ({ ...m, [sport]: e.target.value }))}>{METRICS[sport].map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field>)}</div>}
+      <Select value={metrics[sport]} onChange={e => setMetrics(m => ({ ...m, [sport]: e.target.value }))}>{METRICS[sport].map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select></Field>)}</div>}
     {!endurance.length && <p className="coach-muted" role="note">Wähle Radfahren oder Laufen; Kraft läuft im Plan nur mit.</p>}
     <div className="coach-actions"><button type="button" className="coach-primary" disabled={!!ctx.busy || !endurance.length} onClick={save}>Sportarten speichern</button></div>
   </Section>;
@@ -383,7 +384,7 @@ export default function CoachSettings({ apiBase = '', section = 'profile', onSec
     <nav className="settings-nav" aria-label="Einstellungen">{SECTIONS.map(([key, label]) =>
       <button key={key} type="button" aria-current={section === key ? 'page' : undefined} onClick={() => onSection(key)}>{label}</button>)}</nav>
     {pending.length > 0 && <section className="coach-card coach-next settings-adapt" aria-label="Plan anpassen">
-      <span className="coach-eyebrow">Plan</span><h2>Soll ich deinen Plan daran anpassen?</h2>
+      <h2>Soll ich deinen Plan daran anpassen?</h2>
       <p className="coach-muted">Du hast {listText(pending.map(area => AREA_NAMES[area]))} geändert. Ich prüfe die ausgearbeiteten Wochen{reframe ? ' und lege die Phasen danach neu fest' : ''}. Änderungen an den Wochen siehst du vorher.</p>
       {!provider?.configured && <p className="coach-muted">Dafür braucht der Coach deinen AI-Provider.</p>}
       <div className="coach-actions"><button type="button" className="coach-primary" disabled={!!busy || !provider?.configured} onClick={() => onAdapt(pending)}>Ja, Plan anpassen</button>

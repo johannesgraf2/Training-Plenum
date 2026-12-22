@@ -109,14 +109,12 @@ export default function ActivityDetail({ activity: a, onBack, onDelete, apiBase 
     ['Energie', number(a.calories, 0), 'kcal'],
   ];
   return <article className="activity-detail">
-    <button className="activity-back" onClick={onBack} disabled={deleting}>← Zurück zu den Aktivitäten</button>
     <header className="activity-heading">
-      <div><div className="activity-eyebrow">{sports[a.sport] || a.sport}</div>
-        <h1>{a.title}</h1>
-        <p>{new Date(a.date).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'medium' })} · {timezone}</p>
+      <div><h1>{a.title}</h1>
+        <p>{sports[a.sport] || a.sport} · {new Date(a.date).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })}</p>
       </div>
       <div className="activity-actions">
-        {a.originalFileUrl && <a className="original-download" href={`${apiBase}${a.originalFileUrl}`}>Originaldatei herunterladen ↓</a>}
+        {a.originalFileUrl && <a className="original-download" href={`${apiBase}${a.originalFileUrl}`}>Originaldatei herunterladen</a>}
         {onDelete && <button type="button" className="activity-delete" ref={deleteButton}
           aria-expanded={confirmDelete} aria-controls="activity-delete-confirmation" disabled={deleting}
           onClick={() => { setConfirmDelete(true); setDeleteError(''); }}>Aktivität löschen</button>}

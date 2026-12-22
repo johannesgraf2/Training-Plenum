@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Icon } from './icons';
 import { saveTheme, storedTheme } from './theme';
 import { IMAGE_TYPES, removeImage, setBackground, uploadImage, useAppearance } from './appearance';
 import './UserMenu.css';
@@ -10,7 +11,6 @@ const FIELDS = [
   ['maxHr', 'HFmax', 'bpm', { min: 60, max: 250, step: 1 }],
 ];
 
-export const initials = name => (name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || '?';
 const THEMES = [['light', 'Hell'], ['dark', 'Dunkel'], ['system', 'System']];
 const draftFrom = user => ({ name: user?.name || '', ...Object.fromEntries(FIELDS.map(([key]) => [key, user?.[key] ?? ''])) });
 
@@ -29,7 +29,7 @@ function BackgroundSetting({ apiBase }) {
   const choose = mode => (mode === 'custom' && !appearance.backgroundImage ? input.current?.click() : run(() => setBackground(apiBase, mode)));
   return <div className="user-menu-background">
     <div className="user-menu-theme" role="radiogroup" aria-label="Hintergrund der Startseite">
-      <span>Hintergrund</span>
+      <span>Bild auf der Startseite</span>
       <div>{BACKGROUNDS.map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={appearance.background === value}
         disabled={busy} onClick={() => choose(value)}>{label}</button>)}</div>
     </div>
@@ -50,6 +50,7 @@ export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfi
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [theme, setTheme] = useState(storedTheme);
+  const [edit, setEdit] = useState(false);
   const root = useRef(null);
 
   useEffect(() => {
@@ -62,7 +63,7 @@ export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfi
 
   async function toggle() {
     if (open) { setOpen(false); return; }
-    setDraft(draftFrom(user)); setError(''); setOpen(true);
+    setDraft(draftFrom(user)); setError(''); setEdit(false); setOpen(true);
     // FTP/HFmax can also be set from the dashboard cards; show the stored values.
     try {
       const response = await fetch(`${apiBase}/api/user`);
@@ -84,22 +85,11 @@ export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfi
 
   return <div className="user-menu" ref={root}>
     <button type="button" className="user-menu-trigger" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
-      <span className="user-menu-avatar">{initials(user?.name)}</span>
-      <span className="user-menu-name">{user?.name || 'Profil'}</span>
-      <span className="user-menu-caret" aria-hidden="true">▾</span>
+      <Icon name="user" size={16} /><span className="user-menu-name">{user?.name || 'Profil'}</span><Icon name="auswahl" size={14} />
     </button>
-    {open && <div className="user-menu-panel" role="dialog" aria-label="Profil bearbeiten">
-      <div className="user-menu-head">
-        <span className="user-menu-avatar large">{initials(draft.name || user?.name)}</span>
-        <div><strong>{draft.name || user?.name || 'Dein Profil'}</strong>{user?.email && <small>{user.email}</small>}</div>
-      </div>
-      <div className="user-menu-theme" role="radiogroup" aria-label="Darstellung">
-        <span>Darstellung</span>
-        <div>{THEMES.map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={theme === value}
-          onClick={() => { saveTheme(value); setTheme(value); }}>{label}</button>)}</div>
-      </div>
-      <BackgroundSetting apiBase={apiBase} />
-      <form onSubmit={save}>
+    {open && <div className="user-menu-panel" role="dialog" aria-label={edit ? 'Profil bearbeiten' : 'Profil-Menü'}>
+      <div className="user-menu-head"><strong>{user?.name || 'Dein Profil'}</strong>{user?.email && <small>{user.email}</small>}</div>
+      {edit ? <form onSubmit={save}>
         <fieldset disabled={saving}>
           <label className="user-menu-field wide"><span>Name</span><input required maxLength={100} value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} /></label>
           <div className="user-menu-grid">{FIELDS.map(([key, label, unit, limits]) =>
@@ -109,14 +99,28 @@ export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfi
           {error && <p role="alert" className="user-menu-error">{error}</p>}
           <div className="user-menu-actions">
             <button type="submit" className="primary">{saving ? 'Speichert …' : 'Speichern'}</button>
-            <button type="button" onClick={() => setOpen(false)}>Abbrechen</button>
+            <button type="button" onClick={() => { setDraft(draftFrom(user)); setError(''); setEdit(false); }}>Zurück</button>
           </div>
         </fieldset>
-      </form>
-      {onOpenCoachProfile && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenCoachProfile(); }}>Ziele &amp; Verfügbarkeit im AI Coach <span aria-hidden="true">→</span></button>}
-      {onOpenWhoop && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenWhoop(); }}>WHOOP-Strap verbinden <span aria-hidden="true">→</span></button>}
-      {onOpenGarmin && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenGarmin(); }}>Garmin Connect verbinden <span aria-hidden="true">→</span></button>}
-      {onOpenRemote && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenRemote(); }}>Claude &amp; Fernzugriff <span aria-hidden="true">→</span></button>}
+      </form> : <>
+        <div className="user-menu-gruppe">
+          <button type="button" className="user-menu-link" onClick={() => setEdit(true)}>Profil und Leistungswerte <Icon name="chevron" size={14} /></button>
+          {onOpenCoachProfile && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenCoachProfile(); }}>Ziele und Verfügbarkeit <Icon name="chevron" size={14} /></button>}
+        </div>
+        <div className="user-menu-gruppe">
+          <div className="user-menu-theme" role="radiogroup" aria-label="Darstellung">
+            <span>Darstellung</span>
+            <div>{THEMES.map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={theme === value}
+              onClick={() => { saveTheme(value); setTheme(value); }}>{label}</button>)}</div>
+          </div>
+          <BackgroundSetting apiBase={apiBase} />
+        </div>
+        <div className="user-menu-gruppe">
+          {onOpenGarmin && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenGarmin(); }}>Garmin Connect <Icon name="chevron" size={14} /></button>}
+          {onOpenWhoop && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenWhoop(); }}>WHOOP <Icon name="chevron" size={14} /></button>}
+          {onOpenRemote && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenRemote(); }}>Claude &amp; Fernzugriff <Icon name="chevron" size={14} /></button>}
+        </div>
+      </>}
     </div>}
   </div>;
 }

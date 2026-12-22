@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import Dashboard, { BarChart } from './Dashboard';
+import { changeAndWait, openOptions } from './testControls';
 
 const activities = [{ id: 'a', date: '2026-08-01T12:00:00Z' }, { id: 'b', date: '2022-01-01T12:00:00Z' }];
 const bucket = (key, extra = {}) => ({ key, count: 1, seconds: 3600, distance: 40, elevation: 500, calories: 600, tss: 100, hrZones: [0, 1800, 1800, 0, 0], powerZones: [0, 0, 0, 3600, 0, 0, 0], known: { seconds: 1, distance: 1, elevation: 1, calories: 1, tss: 1, hr: 1, power: 1 }, ...extra });
@@ -24,7 +25,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); global.fetch = originalFetch; delete global.IS_REACT_ACT_ENVIRONMENT; });
 const render = () => act(async () => root.render(<Dashboard apiBase="http://localhost:5000" activities={activities} loading={false} onOpenActivity={jest.fn()} />));
 const click = text => act(async () => Array.from(host.querySelectorAll('button')).find(button => button.textContent === text).click());
-const select = (label, value) => act(async () => Simulate.change(host.querySelector(`select[aria-label="${label}"]`), { target: { value } }));
+const select = (label, value) => changeAndWait(host.querySelector(`[aria-label="${label}"]`), value);
 
 test('shows every analysis and switches yearly distance and the daily TSS week', async () => {
   await render();
@@ -57,7 +58,7 @@ test('all weekly charts show the full year with readable month labels and no eig
   }
   expect(host.textContent).not.toContain('Wochenfenster');
   expect(host.textContent).toContain('Januar–Dezember');
-  expect(host.querySelector('select[aria-label="Letzte Woche im Diagramm"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Letzte Woche im Diagramm"]')).toBeNull();
 });
 
 test('year and sport filters request new analyses and All-Time works for best efforts', async () => {
@@ -67,8 +68,8 @@ test('year and sport filters request new analyses and All-Time works for best ef
   await select('Analysezeitraum', 'all');
   await select('Sportart für Wochenanalysen', 'run');
   expect(global.fetch.mock.calls.some(([url]) => url.includes('/analytics?year=all&sport=run'))).toBe(true);
-  expect(host.querySelector('select[aria-label="Zeitraum für Bestwerte"]').value).toBe('all');
-  expect(host.querySelectorAll('select[aria-label="Zeitraum für Bestwerte"] option[value="all"]')).toHaveLength(1);
+  expect(host.querySelector('[aria-label="Zeitraum für Bestwerte"]').value).toBe('all');
+  expect(openOptions(host.querySelector('[aria-label="Zeitraum für Bestwerte"]')).filter(option => option.dataset.value === 'all')).toHaveLength(1);
 });
 
 test('settings can be supplied later and saving refreshes the charts', async () => {
@@ -96,7 +97,7 @@ test('failures support retry and a stale request cannot replace the chosen year'
   await select('Analysezeitraum', '2022');
   await select('Analysezeitraum', 'all');
   await act(async () => finish(response({ ...sample(), sportShare: [bucket('stale')] })));
-  expect(host.querySelector('select[aria-label="Analysezeitraum"]').value).toBe('all');
+  expect(host.querySelector('[aria-label="Analysezeitraum"]').value).toBe('all');
   expect(host.textContent).not.toContain('stale');
 });
 

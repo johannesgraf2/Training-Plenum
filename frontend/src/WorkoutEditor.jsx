@@ -1,4 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Icon } from './icons';
+import { DateField } from './OnboardingUI';
+import Select from './Select';
 import { distanceStep, fitFileName, garminWorkoutName, intensityLabels, intervalBlock, newStep, newWorkout, powerStep, sportTargets, stepDescription, summary, targetLabels, toDraft, toWorkout, workoutTemplates, workoutTotals } from './workoutModel';
 import WorkoutOverview from './WorkoutOverview';
 import WorkoutLibrary from './WorkoutLibrary';
@@ -12,33 +15,33 @@ function StepFields({ step, onChange, label, sport, inRepeat = false }) {
   const single = target.mode === 'single';
   const unit = { pace: 'min:ss/km', speed: 'km/h', heart_rate: 'bpm', power: 'W', cadence: 'rpm' }[target.type];
   return <><div className="workout-fields">
-    {!inRepeat && <label className="workout-field-full">Schritttyp<select aria-label={`${label}: Intensität`} value={step.intensity} onChange={e => onChange({ ...step, intensity: e.target.value })}>
+    {!inRepeat && <label className="workout-field-full">Schritttyp<Select aria-label={`${label}: Intensität`} value={step.intensity} onChange={e => onChange({ ...step, intensity: e.target.value })}>
       {Object.entries(intensityLabels).map(([value, text]) => <option key={value} value={value}>{value === 'interval' ? 'Intervalle mit Pause' : value === 'active' ? 'Konstant / Aktiv' : text}</option>)}
-    </select></label>}
-    <label>Schrittende<select aria-label={`${label}: Schrittende`} value={step.duration.type} onChange={e => onChange({ ...step, duration: { type: e.target.value, value: e.target.value === 'time' ? '5:00' : e.target.value === 'distance' ? '1000' : '' } })}>
+    </Select></label>}
+    <label>Schrittende<Select aria-label={`${label}: Schrittende`} value={step.duration.type} onChange={e => onChange({ ...step, duration: { type: e.target.value, value: e.target.value === 'time' ? '5:00' : e.target.value === 'distance' ? '1000' : '' } })}>
       <option value="time">Zeit</option><option value="distance">Distanz</option><option value="open">Lap-Taste / offen</option>
-    </select></label>
+    </Select></label>
     {step.duration.type !== 'open' && <label>{step.duration.type === 'time' ? 'Dauer (min:ss)' : 'Distanz (m)'}<input aria-label={`${label}: Dauer`} inputMode={step.duration.type === 'time' ? 'text' : 'decimal'} value={step.duration.value} onChange={e => onChange({ ...step, duration: { ...step.duration, value: e.target.value } })} /></label>}
-    <label>Ziel<select aria-label={`${label}: Ziel`} value={target.type} onChange={e => onChange({ ...step, target: { type: e.target.value, ...targetDefaults[e.target.value] } })}>
+    <label>Ziel<Select aria-label={`${label}: Ziel`} value={target.type} onChange={e => onChange({ ...step, target: { type: e.target.value, ...targetDefaults[e.target.value] } })}>
       {Object.entries(targetLabels).filter(([value]) => value === target.type || sportTargets[sport].includes(value)).map(([value, text]) => <option key={value} value={value}>{value === 'power' ? 'Leistung (Watt)' : text}</option>)}
-    </select></label>
+    </Select></label>
     {target.type !== 'none' && <>
-      <label>Vorgabe<select aria-label={`${label}: Zielmodus`} value={target.mode || 'range'} onChange={e => onChange({ ...step, target: { ...target, mode: e.target.value, high: e.target.value === 'single' ? target.low : target.high } })}><option value="single">Fester Wert</option><option value="range">Zielbereich</option></select></label>
+      <label>Vorgabe<Select aria-label={`${label}: Zielmodus`} value={target.mode || 'range'} onChange={e => onChange({ ...step, target: { ...target, mode: e.target.value, high: e.target.value === 'single' ? target.low : target.high } })}><option value="single">Fester Wert</option><option value="range">Zielbereich</option></Select></label>
       <label className={single ? 'workout-field-full workout-exact-target' : ''}>{single ? `${targetLabels[target.type]} (${unit})` : `${target.type === 'pace' ? 'Schneller' : 'Von'} (${unit})`}<input aria-label={`${label}: ${single ? 'Zielwert' : 'Ziel von'}`} value={target.low} inputMode={target.type === 'pace' ? 'text' : 'decimal'} onChange={e => onChange({ ...step, target: { ...target, low: e.target.value, ...(single ? { high: e.target.value } : {}) } })} /></label>
       {!single && <label>{target.type === 'pace' ? 'Langsamer' : 'Bis'} ({unit})<input aria-label={`${label}: Ziel bis`} value={target.high} inputMode={target.type === 'pace' ? 'text' : 'decimal'} onChange={e => onChange({ ...step, target: { ...target, high: e.target.value } })} /></label>}
     </>}
   </div><details className="workout-step-details"><summary>Weitere Einstellungen</summary><div className="workout-fields">
-    {inRepeat && <label>Intensität<select aria-label={`${label}: Intensität`} value={step.intensity} onChange={e => onChange({ ...step, intensity: e.target.value })}>
+    {inRepeat && <label>Intensität<Select aria-label={`${label}: Intensität`} value={step.intensity} onChange={e => onChange({ ...step, intensity: e.target.value })}>
       {Object.entries(intensityLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-    </select></label>}
+    </Select></label>}
     <label>Schrittname (optional)<input aria-label={`${label}: Name`} value={step.name} placeholder={intensityLabels[step.intensity]} maxLength={80} onChange={e => onChange({ ...step, name: e.target.value })} /></label>
   </div></details></>;
 }
 
 function Controls({ index, length, label, onMove, onRemove }) {
   return <div className="workout-step-actions">
-    <button type="button" aria-label={`${label} nach oben`} disabled={index === 0} onClick={() => onMove(-1)}>↑</button>
-    <button type="button" aria-label={`${label} nach unten`} disabled={index === length - 1} onClick={() => onMove(1)}>↓</button>
+    <button type="button" aria-label={`${label} nach oben`} disabled={index === 0} onClick={() => onMove(-1)}><Icon name="hoch" size={14} /></button>
+    <button type="button" aria-label={`${label} nach unten`} disabled={index === length - 1} onClick={() => onMove(1)}><Icon name="runter" size={14} /></button>
     <button type="button" aria-label={`${label} entfernen`} onClick={onRemove}>Entfernen</button>
   </div>;
 }
@@ -139,12 +142,12 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
 
   return <div className="workout-backdrop">
     <section className="workout-dialog" role="dialog" aria-modal="true" aria-labelledby="workout-editor-title" ref={dialogRef}>
-      <header className="workout-header"><div><span className="workout-eyebrow">Workout-Builder</span><h2 id="workout-editor-title">{recordId ? 'Workout bearbeiten' : 'Workout hinzufügen'}</h2><p>Überblick behalten. Belastung und Erholung gezielt planen.</p></div><button type="button" className="workout-close" onClick={close} disabled={!!busy} aria-label="Workout-Editor schließen">✕</button></header>
+      <header className="workout-header"><div><h2 id="workout-editor-title">{recordId ? 'Workout bearbeiten' : 'Workout hinzufügen'}</h2><p>{recordId ? 'Ablauf, Ziele und Hinweis ändern.' : 'Ablauf aus Vorlage oder Schritt für Schritt.'}</p></div><button type="button" className="icon-knopf" onClick={close} disabled={!!busy} aria-label="Workout-Editor schließen"><Icon name="close" size={16} /></button></header>
       {libraryOpen ? <div className="workout-body workout-library-body"><WorkoutLibrary apiBase={apiBase} sport={draft.sport} date={draft.date} ftp={ftp} maxHr={maxHr} onClose={closeLibrary}
         onApply={workout => { setSelectedPath(null); change(toDraft(workout)); closeLibrary(); }} /></div> : <div className="workout-body">
         <fieldset className="workout-setup" disabled={!!busy}><div className="workout-basics"><label className="workout-name">Workout-Name<input ref={nameRef} value={draft.name} placeholder="z. B. Intervalle am Dienstag" maxLength={80} onChange={e => change({ ...draft, name: e.target.value })} /></label>
-            <label>Sportart<select aria-label="Workout-Sportart" value={draft.sport} onChange={e => change({ ...draft, sport: e.target.value })}><option value="run">Laufen</option><option value="ride">Radfahren</option><option value="swim">Schwimmen</option></select></label>
-            <label>Trainingsdatum<input type="date" value={draft.date} onChange={e => change({ ...draft, date: e.target.value })} /></label>
+            <label>Sportart<Select aria-label="Workout-Sportart" value={draft.sport} onChange={e => change({ ...draft, sport: e.target.value })}><option value="run">Laufen</option><option value="ride">Radfahren</option><option value="swim">Schwimmen</option></Select></label>
+            <DateField label="Trainingsdatum" value={draft.date} onChange={date => change({ ...draft, date })} />
             <label className="workout-notes">Hinweis (optional)<textarea aria-label="Workout-Hinweis" value={draft.notes || ''} maxLength={250} rows={2} placeholder="z. B. Verpflegung: 60 g Kohlenhydrate pro Stunde" onChange={e => change({ ...draft, notes: e.target.value })} /><small>Erscheint auf der Garmin als Beschreibung des Workouts.</small></label>
           </div><div className="workout-template-heading"><strong>{{ run: 'Lauf-Vorlagen', ride: 'Rad-Vorlagen', swim: 'Schwimm-Vorlagen' }[draft.sport]}</strong><span>Ersetzt den Ablauf · alle Werte sind anpassbar</span></div><div className="workout-templates">{workoutTemplates.filter(template => template.sport === draft.sport).map(template => <button type="button" className="workout-template" key={template.id} onClick={() => { setSelectedPath(null); change(toDraft(template.create(draft.date))); }}>
             <span className="workout-template-bars" aria-hidden="true">{template.bars.map((height, index) => <i key={index} style={{ height: height * 4 }} />)}</span><strong>{template.title}</strong><small>{template.subtitle}</small>
@@ -179,28 +182,28 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
           <div className="workout-add-actions"><button type="button" onClick={() => setSteps([...draft.steps, toDraft({ steps: [draft.sport === 'ride' ? powerStep('active', 600, 180) : draft.sport === 'swim' ? distanceStep('active', 400) : newStep()] }).steps[0]])}>+ Konstanter Abschnitt</button><button type="button" onClick={() => setSteps([...draft.steps, toDraft({ steps: [intervalBlock(draft.sport)] }).steps[0]])}>+ Intervalle mit Pause</button></div>
           <p className="workout-hint">Zeit in min:ss, Distanz in Metern. Bis zu 50 FIT-Schritte inklusive Wiederholungsmarkern.</p>
         </fieldset>
-        <aside className="workout-preview"><div className="workout-preview-card"><span className="workout-eyebrow">Dein Ablauf</span><h3>{draft.name || 'Neues Workout'}</h3>{draft.notes?.trim() && <p className="workout-notes-preview">{draft.notes.trim()}</p>}
+        <aside className="workout-preview"><div className="workout-preview-card"><h3>{draft.name || 'Neues Workout'}</h3>{draft.notes?.trim() && <p className="workout-notes-preview">{draft.notes.trim()}</p>}
           {preview ? <><p className="workout-total">{summary(preview) || 'Noch keine Dauer'}</p><p className="workout-hint">Zeit- und Distanzabschnitte werden addiert. Offene Schritte enden mit der Lap-Taste.</p>
             <ol className="workout-timeline">{preview.steps.map((block, index) => <li key={index} className={block.kind === 'repeat' ? 'repeat' : block.intensity}>
-              {block.kind === 'repeat' ? <><strong>↻ {block.count} × wiederholen</strong><ol>{block.steps.map((step, i) => <li key={i}><strong>{step.name || intensityLabels[step.intensity]}</strong><span>{stepDescription(step)}</span></li>)}</ol></> : <><strong>{block.name || intensityLabels[block.intensity]}</strong><span>{stepDescription(block)}</span></>}
+              {block.kind === 'repeat' ? <><strong>{block.count} × wiederholen</strong><ol>{block.steps.map((step, i) => <li key={i}><strong>{step.name || intensityLabels[step.intensity]}</strong><span>{stepDescription(step)}</span></li>)}</ol></> : <><strong>{block.name || intensityLabels[block.intensity]}</strong><span>{stepDescription(block)}</span></>}
             </li>)}</ol><p className={`workout-hint ${totals.fitSteps > 50 ? 'workout-limit' : ''}`}>{totals.fitSteps} / 50 FIT-Schritte</p></> : <p className="workout-hint">Vervollständige die Werte, um den Ablauf zu sehen.</p>}
         </div>
         <div className="workout-transfer"><h3>Auf deine Garmin</h3>
           {garminWorkoutName(draft) && <p className="workout-export-name">Name auf deiner Garmin<strong>{garminWorkoutName(draft)}</strong></p>}
           <ol><li>FIT-Datei herunterladen.</li><li>Garmin per USB verbinden und die Datei in <strong>GARMIN/NewFiles</strong> kopieren.</li><li>Gerät sicher auswerfen. Das Workout mit dem passenden Datum im Trainingsmenü auswählen.</li></ol>
           <p>Das Trainingsdatum steht automatisch am Anfang des Workout-Namens und im Dateinamen. Ein Kalendereintrag auf der Garmin wird dadurch nicht erstellt.</p>
-          <p>Erfordert ein Gerät mit Unterstützung für strukturierte Workouts. Speicherzugriff und unterstützte Ziele hängen vom Modell ab.</p><a href="https://support.garmin.com/en-GB/?faq=AXV7LuWgc73v21nq6nbDa6" target="_blank" rel="noreferrer">Garmin-Anleitung ↗</a></div>
+          <p>Erfordert ein Gerät mit Unterstützung für strukturierte Workouts. Speicherzugriff und unterstützte Ziele hängen vom Modell ab.</p><a href="https://support.garmin.com/en-GB/?faq=AXV7LuWgc73v21nq6nbDa6" target="_blank" rel="noreferrer">Garmin-Anleitung</a></div>
         {onImport && !recordId && <div className="workout-import"><p>Training bereits absolviert?</p><button type="button" disabled={!!busy} onClick={() => dirty ? setConfirm('import') : onImport()}>Aktivitätsdatei importieren</button></div>}
         </aside>
       </div>}
       {!libraryOpen && <footer className="workout-footer">
         {error && <p className="workout-error" role="alert">{error}</p>}
-        {status && <p className="workout-success" role="status">✓ {status}</p>}
+        {status && <p className="workout-success" role="status">{status}</p>}
         {confirm && <div className="workout-confirm" role="alert"><span>{confirm === 'delete' ? 'Dieses geplante Workout löschen?' : 'Ungespeicherte Änderungen verwerfen?'}</span><button disabled={!!busy} onClick={() => setConfirm('')}>Weiter bearbeiten</button><button disabled={!!busy} onClick={() => confirm === 'delete' ? remove() : confirm === 'import' ? onImport() : onClose()}>{confirm === 'delete' ? 'Workout löschen' : 'Verwerfen'}</button></div>}
         <div className="workout-footer-actions"><span className="workout-save-state">{busy ? busy === 'export' ? 'FIT-Datei wird erstellt und geprüft …' : busy === 'template' ? 'Vorlage wird gespeichert …' : 'Wird gespeichert …' : dirty ? 'Ungespeicherte Änderungen' : recordId ? 'Gespeichertes Workout' : 'Neues Workout'}</span>
           {recordId && <button className="workout-delete" disabled={!!busy} onClick={() => setConfirm('delete')}>Löschen</button>}
           <button disabled={!!busy} onClick={() => request('template')} title="Speichert den Ablauf ohne Datum unter „Meine Vorlagen“ in der Vorlagen-Bibliothek">Als Vorlage speichern</button>
-          <button disabled={!!busy} onClick={() => request('save')}>Workout speichern</button><button className="workout-primary" disabled={!!busy} onClick={() => request('export')}>↓ Garmin FIT herunterladen</button>
+          <button disabled={!!busy} onClick={() => request('export')}><Icon name="download" size={16} />Garmin FIT herunterladen</button><button className="workout-primary" disabled={!!busy} onClick={() => request('save')}>Workout speichern</button>
         </div>
       </footer>}
     </section>

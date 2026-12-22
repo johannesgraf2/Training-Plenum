@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Select from './Select';
 import { DateField, Field, PlanTimeline, StepFooter, ThresholdFields, Tiles, YesNo, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { Icon } from './icons';
 import {
@@ -119,7 +120,7 @@ export function EventForm({ initial, draft: kept, onDraft, busy, onSave, onCance
     <Field label="Titel"><input maxLength={200} value={draft.title} placeholder="z. B. Frankfurt Marathon oder Ötztaler Radmarathon" onChange={e => set({ title: e.target.value })} /></Field>
     <h4>Sportart</h4>
     <Tiles label="Sportart des Events" single items={EVENT_SPORTS} isOn={key => draft.sport === key} onToggle={sport => set({ sport, subtype: draft.sport === sport ? draft.subtype : null })} />
-    {subtypes.length > 1 && <div className="coach-form-grid"><Field label="Ziel (Untertyp)"><select value={draft.subtype || ''} onChange={e => set({ subtype: e.target.value || null })}><option value="">Bitte wählen</option>{subtypes.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field></div>}
+    {subtypes.length > 1 && <div className="coach-form-grid"><Field label="Ziel (Untertyp)"><Select value={draft.subtype || ''} onChange={e => set({ subtype: e.target.value || null })}><option value="">Bitte wählen</option>{subtypes.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select></Field></div>}
     <label className="coach-checkbox"><input type="checkbox" checked={draft.multiDay} onChange={e => set({ multiDay: e.target.checked })} />Mehrtägig</label>
     <div className="coach-form-grid">
       <DateField label={draft.multiDay ? 'Start' : 'Datum'} value={draft.startDate} onChange={startDate => set({ startDate })} />
@@ -224,7 +225,7 @@ export function PlanSportsStep({ ctx }) {
     <Tiles label="Sportarten im Plan" items={items} isOn={key => chosen.includes(key)} onToggle={toggle} locked={key => locked.includes(key)} />
     {endurance.length > 0 && <><h3>Details</h3>
       <div className="coach-form-grid">{endurance.map(sport => <Field key={sport} label={`Primärmetrik ${SPORT_NAMES[sport]}`}>
-        <select value={metrics[sport]} onChange={e => setMetrics(m => ({ ...m, [sport]: e.target.value }))}>{METRICS[sport].map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field>)}</div>
+        <Select value={metrics[sport]} onChange={e => setMetrics(m => ({ ...m, [sport]: e.target.value }))}>{METRICS[sport].map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select></Field>)}</div>
       <ThresholdFields draft={draft} sports={endurance} onChange={setDraft} /></>}
     {problem && <p className="coach-muted" role="note">{problem}</p>}
     <StepFooter onBack={ctx.back} onNext={save} disabled={!!problem} busy={ctx.busy} />
@@ -306,14 +307,14 @@ export function AvailabilityForm({ day, initial, sports, busy, onSave, onCancel 
       {available && <>
         <label className="coach-checkbox"><input type="checkbox" checked={!!value.group} onChange={e => set({ group: e.target.checked ? { sport: sports.find(s => s !== 'strength') || sports[0], intensity: 'moderate', note: '' } : null })} />Gruppentraining (fester Termin, der Coach plant drumherum)</label>
         {value.group && <div className="coach-form-grid">
-          <Field label="Sportart"><select value={value.group.sport} onChange={e => set({ group: { ...value.group, sport: e.target.value } })}>{sports.map(s => <option key={s} value={s}>{SPORT_NAMES[s]}</option>)}</select></Field>
-          <Field label="Intensität"><select value={value.group.intensity} onChange={e => set({ group: { ...value.group, intensity: e.target.value } })}>{INTENSITIES.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field>
+          <Field label="Sportart"><Select value={value.group.sport} onChange={e => set({ group: { ...value.group, sport: e.target.value } })}>{sports.map(s => <option key={s} value={s}>{SPORT_NAMES[s]}</option>)}</Select></Field>
+          <Field label="Intensität"><Select value={value.group.intensity} onChange={e => set({ group: { ...value.group, intensity: e.target.value } })}>{INTENSITIES.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select></Field>
           <Field label="Notiz (optional)"><input maxLength={300} value={value.group.note} placeholder="z. B. Vereinsausfahrt" onChange={e => set({ group: { ...value.group, note: e.target.value } })} /></Field>
         </div>}
       </>}
       <h4>Auch für andere Tage übernehmen</h4>
       <div className="coach-toggles" role="group" aria-label="Auch für andere Tage übernehmen">{DAYS.filter(([key]) => key !== day).map(([key, short]) =>
-        <button key={key} type="button" className="coach-toggle" aria-pressed={copyDays.includes(key)} onClick={() => setCopyDays(list => list.includes(key) ? list.filter(d => d !== key) : [...list, key])}>{copyDays.includes(key) ? '✓ ' : ''}{short}</button>)}</div>
+        <button key={key} type="button" className="coach-toggle" aria-pressed={copyDays.includes(key)} onClick={() => setCopyDays(list => list.includes(key) ? list.filter(d => d !== key) : [...list, key])}>{copyDays.includes(key) && <Icon name="haken" size={14} />}{short}</button>)}</div>
       {copyNote}
       {(timeProblem || groupProblem) && <p className="coach-muted" role="note">{timeProblem || groupProblem}</p>}
       <div className="coach-actions">
@@ -543,7 +544,7 @@ export function ReadyStep({ ctx }) {
 // --- B7 Creating --------------------------------------------------------------------------------
 
 const POLL_MS = 1500;
-const STATUS_TEXT = { done: '✓', failed: '✗', running: '…', pending: '' };
+const STATUS_TEXT = { done: <Icon name="haken" size={16} />, failed: <Icon name="close" size={16} />, running: '…', pending: '' };
 
 export function CreatingStep({ ctx }) {
   const [job, setJob] = useState(() => jobState({ status: 'running' }));

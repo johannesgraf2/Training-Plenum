@@ -24,7 +24,7 @@ export function parseDate(text) {
 const germanDate = date => date ? `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}` : '';
 
 /** The days of a month as a calendar grid: "Heute" marks only the real current date, the chosen date looks different. */
-export function MonthGrid({ month, value, today, min, onPick }) {
+export function MonthGrid({ month, value, today, min, max, onPick }) {
   const first = `${month}-01`;
   const offset = (new Date(`${first}T12:00:00Z`).getUTCDay() + 6) % 7;
   const days = Array.from({ length: 42 }, (_, i) => addDays(first, i - offset)).filter((date, i) => i < 35 || date.slice(0, 7) === month);
@@ -33,7 +33,7 @@ export function MonthGrid({ month, value, today, min, onPick }) {
     {days.map(date => {
       const outside = date.slice(0, 7) !== month;
       const classes = ['date-day', outside && 'outside', date === today && 'today', date === value && 'selected'].filter(Boolean).join(' ');
-      return <button key={date} type="button" className={classes} disabled={!!min && date < min} aria-current={date === today ? 'date' : undefined}
+      return <button key={date} type="button" className={classes} disabled={(!!min && date < min) || (!!max && date > max)} aria-current={date === today ? 'date' : undefined}
         aria-pressed={date === value} aria-label={`${dateLabel(date, true)}${date === today ? ', heute' : ''}`} onClick={() => onPick(date)}>{Number(date.slice(8))}</button>;
     })}
   </div>;
@@ -41,7 +41,7 @@ export function MonthGrid({ month, value, today, min, onPick }) {
 
 /** A date input with its own calendar (the browser picker cannot tell today from the same day in other months).
  * value and onChange use ISO dates; typing accepts TT.MM.JJJJ. */
-export function DateField({ label, value, min, hint, onChange }) {
+export function DateField({ label, value, min, max, hint, onChange }) {
   const [text, setText] = useState(germanDate(value));
   const [open, setOpen] = useState(false);
   const today = localDate();
@@ -67,10 +67,10 @@ export function DateField({ label, value, min, hint, onChange }) {
           onClick={() => { setMonth((value || today).slice(0, 7)); setOpen(o => !o); }}><Icon name="calendar" size={15} /></button></span>
       {hint && <small>{hint}</small>}</label>
     {open && <div className="date-popover" role="dialog" aria-label={`${label} wählen`}>
-      <div className="date-head"><button type="button" aria-label="Vorheriger Monat" onClick={() => shift(-1)}>‹</button>
+      <div className="date-head"><button type="button" aria-label="Vorheriger Monat" onClick={() => shift(-1)}><Icon name="links" size={16} /></button>
         <strong>{MONTHS[Number(month.slice(5)) - 1]} {month.slice(0, 4)}</strong>
-        <button type="button" aria-label="Nächster Monat" onClick={() => shift(1)}>›</button></div>
-      <MonthGrid month={month} value={value} today={today} min={min} onPick={date => { setText(germanDate(date)); onChange(date); setOpen(false); }} />
+        <button type="button" aria-label="Nächster Monat" onClick={() => shift(1)}><Icon name="chevron" size={16} /></button></div>
+      <MonthGrid month={month} value={value} today={today} min={min} max={max} onPick={date => { setText(germanDate(date)); onChange(date); setOpen(false); }} />
       <div className="date-legend"><span><i className="date-mark today" />Heute</span><span><i className="date-mark selected" />Ausgewählt</span>
         <button type="button" onClick={() => setMonth(today.slice(0, 7))}>Zu heute</button></div>
     </div>}

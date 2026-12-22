@@ -51,7 +51,7 @@ test('multiple-file selection imports successes, reports duplicates/errors, and 
 test('dragging files into the data dialog opens the file view and stages the group without uploading', async () => {
   global.fetch = jest.fn(async () => garminOff);
   await act(async () => root.render(<DataHub apiBase="" onClose={() => {}} />));
-  expect(container.querySelector('#hub-title').textContent).toBe('Daten & Geräte');
+  expect(container.querySelector('#hub-title').textContent).toBe('Import und Export');
   await act(async () => { Simulate.drop(container.querySelector('.batch-backdrop'), { dataTransfer: { files: [sample('one.fit'), sample('two.fit.gz')] } }); });
   expect(container.querySelector('#hub-title').textContent).toBe('Dateien & Exporte');
   expect(button('2 Dateien importieren')).toBeDefined();

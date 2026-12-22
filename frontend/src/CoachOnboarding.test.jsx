@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import CoachOnboarding from './CoachOnboarding.jsx';
+import { changeAndWait } from './testControls';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const MERGED = ['goal', 'availability', 'preferences', 'metrics', 'thresholds', 'background', 'onboarding'];
@@ -18,10 +19,10 @@ const blankProfile = () => ({ source: 'athlete', goal: { type: 'fitness', sports
 
 const button = text => [...container.querySelectorAll('button')].find(b => b.textContent === text || b.getAttribute('aria-label') === text);
 const buttonIn = (label, text) => [...container.querySelector(`[aria-label="${label}"]`).querySelectorAll('button')].find(b => b.textContent.startsWith(text));
-const inputFor = label => [...container.querySelectorAll('label')].find(l => l.firstElementChild?.textContent === label)?.querySelector('input, textarea, select');
+const inputFor = label => [...container.querySelectorAll('label')].find(l => l.firstElementChild?.textContent === label)?.querySelector('input, textarea, [role="combobox"]');
 const checkbox = text => [...container.querySelectorAll('label.coach-checkbox')].find(l => l.textContent.startsWith(text)).querySelector('input');
 const click = async element => { await act(async () => element.click()); };
-const change = async (element, value) => { await act(async () => Simulate.change(element, { target: { value } })); };
+const change = changeAndWait;
 const tick = async (ms = 0) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
 const heading = () => container.querySelector('.onboarding-step h2').textContent;
 const writes = path => requests.filter(r => r.path === path && r.method !== 'GET');
@@ -220,7 +221,7 @@ test('a new athlete with data goes from A1 to the created plan', async () => {
   expect(writes('/api/coach/plan/create')[0].body).toEqual({});
   expect(heading()).toBe('Plan wird erstellt');
   await tick(1500);
-  expect([...container.querySelectorAll('.onboarding-create li.done')].map(li => li.textContent)).toEqual(['✓Phasen festlegen erledigt', '✓Woche 1 planen erledigt']);
+  expect([...container.querySelectorAll('.onboarding-create li.done')].map(li => li.textContent)).toEqual(['Phasen festlegen erledigt', 'Woche 1 planen erledigt']);
   expect(created).not.toHaveBeenCalled();
   await tick(1500);
   expect(server.profile.onboarding.completed).toContain('created');
@@ -444,7 +445,7 @@ test('copying a window to other days says so and shows the days', async () => {
   await click([...row.querySelectorAll('button')].find(b => b.textContent === '+ Neue Verfügbarkeit'));
   await click(buttonIn('Auch für andere Tage übernehmen', 'Do'));
   await click(buttonIn('Auch für andere Tage übernehmen', 'Sa'));
-  expect(buttonIn('Auch für andere Tage übernehmen', '✓ Do').getAttribute('aria-pressed')).toBe('true');
+  expect(buttonIn('Auch für andere Tage übernehmen', 'Do').getAttribute('aria-pressed')).toBe('true');
   expect(container.textContent).toContain('auch für Donnerstag, Samstag');
   await click(button('Weiter'));
   await click(checkbox('Rad'));

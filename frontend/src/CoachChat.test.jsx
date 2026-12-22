@@ -60,7 +60,7 @@ test('a message goes out with its reference and the change card applies only on 
   await click(button('Übernehmen'));
   expect(requests.find(r => r.path === '/api/coach/proposals/p1/confirm').body).toEqual({ confirm: true });
   expect(changed).toHaveBeenCalledWith({ revision: 2, weeks: {} });
-  expect(container.textContent).toContain('✓ übernommen');
+  expect(container.textContent).toContain('übernommen');
   expect(button('Übernehmen')).toBeUndefined();
 });
 

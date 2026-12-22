@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Icon } from './icons';
 import './CoachPlan.css';
 
 // The coach chat: the one way to change the plan or ask about it. A change from the coach arrives as a card;
@@ -13,7 +14,7 @@ const weekLabel = week => `KW ${Number(week.split('-W')[1])}`;
 // Quick replies fill the input; the athlete adds the details.
 export const QUICK_REPLIES = [['Keine Zeit', 'Ich habe weniger Zeit als geplant: '], ['Krank', 'Ich bin krank: '], ['Müde', 'Ich bin müde und brauche etwas Erholung.'],
   ['Reise', 'Ich bin auf Reise: '], ['Mehr Zeit', 'Ich habe mehr Zeit: ']];
-const STATUS = { confirmed: '✓ übernommen', discarded: 'verworfen', expired: 'verfallen' };
+const STATUS = { confirmed: 'übernommen', discarded: 'verworfen', expired: 'verfallen' };
 
 export async function request(apiBase, path, method = 'GET', body) {
   const response = await fetch(`${apiBase}${path}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -135,9 +136,9 @@ export default function CoachChat({ apiBase = '', providerReady, start, onClose,
 
   return <div className="chat-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="chat-window" role="dialog" aria-modal="true" aria-label="Coach-Chat">
-      <header className="chat-head"><div><span className="coach-eyebrow">Coach-Chat · über deinen AI-Zugang</span><h2>Coach fragen</h2></div>
+      <header className="chat-head"><div><h2>Coach fragen</h2><span className="coach-eyebrow">Antworten laufen über deinen AI-Zugang</span></div>
         <div className="chat-head-actions"><button type="button" disabled={busy || sending || !messages?.length} onClick={newChat}>Neuer Chat</button>
-          <button type="button" aria-label="Chat schließen" onClick={onClose}>✕</button></div></header>
+          <button type="button" className="icon-knopf" aria-label="Chat schließen" onClick={onClose}><Icon name="close" size={16} /></button></div></header>
       <div className="chat-messages" ref={list} aria-live="polite">
         {messages === null && <p className="coach-muted">Chat wird geladen …</p>}
         {messages?.length === 0 && <p className="coach-muted chat-empty">Frag den Coach oder sag ihm in eigenen Worten, was sich ändern soll, zum Beispiel „Morgen schaffe ich nur 45 Minuten“ oder „Bin ich auf Kurs?“. Änderungen zeigt er dir vorher als Karte.</p>}
@@ -151,7 +152,7 @@ export default function CoachChat({ apiBase = '', providerReady, start, onClose,
       {error && <div role="alert" className="coach-message error">{error}</div>}
       <footer className="chat-foot">
         {!providerReady ? <div className="coach-message">Für den Chat brauchst du einen verbundenen AI-Provider. <button type="button" onClick={onProviderSettings}>Zu den Provider-Einstellungen</button></div> : <>
-          {ref && <span className="chat-ref"><span>Über: {ref.label}</span><button type="button" aria-label="Bezug entfernen" onClick={() => setRef(null)}>✕</button></span>}
+          {ref && <span className="chat-ref"><span>Über: {ref.label}</span><button type="button" className="icon-knopf klein" aria-label="Bezug entfernen" onClick={() => setRef(null)}><Icon name="close" size={16} /></button></span>}
           <div className="chat-quick" role="group" aria-label="Schnellantworten">{quick.map(([label, text]) => <button type="button" key={label} disabled={sending}
             onClick={() => { setDraft(text); input.current?.focus(); }}>{label}</button>)}</div>
         </>}

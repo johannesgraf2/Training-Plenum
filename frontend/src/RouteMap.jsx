@@ -112,7 +112,7 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
   };
 
   return <section className="activity-section route-section" aria-label="GPS-Strecke">
-    <div className="route-heading"><div><h2>Deine Strecke</h2><p>Entdecke die Orte und Straßen entlang deiner Aufzeichnung.</p></div>
+    <div className="route-heading"><div><h2>Deine Strecke</h2></div>
       <div className="route-actions"><button type="button" onClick={() => fitRef.current?.()}>Gesamte Strecke</button><button type="button" onClick={overview}>Umgebung</button><button type="button" aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Karte verkleinern' : 'Karte vergrößern'}</button></div>
     </div>
     {tileError && <div className="route-map-error" role="status">Einige Kartenausschnitte konnten nicht geladen werden. Die GPS-Strecke bleibt sichtbar. <button type="button" onClick={() => { setTileError(false); tilesRef.current?.redraw(); }}>Erneut laden</button></div>}

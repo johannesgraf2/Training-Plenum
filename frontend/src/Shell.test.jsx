@@ -1,0 +1,65 @@
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+
+jest.mock('./Dashboard', () => () => null);
+jest.mock('./BestEfforts', () => () => null);
+
+const activities = [1, 2, 3, 4].map(n => ({ id: `a${n}`, title: `Fahrt ${n}`, sport: 'ride', date: `2026-10-1${n}T08:00:00Z`, duration: n === 1 ? 119.8 : 60, distance: 20 }));
+let container, root, originalFetch;
+beforeEach(() => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  window.location.hash = ''; localStorage.clear();
+  container = document.createElement('div'); document.body.appendChild(container);
+  root = createRoot(container); originalFetch = global.fetch;
+  global.fetch = jest.fn(async url => {
+    const path = url.replace('http://localhost:5000', '');
+    if (path === '/api/activities') return { ok: true, json: async () => activities };
+    if (path === '/api/workouts') return { ok: true, json: async () => [] };
+    if (path === '/api/whoop') return { ok: true, json: async () => ({ connected: false }) };
+    throw new Error(`Unexpected request ${path}`);
+  });
+});
+afterEach(() => {
+  act(() => root.unmount()); container.remove(); localStorage.clear(); global.fetch = originalFetch;
+  delete global.IS_REACT_ACT_ENVIRONMENT;
+});
+const sidebar = () => container.querySelector('.leiste');
+const nav = text => [...sidebar().querySelectorAll('button')].find(b => b.querySelector('span')?.textContent === text);
+const labelled = name => container.querySelector(`button[aria-label="${name}"]`);
+const click = element => act(() => element.click());
+
+test('the sidebar marks the open area and lists the three latest activities', async () => {
+  await act(async () => root.render(<App />));
+  expect(nav('Startseite').getAttribute('aria-current')).toBe('page');
+  click(nav('Kalender'));
+  expect(nav('Kalender').getAttribute('aria-current')).toBe('page');
+  expect(nav('Startseite').getAttribute('aria-current')).toBeNull();
+  expect(container.querySelector('.pfad strong').textContent).toBe('Kalender');
+  expect([...sidebar().querySelectorAll('.leiste-zuletzt strong')].map(e => e.textContent)).toEqual(['Fahrt 1', 'Fahrt 2', 'Fahrt 3']);
+  expect(sidebar().querySelector('.leiste-zuletzt small').textContent).toContain('2:00 h'); // not 1:60 h
+  click(nav('Zuletzt'));
+  expect(sidebar().querySelector('.leiste-zuletzt')).toBeNull();
+});
+
+test('a collapsed sidebar stays collapsed after a reload', async () => {
+  await act(async () => root.render(<App />));
+  click(labelled('Seitenleiste einklappen'));
+  expect(sidebar().className).toContain('schmal');
+  act(() => root.unmount()); root = createRoot(container);
+  await act(async () => root.render(<App />));
+  expect(sidebar().className).toContain('schmal');
+  click(labelled('Seitenleiste ausklappen'));
+  expect(sidebar().className).not.toContain('schmal');
+});
+
+test('on a phone the menu button opens the sidebar; Escape and a choice close it', async () => {
+  await act(async () => root.render(<App />));
+  click(labelled('Menü öffnen'));
+  expect(sidebar().className).toContain('offen');
+  act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  expect(sidebar().className).not.toContain('offen');
+  click(labelled('Menü öffnen'));
+  click(nav('Kalender'));
+  expect(sidebar().className).not.toContain('offen');
+});

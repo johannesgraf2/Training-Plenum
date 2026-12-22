@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { sportLabels } from './sports';
+import { Icon } from './icons';
 import './CoachToday.css';
 
 // Morning check-in, the daily traffic light and where the day sits in the season.
@@ -73,7 +74,7 @@ function SeasonBar({ segments, date }) {
 }
 
 /** Plan week, phase and focus of the day (a former season plan without a plan), with WHOOP when a strap delivers. */
-export function PeriodHeader({ today, compact = false }) {
+export function PeriodHeader({ today }) {
   const period = today.period || {};
   const block = period.block;
   const planWeek = period.planWeek;  // Week of the plan with phases: "Woche 3 von 40 · Grundlage".
@@ -83,14 +84,13 @@ export function PeriodHeader({ today, compact = false }) {
   return <div className="today-period">
     <div className="today-period-head">
       <div>
-        <span className="coach-eyebrow">{longDate(today.date)} · KW {Number(period.week?.split('-W')[1])}</span>
         <h2>{planWeek ? `Woche ${planWeek.number} von ${planWeek.total}${block ? ` · ${block.typeName}` : ''}`
-          : block ? `${block.typeName}${block.secondaryName ? ` + ${block.secondaryName}` : ''} · Woche ${block.weekNumber} von ${block.totalWeeks}` : 'Noch kein Plan'}</h2>
+          : block ? `${block.typeName}${block.secondaryName ? ` + ${block.secondaryName}` : ''} · Woche ${block.weekNumber} von ${block.totalWeeks}` : 'Noch kein Plan'}</h2><span className="coach-eyebrow">{longDate(today.date)} · KW {Number(period.week?.split('-W')[1])}</span>
         <p className="today-facts">{block ? facts.join(' · ') : planWeek ? 'Diese Woche gehört zu keiner Phase.' : 'Mit deinem Plan steht hier, wo du gerade stehst.'}</p>
       </div>
       {today.whoop && <div className="today-whoop" aria-label="WHOOP">
         <div><strong>{today.whoop.readiness}</strong><span>Readiness</span></div>
-        {!compact && today.whoop.sleepMinutes != null && <div><strong>{hm(today.whoop.sleepMinutes)}</strong><span>Schlaf</span></div>}
+        {today.whoop.sleepMinutes != null && <div><strong>{hm(today.whoop.sleepMinutes)}</strong><span>Schlaf</span></div>}
       </div>}
     </div>
     {!planWeek && <SeasonBar segments={period.season?.segments} date={today.date} />}
@@ -102,8 +102,7 @@ export function ReadinessCard({ readiness, time, children }) {
   return <section className={`coach-card today-readiness ${readiness.level}`} aria-label="Tagesampel">
     <span className={`today-light ${readiness.level}`} aria-hidden="true" />
     <div>
-      <span className="coach-eyebrow">Tagesampel{time ? ` · ${time}` : ''} · aus Check-in, Beschwerden und WHOOP · feste Regeln, keine KI</span>
-      <h3>{LEVELS[readiness.level]}</h3>
+      <h3>{LEVELS[readiness.level]}</h3><span className="coach-eyebrow">Tagesampel{time ? ` · ${time}` : ''} · aus Check-in, Beschwerden und WHOOP · feste Regeln, keine KI</span>
       {readiness.reasons.length > 0 ? <ul className="today-reasons">{readiness.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
         : <p className="coach-muted">Keine Warnsignale. Viel Spaß beim Training!</p>}
       {readiness.notes?.length > 0 && <p className="coach-muted">{readiness.notes.join(' ')}</p>}
@@ -123,7 +122,7 @@ export function TodaySessions({ sessions }) {
 
 export function InjuryList({ injuries, busy, onHeal }) {
   if (!injuries?.length) return null;
-  return <section className="coach-card" aria-label="Aktive Beschwerden"><span className="coach-eyebrow">Aktive Beschwerden · deine Angabe</span>
+  return <section className="coach-card" aria-label="Aktive Beschwerden"><h2>Aktive Beschwerden</h2>
     {injuries.map(injury => <div key={injury.id} className="today-injury">
       <div><h3>{injury.label} · {injury.pain}/10{injury.severe ? ' · schont' : ''}</h3>
         <p className="coach-muted">Seit {shortDate(injury.startDate)} · {TIMING[injury.timing]}, {ONSET[injury.onset]} · Verlauf {injury.history.map(h => h.pain).join(' → ')}
@@ -190,7 +189,7 @@ export function CheckInDialog({ apiBase = '', today, onClose, onSaved, onAdjust 
   const previous = today.previousCheckIn;
   const body = result ? <>
     <ReadinessCard readiness={result.readiness} />
-    <section className="coach-card"><span className="coach-eyebrow">Heute</span><TodaySessions sessions={result.sessions} /></section>
+    <section className="coach-card"><h2>Heute</h2><TodaySessions sessions={result.sessions} /></section>
     {result.readiness.level !== 'green' && (result.weekPlanned
       ? <p className="coach-muted">Der Coach kann deine Woche an den Check-in anpassen. Du siehst vorher, was sich ändert, und übernimmst nur, was passt.</p>
       : <p className="coach-muted">Für diese Woche hat der Coach keinen Plan. Halte geplante Einheiten heute locker.</p>)}
@@ -203,7 +202,7 @@ export function CheckInDialog({ apiBase = '', today, onClose, onSaved, onAdjust 
       <Chips label={item.label} hint={own(item) ? `heute eingetragen · ${item.pain}/10` : `seit ${shortDate(item.startDate)} · zuletzt ${item.pain}/10`}
         options={own(item) ? [] : TRENDS} value={updates[item.id].trend} onPick={value => update(item.id, { trend: value, healed: false })} />
       {!updates[item.id].healed && <PainSlider label="Schmerz heute" value={updates[item.id].pain} onChange={value => update(item.id, { pain: value })} />}
-      <button type="button" className="checkin-chip checkin-healed" aria-pressed={updates[item.id].healed} onClick={() => update(item.id, { healed: !updates[item.id].healed })}>{updates[item.id].healed ? '✓ ausgeheilt' : 'Ist ausgeheilt'}</button>
+      <button type="button" className="checkin-chip checkin-healed" aria-pressed={updates[item.id].healed} onClick={() => update(item.id, { healed: !updates[item.id].healed })}>{updates[item.id].healed ? <><Icon name="haken" size={14} /> ausgeheilt</> : 'Ist ausgeheilt'}</button>
     </div>)}
     <Chips label={injuries.length ? 'Neue Schmerzen oder Verletzung?' : 'Schmerzen oder Verletzung?'} options={[[false, 'nein'], [true, 'ja']]} value={pain} onPick={setPain} />
     {pain && <div className="checkin-injury">
@@ -215,7 +214,7 @@ export function CheckInDialog({ apiBase = '', today, onClose, onSaved, onAdjust 
 
   return <div className="checkin-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="checkin-dialog" role="dialog" aria-modal="true" aria-label="Morgen-Check-in">
-      <div className="checkin-head"><span className="coach-eyebrow">{result ? 'Check-in gespeichert' : 'Guten Morgen · Morgen-Check-in'}</span><PeriodHeader today={result || today} compact /></div>
+      <div className="checkin-head"><h2>{result ? 'Check-in gespeichert' : 'Morgen-Check-in'}</h2><button type="button" className="icon-knopf" aria-label="Schließen" onClick={onClose}><Icon name="close" size={16} /></button></div>
       <div className="checkin-body">{body}{error && <div role="alert" className="coach-message error">{error}</div>}</div>
       <div className="checkin-foot">
         {result ? <>
@@ -246,7 +245,7 @@ export function CheckInHistory({ apiBase = '', version = 0 }) {
   }, [apiBase, version]);
   const checkIns = (data?.checkIns || []).filter(c => c.version === 2).reverse();
   return <>
-    <section className="coach-card" aria-label="Check-in-Verlauf"><span className="coach-eyebrow">Morgen-Check-ins · letzte 4 Wochen</span><h2>Wie ging es dir?</h2>
+    <section className="coach-card" aria-label="Check-in-Verlauf"><h2>Wie ging es dir?</h2><span className="coach-eyebrow">Morgen-Check-ins · letzte 4 Wochen</span>
       {error && <div role="alert" className="coach-message error">{error}</div>}
       {data && !checkIns.length && <p className="coach-muted">Noch keine Morgen-Check-ins in diesem Zeitraum.</p>}
       {checkIns.length > 0 && <div className="today-table-wrap"><table className="today-table">
@@ -256,7 +255,7 @@ export function CheckInHistory({ apiBase = '', version = 0 }) {
           {ROWS.map(([key, , options]) => <td key={key}>{options[c[key] - 1] || '—'}</td>)}<td>{ALCOHOL[c.alcohol] || '—'}</td></tr>)}</tbody>
       </table></div>}
     </section>
-    {data?.injuries?.length > 0 && <section className="coach-card" aria-label="Beschwerden"><span className="coach-eyebrow">Beschwerden · letzte 4 Wochen</span>
+    {data?.injuries?.length > 0 && <section className="coach-card" aria-label="Beschwerden"><h2>Beschwerden der letzten 4 Wochen</h2>
       {data.injuries.map(injury => <p key={injury.id} className="today-injury-line"><strong>{injury.label}</strong> · {injury.status === 'healed' ? `ausgeheilt am ${shortDate(injury.endDate)}` : 'aktiv'} · Verlauf {injury.history.map(h => `${shortDate(h.date)} ${h.pain}`).join(' → ')}</p>)}
     </section>}
   </>;
@@ -280,7 +279,7 @@ export function QuickActions({ level, disabled, onAsk }) {
 /** The next three days of the plan. */
 export function Outlook({ days }) {
   if (!days?.length) return null;
-  return <section className="coach-card" aria-label="Ausblick"><span className="coach-eyebrow">Ausblick · die nächsten 3 Tage</span>
+  return <section className="coach-card" aria-label="Ausblick"><h2>Ausblick</h2>
     <ol className="today-outlook">{days.map(day => <li key={day.date}><strong>{shortDate(day.date)}</strong>
       {day.sessions.length ? <span>{day.sessions.map(s => `${s.name} · ${hm(s.durationMin)}`).join(' · ')}</span> : <span className="coach-muted">frei</span>}</li>)}</ol>
   </section>;

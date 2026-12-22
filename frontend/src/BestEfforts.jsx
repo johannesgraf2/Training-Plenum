@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import Select from './Select';
 import './BestEfforts.css';
 
 const TARGETS = { ride: [[30, '30 Sek.'], [60, '1 Min.'], [180, '3 Min.'], [300, '5 Min.'], [600, '10 Min.'], [1200, '20 Min.'], [3600, '60 Min.']], run: [[400, '400 m'], [1000, '1 km'], [5000, '5 km'], [10000, '10 km'], [21000, '21 km']] };
@@ -41,10 +42,10 @@ export default function BestEfforts({ apiBase, activities, viewedYear, onOpenAct
   const efforts = new Map((ready ? result.payload.efforts : []).map(effort => [effort.target, effort]));
   const any = ready && result.payload.efforts.some(effort => effort.value != null);
   return <section className="best-efforts" aria-label="Persönliche Bestwerte">
-    <div className="best-efforts-heading"><h3>Bestwerte</h3><select aria-label="Zeitraum für Bestwerte" value={period} onChange={event => setPeriod(event.target.value)}>
+    <div className="best-efforts-heading"><h3>Bestwerte</h3><Select aria-label="Zeitraum für Bestwerte" value={period} onChange={event => setPeriod(event.target.value)}>
       {years.map(year => <option key={year} value={year}>{year}</option>)}
       <option value="all">All-Time</option>
-    </select></div>
+    </Select></div>
     <div className="best-efforts-sports" role="group" aria-label="Sportart für Bestwerte">
       {[['ride', 'Radfahren'], ['run', 'Laufen']].map(([key, label]) => <button type="button" key={key} aria-pressed={sport === key} onClick={() => setSport(key)}>{label}</button>)}
     </div>
@@ -56,7 +57,7 @@ export default function BestEfforts({ apiBase, activities, viewedYear, onOpenAct
         {TARGETS[sport].map(([target, label]) => {
           const effort = efforts.get(target);
           const activity = effort?.activity;
-          return <tr key={target}><th scope="row">{label}</th><td className="best-efforts-value">{effortValue(effort?.value, sport)}</td><td>{activity ? <button type="button" className="best-efforts-link" title={activity.title} aria-label={`${label}: ${activity.title} öffnen`} onClick={() => onOpenActivity(activity)}>{new Date(activity.date).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(period === 'all' ? { year: '2-digit' } : {}) })} ↗</button> : '—'}</td></tr>;
+          return <tr key={target}><th scope="row">{label}</th><td className="best-efforts-value">{effortValue(effort?.value, sport)}</td><td>{activity ? <button type="button" className="best-efforts-link" title={activity.title} aria-label={`${label}: ${activity.title} öffnen`} onClick={() => onOpenActivity(activity)}>{new Date(activity.date).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(period === 'all' ? { year: '2-digit' } : {}) })}</button> : '—'}</td></tr>;
         })}
       </tbody></table>
       {!any && <p className="best-efforts-status">{sport === 'ride' ? 'Noch keine ausreichend langen Aufzeichnungen mit Leistungsdaten' : 'Noch keine ausreichend langen Läufe mit Distanzdaten'} {period === 'all' ? 'vorhanden.' : `für ${period}.`}</p>}
