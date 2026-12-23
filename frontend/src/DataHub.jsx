@@ -135,7 +135,8 @@ export default function DataHub({ apiBase, initialView = 'overview', initialSele
   };
 
   const [title, subtitle] = VIEWS[view];
-  return <div className="batch-backdrop" onDragOver={event => event.preventDefault()} onDrop={drop}>
+  return <div className="batch-backdrop" onDragOver={event => event.preventDefault()} onDrop={drop}
+    onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
     <section ref={dialog} className="batch-dialog hub-dialog" role="dialog" aria-modal="true" aria-labelledby="hub-title" onKeyDown={keys}>
       <header className="batch-header">
         <div>
