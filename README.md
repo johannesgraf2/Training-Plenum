@@ -1,13 +1,13 @@
 # Training Plēnum — Training Data Platform
 
 **Deine Trainingsdaten, lokal gespeichert und nachvollziehbar ausgewertet.**
-Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und Laufen. Importiere FIT-Dateien, analysiere Leistung, Puls und Pace, plane strukturierte Workouts (auf Wunsch KI-gestützt) und exportiere sie als FIT-Datei für deinen Garmin. Kein Abo, kein Cloud-Zwang, und die Daten gehören dir. Der optionale KI-Coach plant mit deinem eigenen OpenAI-Key oder über Claude (ohne API-Key) ganze Trainingsblöcke passend zu Ziel und verfügbarer Zeit; übernommen wird nur, was du bestätigst, und deine Rohdaten verlassen nie den Rechner.
+Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und Laufen. Importiere FIT-Dateien, analysiere Leistung, Puls und Pace, plane Routen auf der Karte und strukturierte Workouts (auf Wunsch KI-gestützt) und exportiere beides für deinen Garmin. Kein Abo, kein Cloud-Zwang, und die Daten gehören dir. Der optionale KI-Coach plant mit deinem eigenen OpenAI-Key oder über Claude (ohne API-Key) ganze Trainingsblöcke passend zu Ziel und verfügbarer Zeit; übernommen wird nur, was du bestätigst, und deine Rohdaten verlassen nie den Rechner.
 
 ## Warum Training Plēnum?
 
 | Vorteil | Was das konkret bedeutet |
 |---------|--------------------------|
-| 🔒 **Deine Daten bleiben bei dir** | Läuft auf deinem Rechner, per Windows-Launcher oder Docker. Datenbank und Originaldateien liegen auf deiner Festplatte. Tracks und FIT-Dateien gehen an keinen Kartendienst, die Route wird im Browser gezeichnet. |
+| 🔒 **Deine Daten bleiben bei dir** | Läuft auf deinem Rechner, per Windows-Launcher oder Docker. Datenbank und Originaldateien liegen auf deiner Festplatte. Tracks und FIT-Dateien gehen an keinen Kartendienst, die Route wird im Browser gezeichnet. Nur wenn du selbst eine Route planst, gehen deren Punkte an den [Routendienst von OpenStreetMap](#routen-planen). |
 | 🤖 **KI-Coach, aber du entscheidest** | Optional plant ein KI-Coach ganze Trainingsblöcke und Wochen nach Ziel, verfügbarer Zeit und deinen Check-ins, mit deinem eigenen OpenAI-Key oder ohne API-Key über Claude. Übernommen wird nur, was du bestätigst. Fixierte Einheiten bleiben unangetastet, und Rohdaten verlassen nie den Rechner. |
 | 📚 **Über 500 Workout-Vorlagen** | Mehr als 500 fertige Einheiten für Rad, Lauf und Schwimmen, von Grundlage, Sweetspot und Schwelle bis VO2max, Mikrointervalle und Tests, viele als Steigerung über Block-Start, -Mitte und -Ende. Nach Stichwort, Trainingsart und Blockphase durchsuchbar; Watt- und Pulsziele passen sich an deine FTP und maximale HF an. Eigene Workouts lassen sich als Vorlage dazu speichern. Selbst auswählen oder vom KI-Coach passende Einheiten planen lassen. |
 | 📦 **Umzug von TrainingPeaks oder Garmin Connect in Minuten** | Den entpackten Export als ganzen Ordner per Drag & Drop importieren. FIT, FIT.GZ, GPX und TCX werden nacheinander verarbeitet, Duplikate übersprungen und fehlerhafte Dateien einzeln gemeldet, ohne dass der Import abbricht. |
@@ -38,6 +38,9 @@ Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und
   <tr>
     <td width="50%"><a href="docs/screenshots/kalender.png"><img src="docs/screenshots/kalender.png" alt="Monatskalender mit absolvierten und geplanten Einheiten sowie Wochensummen"></a><br><b>Kalender:</b> absolvierte und geplante Einheiten (gestrichelt), rechts die Wochensummen je Sportart. Geplante Workouts lassen sich per Drag &amp; Drop verschieben.</td>
     <td width="50%"><a href="docs/screenshots/aktivitaeten.png"><img src="docs/screenshots/aktivitaeten.png" alt="Liste aller Aktivitäten nach Kalenderwochen mit Streckenumriss, Verlauf und Belastung"></a><br><b>Aktivitäten:</b> alle Einheiten nach Kalenderwochen mit Streckenumriss, Verlauf und Belastung, filterbar nach Sportart und durchsuchbar.</td>
+  </tr>
+  <tr>
+    <td colspan="2"><a href="docs/screenshots/routen.png"><img src="docs/screenshots/routen.png" alt="Routenplaner mit einer Rundtour auf der OpenStreetMap-Karte, Höhenprofil, Distanz, Zeit und Anstieg"></a><br><b>Routen:</b> Punkte auf die Karte setzen, die Route folgt den Straßen. Die Linie lässt sich greifen und auf eine andere Straße ziehen; Distanz, Zeit, Anstieg und Höhenprofil rechnen mit.</td>
   </tr>
   <tr>
     <td><a href="docs/screenshots/aktivitaet.png"><img src="docs/screenshots/aktivitaet.png" alt="Aktivität mit Karte, Kennzahlen, Verlauf, erkannten Intervallen, Runden und Zeit in Zonen"></a><br><b>Aktivität:</b> Karte, Kennzahlen, der Verlauf ohne Pausen, erkannte Intervalle, Runden und die Zeit in Zonen.</td>
@@ -101,7 +104,23 @@ Ein Klick öffnet die Aktivität:
 
 **Karte:** Die Karte erscheint nur, wenn die Aktivität GPS hat, und basiert auf OpenStreetMap.
 
-Die Route wird in deinem Browser gezeichnet. An OpenStreetMap gehen nur die Anfragen für die Kartenbilder des sichtbaren Ausschnitts, nie deine Tracks oder FIT-Dateien. Für die Karte braucht es daher Internet. Einen anderen Kartendienst kannst du über `REACT_APP_MAP_TILE_URL` einstellen (dann die Quellenangabe in `RouteMap.jsx` anpassen).
+Die Route wird in deinem Browser gezeichnet. An OpenStreetMap gehen nur die Anfragen für die Kartenbilder des sichtbaren Ausschnitts, nie deine Tracks oder FIT-Dateien. Für die Karte braucht es daher Internet. Einen anderen Kartendienst kannst du über `REACT_APP_MAP_TILE_URL` einstellen (dann die Quellenangabe in `mapTiles.js` anpassen).
+
+## Routen planen
+
+Unter **Routen** planst du eigene Strecken auf der OpenStreetMap-Karte:
+
+1. **Route planen** klicken und **Rennrad**, **Gravel** oder **Laufen** wählen.
+2. Auf die Karte klicken: Der erste Klick setzt den Start, jeder weitere den nächsten Punkt. Die Route folgt den Straßen und Wegen dazwischen.
+3. Gefällt dir ein Stück nicht, **zieh die Linie auf eine andere Straße**. Auf dem Handy hältst du sie dafür kurz gedrückt. Alle gesetzten Punkte bleiben, wo sie sind.
+4. **Route speichern** oder **Als GPX herunterladen**.
+
+- **Punkte** lassen sich ebenfalls ziehen. Ein Klick darauf bietet **Löschen** und **Hierher zurück** an (die Route führt noch einmal dorthin). **Zurück zum Start** macht eine Runde daraus, **Umkehren** dreht die Richtung. Jeder Schritt lässt sich zurücknehmen, auch mit Strg+Z bzw. Cmd+Z.
+- **Distanz, geschätzte Zeit, Anstieg, Abstieg und Höhenprofil** rechnen nach jeder Änderung mit. Zeigst du auf eine Stelle im Profil, erscheint sie auf der Karte.
+- **Gravel** hält sich von Verkehr fern und nimmt auch unbefestigte Wege, kann sie aber nicht gezielt bevorzugen. Soll es ein bestimmter Waldweg sein, zieh die Linie dorthin.
+- **Auf den Garmin bringen:** Die GPX-Datei in Garmin Connect (im Web) unter **Strecken** mit **Importieren** hochladen und ans Gerät senden ([Anleitung von Garmin](https://support.garmin.com/en-US/?faq=wKuZXCaZRP4mWPX5aRz5h5)). Oder den Garmin per USB anschließen und sie in den Ordner `GARMIN/NewFiles` kopieren.
+
+**Was geht nach außen?** Die Wege findet der Routendienst des FOSSGIS e. V. (Valhalla), den auch openstreetmap.org nutzt. Er bekommt nur die gesetzten Punkte und die Art der Route, keine Namen und keine Aufzeichnungen. Der Dienst ist kostenlos und verlangt dafür höchstens eine Anfrage pro Sekunde und keine intensive Nutzung ([Regeln](https://routing.openstreetmap.de/about.html)); den Abstand hält Training Plēnum selbst ein. Lieber ein eigener [Valhalla](https://github.com/valhalla/valhalla)-Server? Dessen Adresse in `TRAINHUB_ROUTING_URL` eintragen, zum Beispiel `http://localhost:8002/route`.
 
 ## Bestwerte
 
@@ -288,6 +307,7 @@ Alle Formeln sind offen im Code nachlesbar. Die wichtigsten:
 - **Fitness (CTL):** über 42 Tage gewichteter Durchschnitt der Tagesbelastung: `Fitness heute = Fitness gestern + (Belastung heute − Fitness gestern) / 42`. Belastung ist der Leistungs-TSS einer Radfahrt, sonst ein Puls-TSS: `Stunden × (Puls / Schwellen-HF)² × 100` mit Schwellen-HF = 90 % der HFmax. Einheiten, bei denen der Puls weniger als die halbe Zeit aufgezeichnet wurde, zählen nicht.
 - **Pulszonen (5):** Grenzen bei 60, 70, 80 und 90 % der maximalen Herzfrequenz.
 - **Leistungszonen (7):** Grenzen bei 55, 75, 90, 105, 120 und 150 % der FTP.
+- **Geplante Routen:** Der Anstieg kommt aus den Höhen alle 30 m, über 300 m gemittelt; ein Auf und Ab unter 5 m zählt nicht. Ohne das würde das grobe Höhenmodell aus einer flachen Strecke Hunderte Höhenmeter machen. Die Zeit stammt vom Routendienst, der Steigungen berücksichtigt, umgerechnet auf dein übliches Tempo (Median deiner letzten 20 Einheiten im Freien; bei weniger als drei Einheiten 23 km/h auf dem Rad, 10 km/h beim Laufen).
 - **Lücken:** Fehlende Werte werden nie als Null gezählt. Lücken über 30 Sekunden und Sportwechsel trennen die Daten.
 - **Wochen** beginnen am Montag, Datumsangaben richten sich nach der Zeitzone deines Browsers.
 
@@ -311,7 +331,7 @@ Die Tests nutzen eine temporäre Datenbank und verändern keine eigenen Aktivit�
 
 **Speicherorte:** Datenbank und Uploads liegen standardmäßig in `backend/data` und `backend/uploads`. Mit `DATABASE_URL` und `UPLOAD_FOLDER` lassen sie sich ändern. Beim Start ergänzt das Backend fehlende Tabellen und Spalten, ohne vorhandene Daten zu ersetzen. Persönliche Aufzeichnungen und Datenbanken sind von Git ausgeschlossen.
 
-**Technik:** React 18 (Frontend), Python Flask (Backend), SQLite (Datenbank), fitparse, gpxpy und lxml (Dateien lesen), Garmin FIT SDK (Workout-Export), Docker Compose und Nginx.
+**Technik:** React 18 (Frontend), Python Flask (Backend), SQLite (Datenbank), fitparse, gpxpy und lxml (Dateien lesen), Garmin FIT SDK (Workout-Export), Leaflet mit OpenStreetMap (Karten), Valhalla (Wege für geplante Routen), Docker Compose und Nginx.
 
 **Workout-Export:** `backend/workout_export.py` erzeugt die FIT-Datei mit dem offiziellen [Garmin FIT SDK](https://github.com/garmin/fit-python-sdk). Jede Datei wird vor dem Download erneut eingelesen und auf Schritte, Wiederholungen und Zielwerte geprüft.
 
@@ -331,6 +351,10 @@ Die Tests nutzen eine temporäre Datenbank und verändern keine eigenen Aktivit�
 | GET / POST | `/api/workouts` | Geplante Workouts |
 | PUT / DELETE | `/api/workouts/:id` | Workout ändern oder löschen |
 | POST | `/api/workouts/export` | Workout als Garmin-FIT-Datei |
+| GET / POST | `/api/routes` | Geplante Routen auflisten, eine speichern |
+| GET / PUT / DELETE | `/api/routes/:id` | Eine Route mit Punkten und Wegen öffnen, ändern, löschen |
+| POST | `/api/routes/calculate` | Wege zwischen den Punkten (`points`) für `profile` `road`, `gravel` oder `run` |
+| GET | `/api/routes/start` | Wo die Karte öffnet und das übliche Tempo |
 
 | GET / DELETE | `/api/whoop` | WHOOP-Status; trennen (`?deleteData=1` löscht auch die Daten) |
 | POST | `/api/whoop/token` | Bridge-Token erzeugen oder erneuern (wird nur einmal angezeigt) |
