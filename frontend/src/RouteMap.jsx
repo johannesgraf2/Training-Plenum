@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { fixed, number } from './activityFormat';
 import { Icon } from './icons';
+import { addTiles } from './mapTiles';
 import { buildRoute, nearestPointIndex } from './routeGeometry';
 import './RouteMap.css';
 
@@ -44,16 +45,7 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
     const map = L.map(host.current, { scrollWheelZoom: false, attributionControl: true, ...(phone && { zoomControl: false, zoomSnap: 0.5 }) });
     mapRef.current = map;
     if (!phone) map.zoomControl.setPosition('bottomleft');
-    const tiles = L.tileLayer(process.env.REACT_APP_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
-      maxZoom: 19,
-      keepBuffer: 0,
-      updateWhenIdle: true,
-      // Browser caching and a normal Referer follow the OSM tile usage policy.
-      referrerPolicy: 'strict-origin-when-cross-origin',
-    });
-    tiles.on('tileerror', () => setTileError(true));
-    tiles.addTo(map);
+    const tiles = addTiles(map, () => setTileError(true));
     tilesRef.current = tiles;
     const bounds = L.latLngBounds(route.points.map(point => point.position));
     // On the phone the route stays clear of the round buttons above and the sheet below.

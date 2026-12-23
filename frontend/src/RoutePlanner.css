@@ -1,0 +1,91 @@
+/* Routen: die Liste nutzt die Zeilen der Aktivitäten, der Planer eine Karte mit Höhenprofil und rechts die Zahlen. */
+.routes-grid { display: grid; grid-template-columns: minmax(200px, 1fr) 96px 88px 96px 120px; align-items: center; gap: 20px; }
+.routes-grid > :nth-child(n+2) { text-align: right; white-space: nowrap; }
+.routes-empty { display: grid; justify-items: start; gap: 10px; max-width: 560px; padding: 24px; border: 1px dashed var(--line-strong); border-radius: var(--r-flaeche); }
+.routes-empty > svg { color: var(--accent); }
+.routes-empty h2 { font-size: 18px; }
+.routes-empty p { color: var(--muted); line-height: 1.6; }
+.routes-empty .knopf { margin-top: 6px; }
+.phone .routes-list { padding-top: 0; }
+.phone .routes-list li:first-child .list-row { border-top: 0; }
+@media (max-width: 860px) {
+  .routes-grid { grid-template-columns: minmax(160px, 1fr) 80px 72px 88px; }
+  .routes-grid > :nth-child(5) { display: none; }
+}
+
+.planner { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 320px; height: calc(100vh - var(--kopf)); height: calc(100dvh - var(--kopf)); min-height: 560px; font-size: 14px; }
+.planner :is(button, .scrubber, .planner-pin):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.planner .knopf:disabled { opacity: .5; cursor: default; }
+.planner .knopf.danger { color: var(--danger); }
+.planner-hint { margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.planner-loading { padding: 24px; }
+.planner-loading button, .planner-notes button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* Karte */
+.planner-map { position: relative; min-width: 0; background: var(--tint); }
+.planner-map > .planner-canvas { position: absolute; inset: 0; height: 100%; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.planner-canvas.leaflet-container { font: inherit; }
+.leaflet-dragging .planner-canvas, .planner-canvas.planner-moving, .planner-moving :is(.planner-grab, .planner-pin) { cursor: grabbing; }
+.planner-canvas .planner-grab { cursor: grab; }
+.planner-pin { display: grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; cursor: grab; }
+.planner-pin span { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid #1b1a17; border-radius: 50%; background: #fff; color: #1b1a17; font: 700 11px/1 var(--font-body); }
+.planner-pin:is([data-kind="start"], [data-kind="finish"]) span { width: 26px; height: 26px; border-color: #fff; background: #0b7a37; color: #fff; font-size: 12px; }
+.planner-pin[data-kind="finish"] span { background: #cc2827; }
+.planner-pin:is(:hover, [aria-pressed="true"]) span { box-shadow: 0 0 0 3px #1b1a17; }
+@media (pointer: coarse) { .planner-pin { width: 44px; height: 44px; margin: -22px 0 0 -22px; } }
+
+.planner-tools { position: absolute; top: 12px; left: 12px; z-index: 1; display: flex; gap: 8px; }
+.planner-notes { position: absolute; top: 12px; right: 64px; left: 104px; z-index: 1; display: flex; justify-content: center; pointer-events: none; }
+.planner-notes p { max-width: 480px; min-height: 36px; text-align: center; text-wrap: balance; padding: 7px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface); font-weight: 500; pointer-events: auto; }
+.planner-notes .bad { border-color: var(--danger-line); background: var(--danger-bg); color: var(--danger); }
+/* Most answers come at once; only a longer wait is worth a word. */
+.planner-notes .wait { animation: planner-late .2s .5s both; }
+@keyframes planner-late { from { opacity: 0; } }
+.planner-map > .planner-tiles { top: auto; bottom: 32px; }
+/* Zoom under the button that shows the whole route. */
+.planner-canvas .leaflet-top.leaflet-right { top: 46px; right: 2px; }
+.planner-selection { position: absolute; bottom: 32px; left: 50%; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-flaeche); background: var(--surface); transform: translateX(-50%); }
+.planner-selection strong { margin-right: 4px; font-weight: 600; white-space: nowrap; }
+
+/* Höhenprofil */
+.planner-heights { min-width: 0; min-height: 158px; padding: 10px 20px 8px; border-top: 1px solid var(--line); background: var(--card); }
+.planner-heights > p, .planner-chart-value { color: var(--muted); }
+.planner-chart { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+.planner-chart-value { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
+.planner-chart-value strong { color: var(--ink); font-weight: 600; }
+.planner-chart-plot { position: relative; }
+.planner-chart-ticks { position: relative; height: 18px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.planner-chart-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.planner-chart-ticks span:first-child { transform: none; }
+
+/* Zahlen, Art der Route, Speichern */
+.planner-panel { display: grid; grid-row: 1 / -1; grid-column: 2; align-content: start; gap: 20px; overflow-y: auto; padding: 16px 20px 24px; border-left: 1px solid var(--line); background: var(--surface); }
+.planner-panel .list-sports button { flex: 1; padding: 0 8px; }
+.planner-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; transition: opacity .15s; }
+.planner-figures.waiting { opacity: .45; }
+.planner-figures dt { color: var(--muted); font-size: 13px; }
+.planner-figures dd { font-size: 24px; font-weight: 600; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.planner-figures small { color: var(--muted); font-size: 14px; font-weight: 500; }
+.planner-steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.planner-save { display: grid; gap: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.planner-save label { display: grid; gap: 6px; margin-bottom: 4px; font-size: 13px; font-weight: 500; }
+.planner-error { color: var(--danger); font-size: 13px; line-height: 1.5; }
+.batch-dialog.planner-question { width: min(460px, 100%); }
+.batch-dialog.planner-question:focus { outline: none; }
+.batch-dialog button.danger { color: var(--danger); }
+
+@media (max-width: 1000px) { .planner { grid-template-columns: minmax(0, 1fr) 280px; } }
+
+.planner-phone { display: block; height: auto; min-height: 0; }
+.planner-phone .planner-map { height: calc(100vh - var(--kopf) - 176px); height: calc(100svh - var(--kopf) - 176px); min-height: 300px; }
+.planner-phone .activity-button { width: 44px; height: 44px; }
+.planner-phone .planner-notes { top: 66px; right: 12px; left: 12px; }
+.planner-phone .planner-selection { right: 12px; left: 12px; justify-content: flex-end; transform: none; }
+.planner-phone .planner-selection strong { margin-right: auto; }
+.planner-phone .planner-panel { gap: 18px; overflow: visible; padding: 12px 16px 32px; border-left: 0; }
+.planner-phone .list-sports button { height: 40px; }
+.planner-phone .planner-figures { grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; }
+.planner-phone .planner-figures dd { font-size: 20px; }
+.planner-phone .planner-figures small { font-size: 13px; }
+.planner-phone .planner-heights { min-height: 0; padding: 0; border: 0; background: none; }
+.planner-phone .planner-save .knopf { min-height: 44px; }

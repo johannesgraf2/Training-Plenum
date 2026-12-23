@@ -43,6 +43,11 @@ const PATHS = {
   leiste: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M9.500 5v14" /></>,
   user: <><circle cx="12" cy="8.500" r="3.500" /><path d="M5 20c.8-3.600 3.500-5.500 7-5.500s6.200 1.900 7 5.500" /></>,
   down: <path d="m6 9 6 6 6-6" />,
+  route: <><circle cx="6" cy="18.5" r="2.5" /><circle cx="18" cy="5.5" r="2.5" /><path d="M8.5 18.5H16a3.25 3.25 0 0 0 0-6.5H8a3.25 3.25 0 0 1 0-6.5h7.5" /></>,
+  undo: <path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3" />,
+  redo: <path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h3" />,
+  reverse: <path d="M7 4v16m0 0-3.5-3.5M7 20l3.5-3.5M17 20V4m0 0-3.5 3.5M17 4l3.5 3.5" />,
+  loop: <path d="M19 12a7 7 0 1 1-2.5-5.4M17 3v4h-4" />,
 };
 
 export function Icon({ name, size = 18, label, className }) {

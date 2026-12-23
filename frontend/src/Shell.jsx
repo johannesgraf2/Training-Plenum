@@ -3,7 +3,7 @@ import { Icon } from './icons';
 import { sportColor, sportLabels } from './sports';
 import './Shell.css';
 
-const NAV = [['home', 'Startseite', 'home'], ['calendar', 'Kalender', 'calendar'], ['activities', 'Aktivitäten', 'list'], ['dashboard', 'Dashboard', 'chart'], ['coach', 'AI Coach', 'coach']];
+const NAV = [['home', 'Startseite', 'home'], ['calendar', 'Kalender', 'calendar'], ['activities', 'Aktivitäten', 'list'], ['routes', 'Routen', 'route'], ['dashboard', 'Dashboard', 'chart'], ['coach', 'AI Coach', 'coach']];
 const remoteName = ai => (ai ? 'Claude & Fernzugriff' : 'Fernzugriff');
 const shortDay = date => new Date(date).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
 const hm = minutes => { const total = Math.round(minutes || 0); return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')} h`; };

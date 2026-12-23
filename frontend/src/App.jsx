@@ -22,6 +22,7 @@ import './Calendar.css';
 import { collectDroppedFiles } from './importQueue';
 import { sportColor, sportLabels } from './sports';
 import RemoteAccess from './RemoteAccess';
+import Routes from './Routes';
 import { resolveApiBase } from './apiBase';
 import './App.css';
 
@@ -111,7 +112,7 @@ const fmt = {
 
 
 const NARROW_KEY = 'trainhub-sidebar-narrow';
-const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', activities: 'Aktivitäten', dashboard: 'Dashboard', coach: 'AI Coach' };
+const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', activities: 'Aktivitäten', routes: 'Routen', dashboard: 'Dashboard', coach: 'AI Coach' };
 
 // ─── MAIN APP ───
 export default function App() {
@@ -144,6 +145,12 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const listVisible = page === 'activities' && !selected;
   const listPlace = useRef(0);
+  // The routes stay mounted, too: a route that is not saved yet waits while other pages are open.
+  const [routesOpened, setRoutesOpened] = useState(false);
+  const [route, setRoute] = useState(null);
+  const [routeLeave, setRouteLeave] = useState(0);
+  const routesVisible = page === 'routes' && !selected;
+  const openRoute = useCallback(row => setRoute(row && { key: row.key || `${row.id || 'new'}-${Date.now()}`, id: row.id || null, name: row.name || '' }), []);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const [narrow, setNarrowState] = useState(() => { try { return window.localStorage.getItem(NARROW_KEY) === '1'; } catch { return false; } });
@@ -327,6 +334,7 @@ export default function App() {
     }
   };
   useEffect(() => { if (listVisible) { setListOpened(true); window.scrollTo(0, listPlace.current); } }, [listVisible]);
+  useEffect(() => { if (routesVisible) setRoutesOpened(true); }, [routesVisible]);
   const position = selected ? activities.findIndex(activity => activity.id === selected.id) : -1;
   const step = offset => { const next = position < 0 ? null : activities[position + offset]; return next ? () => openActivity(next) : null; };
   useEffect(() => { if (coachVisible) { setCoachOpened(true); setCoachDone(false); } }, [coachVisible]);
@@ -346,7 +354,11 @@ export default function App() {
     setCoachTab(t => ({ tab: 'settings', section, version: t.version + 1 })); setPage('coach'); setSelected(null); window.location.hash = '';
   };
 
-  const openPage = id => { listPlace.current = 0; setPage(id); setSelected(null); window.location.hash = ''; window.scrollTo(0, 0); };
+  const openPage = id => {
+    // "Routen" once more leads from the open route back to the list.
+    if (id === 'routes' && routesVisible && route) { setRouteLeave(v => v + 1); return; }
+    listPlace.current = 0; setPage(id); setSelected(null); window.location.hash = ''; window.scrollTo(0, 0);
+  };
 
   const todayStr = new Date().toDateString();
 
@@ -522,9 +534,11 @@ export default function App() {
         onPage={openPage}
         onOpenActivity={openActivity} onOpenHub={openHub} onOpenWhoop={() => setShowWhoop(true)} onOpenRemote={() => setShowRemote(true)} />
       <div className="app-rahmen">
-      {!(phone && selected) && <Topbar onMenu={() => setMenuOpen(true)} title={selected ? selected.title : PAGE_TITLES[page]} parent={selected ? PAGE_TITLES[page] : null}
-        onParent={() => { setSelected(null); window.location.hash = ''; }}>
+      {!(phone && selected) && <Topbar onMenu={() => setMenuOpen(true)} title={selected ? selected.title : routesVisible && route ? route.name || 'Neue Route' : PAGE_TITLES[page]}
+        parent={selected || (routesVisible && route) ? PAGE_TITLES[page] : null}
+        onParent={() => { if (selected) { setSelected(null); window.location.hash = ''; } else setRouteLeave(v => v + 1); }}>
         {!selected && (page === 'home' || page === 'calendar') && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
+        {routesVisible && !route && <button type="button" className="knopf haupt" aria-label="Route planen" onClick={() => openRoute({})}><Icon name="plus" size={16} /><span>Route planen</span></button>}
         {!selected && page === 'dashboard' && <button type="button" className="knopf" onClick={() => openHub()}><Icon name="activity" size={16} /><span>Daten importieren</span></button>}
         {listVisible && phone && !!activities.length && <button type="button" className="icon-knopf" aria-label="Suchen" aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={20} /></button>}
         <UserMenu apiBase={API} user={user}
@@ -539,7 +553,7 @@ export default function App() {
         <button type="button" onClick={() => openHub('garmin')}>Garmin Connect verbinden</button>
         <button type="button" onClick={() => openHub('usb')}>Garmin per USB</button>
         <button type="button" onClick={() => openHub('files')}>Dateien importieren</button></p>}
-      <main className={`app-main${page === 'calendar' && !selected ? ' app-main-wide' : ''}`}>
+      <main className={`app-main${(page === 'calendar' && !selected) || (routesVisible && route) ? ' app-main-wide' : ''}`}>
         {selected ? (
           <div className={`activity-page${phone ? ' activity-page-phone' : ''}`}>
             <ActivityDetail key={selected.id} activity={selected} apiBase={API} phone={phone} onDelete={deleteActivity} onPrevious={step(1)} onNext={step(-1)}
@@ -654,6 +668,9 @@ export default function App() {
         ) : null}
         {listOpened && <div hidden={!listVisible}>
           <ActivityList apiBase={API} activities={activities} loading={loading} user={user} phone={phone} searching={searching} onOpenActivity={openActivity} />
+        </div>}
+        {routesOpened && <div hidden={!routesVisible}>
+          <Routes apiBase={API} phone={phone} visible={routesVisible} open={route} leaveRequest={routeLeave} onOpen={openRoute} onToast={showToast} />
         </div>}
         {ai && coachOpened && <div hidden={!coachVisible}>
           <AICoach initialTab={coachTab.tab} initialSection={coachTab.section} tabVersion={coachTab.version} adjustVersion={coachAdjust} todayVersion={todayVersion}

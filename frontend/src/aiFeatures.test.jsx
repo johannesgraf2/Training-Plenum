@@ -44,7 +44,7 @@ const aiText = /AI Coach|Check-in|Claude|\bKI\b/;
 test('with AI features off the app never mentions or asks the coach', async () => {
   user.aiEnabled = false;
   await render();
-  expect(nav()).toEqual(['Startseite', 'Kalender', 'Aktivitäten', 'Dashboard']);
+  expect(nav()).toEqual(['Startseite', 'Kalender', 'Aktivitäten', 'Routen', 'Dashboard']);
   expect(container.textContent).not.toMatch(aiText);
   expect(container.querySelector('[role="dialog"]')).toBeNull();
   expect(paths).not.toContain('/api/coach/today');
