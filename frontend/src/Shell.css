@@ -33,7 +33,7 @@ button.leiste-titel:hover { color: var(--ink); }
 .pfad { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; font-size: 14px; color: var(--muted); }
 .pfad svg { flex-shrink: 0; }
 .pfad strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--ink); }
-.pfad button { padding: 0; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
+.pfad button { margin: -12px -8px; padding: 12px 8px; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
 .pfad button:hover { color: var(--ink); }
 .kopf-ende { display: flex; align-items: center; gap: 8px; }
 

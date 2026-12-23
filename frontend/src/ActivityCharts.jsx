@@ -48,8 +48,8 @@ export function LanePlot({ lane, series, height }) {
   </div>;
 }
 
-/** The area over the curves that picks a moment, by pointer or arrow keys, with one line through all of them. */
-export function Scrubber({ series, index, onIndex, text }) {
+/** The area over the curves that picks a moment (or the place `label` names), by pointer or arrow keys, with one line through all of them. */
+export function Scrubber({ series, index, onIndex, text, label = 'Zeitpunkt im Verlauf' }) {
   const { points, total } = series;
   const pick = event => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -62,7 +62,7 @@ export function Scrubber({ series, index, onIndex, text }) {
     onIndex(Math.max(0, Math.min(points.length - 1, (index ?? 0) + step)));
   };
   const at = index == null ? 0 : points[index].at;
-  return <div className="scrubber" role="slider" tabIndex="0" aria-label="Zeitpunkt im Verlauf" aria-valuemin="0" aria-valuemax={Math.round(total)} aria-valuenow={Math.round(at)} aria-valuetext={text}
+  return <div className="scrubber" role="slider" tabIndex="0" aria-label={label} aria-valuemin="0" aria-valuemax={Math.round(total)} aria-valuenow={Math.round(at)} aria-valuetext={text}
     onPointerMove={pick} onPointerDown={pick} onKeyDown={key}>
     {index != null && <i style={{ left: `${x(at, total) / PLOT * 100}%` }} />}
   </div>;

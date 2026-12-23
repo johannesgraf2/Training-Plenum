@@ -39,6 +39,8 @@ services:
       # nginx serves page and API together on port 80: `tailscale serve --bg 80` on the host.
       - TRAINHUB_APP_PORT=80
       - TRAINHUB_CLAUDE_HOST=0.0.0.0
+      # Ways for planned routes come from the free routing server of FOSSGIS (at most one request per second); your own Valhalla server instead:
+      # - TRAINHUB_ROUTING_URL=http://valhalla:8002/route
       # The container has no tailscale CLI: enter this machine's tailnet address (with :8443 for Claude's apps).
       # - TRAINHUB_REMOTE_URL=https://rechner.tailXXXX.ts.net,https://rechner.tailXXXX.ts.net:8443
 
