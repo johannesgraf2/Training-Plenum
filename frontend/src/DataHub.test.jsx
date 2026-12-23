@@ -95,6 +95,14 @@ test('a manual entry is saved with date and time and then opened', async () => {
   expect(onOpen).toHaveBeenCalledWith('manual-1');
 });
 
+test('pressing the backdrop closes the dialog, pressing inside keeps it open', async () => {
+  await render();
+  await act(async () => Simulate.mouseDown(host.querySelector('#hub-title')));
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => Simulate.mouseDown(host.querySelector('.batch-backdrop')));
+  expect(onClose).toHaveBeenCalledWith(false);
+});
+
 test('closing reports whether new activities arrived', async () => {
   await render();
   await act(async () => Simulate.keyDown(host.querySelector('[role="dialog"]'), { key: 'Escape' }));
