@@ -263,6 +263,8 @@ Danach im Browser öffnen:
 - App: http://localhost:3000
 - API: http://localhost:5000/api/health
 
+Mit `docker-compose up -d --build` laufen die Container im Hintergrund. Sie starten nach einem Neustart des Rechners von selbst wieder, sobald Docker läuft. Dafür muss Docker beim Anmelden starten. Wer sie mit `docker-compose stop` anhält, startet sie wieder von Hand.
+
 ### Ohne Docker (Linux/macOS)
 
 ```bash
