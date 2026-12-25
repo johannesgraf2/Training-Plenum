@@ -256,3 +256,46 @@ test('the editor can open straight in the template library to swap a session', (
   render({ startInLibrary: true });
   expect(container.querySelector('input[aria-label="Vorlagen durchsuchen"]')).not.toBeNull();
 });
+
+test('the mobile editor follows the visible viewport and closes without focusing a text field', () => {
+  const viewport = Object.assign(new EventTarget(), { height: 655, offsetTop: 0, scale: 1 });
+  const previousViewport = window.visualViewport;
+  const previousMatchMedia = window.matchMedia;
+  const onClose = jest.fn();
+  window.visualViewport = viewport;
+  window.matchMedia = () => ({ matches: true });
+  try {
+    render({ initial: { ...exampleWorkout('2026-09-24'), id: 'old' }, onClose });
+    const close = container.querySelector('[aria-label="Workout-Editor schließen"]');
+    const backdrop = container.querySelector('.workout-backdrop');
+    expect(document.activeElement).toBe(close);
+    expect(backdrop.style.height).toBe('655px');
+    viewport.height = 310;
+    viewport.dispatchEvent(new Event('resize'));
+    viewport.offsetTop = 90;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(backdrop.style.height).toBe('310px');
+    expect(backdrop.style.top).toBe('90px');
+    act(() => close.click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => root.render(null));
+    viewport.height = 655;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(backdrop.style.height).toBe('310px');
+  } finally {
+    window.visualViewport = previousViewport;
+    window.matchMedia = previousMatchMedia;
+  }
+});
+
+test('closing from the library exposes the discard prompt for an edited workout', async () => {
+  const onClose = jest.fn();
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => [] }));
+  render({ onClose });
+  edit('Workout-Hinweis', 'Trinken');
+  await act(async () => button('Vorlagen-Bibliothek').click());
+  act(() => container.querySelector('[aria-label="Workout-Editor schließen"]').click());
+  expect(onClose).not.toHaveBeenCalled();
+  act(() => button('Weiter bearbeiten').click());
+  expect(container.querySelector('[aria-label="Workout-Hinweis"]').value).toBe('Trinken');
+});

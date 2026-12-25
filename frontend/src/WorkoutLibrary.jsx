@@ -44,7 +44,11 @@ export default function WorkoutLibrary({ apiBase = '', sport: initialSport, date
   const [custom, setCustom] = useState([]);
   const [customError, setCustomError] = useState('');
   const searchRef = useRef(null);
-  useEffect(() => { searchRef.current?.focus(); }, []);
+  const backRef = useRef(null);
+  useEffect(() => {
+    const touch = window.matchMedia?.('(pointer: coarse), (max-width: 700px)').matches;
+    (touch ? backRef : searchRef).current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     let active = true;
     (async () => {
@@ -85,7 +89,7 @@ export default function WorkoutLibrary({ apiBase = '', sport: initialSport, date
     <div className="library-header">
       <div><h3>{workoutLibrary.length} Beispiel-Einheiten{custom.length > 0 && ` · ${custom.length} eigene`}</h3><span className="workout-eyebrow">Vorlagen-Bibliothek</span>
         <p>Nach Tags oder Blockphase filtern. Progressionen zeigen Start, Mitte und Ende eines Trainingsblocks. Die Vorlage ersetzt den aktuellen Ablauf, alle Werte bleiben anpassbar.</p></div>
-      <button type="button" onClick={onClose}>Zurück zum Workout</button>
+      <button type="button" ref={backRef} onClick={onClose}>Zurück zum Workout</button>
     </div>
     <div className="library-controls">
       <label className="library-search">Suchen<input ref={searchRef} type="search" aria-label="Vorlagen durchsuchen" value={query} placeholder="z. B. vo2max, threshold, base, 4x4, Block-Ende" onChange={e => setQuery(e.target.value)} /></label>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { DateField } from './OnboardingUI';
 import Select from './Select';
@@ -59,21 +59,57 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
   const libraryButtonRef = useRef(null);
   const libraryOpenRef = useRef(false);
   libraryOpenRef.current = libraryOpen;
+  const backdropRef = useRef(null);
   const dialogRef = useRef(null);
+  const closeButtonRef = useRef(null);
   const nameRef = useRef(null);
   const stepRefs = useRef({});
   const dirty = JSON.stringify(draft) !== savedSnapshot;
-  const close = () => { if (!busy) dirty ? setConfirm('close') : onClose(); };
+  const close = () => {
+    if (busy) return;
+    if (!dirty) return onClose();
+    setLibraryOpen(false);
+    setConfirm('close');
+  };
   const closeRef = useRef(close);
   closeRef.current = close;
   const closeLibrary = () => { setLibraryOpen(false); setTimeout(() => libraryButtonRef.current?.focus()); };
   const closeLibraryRef = useRef(closeLibrary);
   closeLibraryRef.current = closeLibrary;
+  useLayoutEffect(() => {
+    // The iOS keyboard can shrink and pan the visible area without changing 100dvh.
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const backdrop = backdropRef.current;
+    const fitViewport = event => {
+      if (viewport.scale !== 1) {
+        backdrop.style.removeProperty('height');
+        backdrop.style.removeProperty('top');
+        return;
+      }
+      backdrop.style.height = `${viewport.height}px`;
+      backdrop.style.top = `${viewport.offsetTop}px`;
+      const field = document.activeElement;
+      if (event?.type === 'resize' && backdrop.contains(field) && field.matches('input, textarea')) {
+        field.scrollIntoView?.({ block: 'nearest' });
+      }
+    };
+    fitViewport();
+    viewport.addEventListener('resize', fitViewport);
+    viewport.addEventListener('scroll', fitViewport);
+    return () => {
+      viewport.removeEventListener('resize', fitViewport);
+      viewport.removeEventListener('scroll', fitViewport);
+    };
+  }, []);
   useEffect(() => {
     const previousFocus = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    nameRef.current?.focus();
+    if (nameRef.current) {
+      const touch = window.matchMedia?.('(pointer: coarse), (max-width: 700px)').matches;
+      (touch ? closeButtonRef : nameRef).current?.focus({ preventScroll: true });
+    }
     const keydown = event => {
       if (event.key === 'Escape') { event.preventDefault(); libraryOpenRef.current ? closeLibraryRef.current() : closeRef.current(); }
       if (event.key !== 'Tab') return;
@@ -140,10 +176,10 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
     finally { setBusy(''); }
   }
 
-  return <div className="workout-backdrop">
+  return <div className="workout-backdrop" ref={backdropRef}>
     <section className="workout-dialog" role="dialog" aria-modal="true" aria-labelledby="workout-editor-title" ref={dialogRef}>
-      <header className="workout-header"><div><h2 id="workout-editor-title">{recordId ? 'Workout bearbeiten' : 'Workout hinzufügen'}</h2><p>{recordId ? 'Ablauf, Ziele und Hinweis ändern.' : 'Ablauf aus Vorlage oder Schritt für Schritt.'}</p></div><button type="button" className="icon-knopf" onClick={close} disabled={!!busy} aria-label="Workout-Editor schließen"><Icon name="close" size={16} /></button></header>
-      {libraryOpen ? <div className="workout-body workout-library-body"><WorkoutLibrary apiBase={apiBase} sport={draft.sport} date={draft.date} ftp={ftp} maxHr={maxHr} onClose={closeLibrary}
+      <header className="workout-header"><div><h2 id="workout-editor-title">{recordId ? 'Workout bearbeiten' : 'Workout hinzufügen'}</h2><p>{recordId ? 'Ablauf, Ziele und Hinweis ändern.' : 'Ablauf aus Vorlage oder Schritt für Schritt.'}</p></div><button type="button" ref={closeButtonRef} className="icon-knopf" onClick={close} disabled={!!busy} aria-label="Workout-Editor schließen"><Icon name="close" size={20} /></button></header>
+      {libraryOpen ? <div key="library" className="workout-body workout-library-body"><WorkoutLibrary apiBase={apiBase} sport={draft.sport} date={draft.date} ftp={ftp} maxHr={maxHr} onClose={closeLibrary}
         onApply={workout => { setSelectedPath(null); change(toDraft(workout)); closeLibrary(); }} /></div> : <div className="workout-body">
         <fieldset className="workout-setup" disabled={!!busy}><div className="workout-basics"><label className="workout-name">Workout-Name<input ref={nameRef} value={draft.name} placeholder="z. B. Intervalle am Dienstag" maxLength={80} onChange={e => change({ ...draft, name: e.target.value })} /></label>
             <label>Sportart<Select aria-label="Workout-Sportart" value={draft.sport} onChange={e => change({ ...draft, sport: e.target.value })}><option value="run">Laufen</option><option value="ride">Radfahren</option><option value="swim">Schwimmen</option></Select></label>
@@ -197,13 +233,14 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
         </aside>
       </div>}
       {!libraryOpen && <footer className="workout-footer">
-        {error && <p className="workout-error" role="alert">{error}</p>}
-        {status && <p className="workout-success" role="status">{status}</p>}
+        {!confirm && error && <p className="workout-error" role="alert">{error}</p>}
+        {!confirm && status && <p className="workout-success" role="status">{status}</p>}
         {confirm && <div className="workout-confirm" role="alert"><span>{confirm === 'delete' ? 'Dieses geplante Workout löschen?' : 'Ungespeicherte Änderungen verwerfen?'}</span><button disabled={!!busy} onClick={() => setConfirm('')}>Weiter bearbeiten</button><button disabled={!!busy} onClick={() => confirm === 'delete' ? remove() : confirm === 'import' ? onImport() : onClose()}>{confirm === 'delete' ? 'Workout löschen' : 'Verwerfen'}</button></div>}
         <div className="workout-footer-actions"><span className="workout-save-state">{busy ? busy === 'export' ? 'FIT-Datei wird erstellt und geprüft …' : busy === 'template' ? 'Vorlage wird gespeichert …' : 'Wird gespeichert …' : dirty ? 'Ungespeicherte Änderungen' : recordId ? 'Gespeichertes Workout' : 'Neues Workout'}</span>
-          {recordId && <button className="workout-delete" disabled={!!busy} onClick={() => setConfirm('delete')}>Löschen</button>}
-          <button disabled={!!busy} onClick={() => request('template')} title="Speichert den Ablauf ohne Datum unter „Meine Vorlagen“ in der Vorlagen-Bibliothek">Als Vorlage speichern</button>
-          <button disabled={!!busy} onClick={() => request('export')}><Icon name="download" size={16} />Garmin FIT herunterladen</button><button className="workout-primary" disabled={!!busy} onClick={() => request('save')}>Workout speichern</button>
+          {recordId && <button className="workout-delete" disabled={!!busy} onClick={() => setConfirm('delete')} aria-label="Löschen"><Icon name="trash" className="workout-compact" /><span className="workout-full">Löschen</span></button>}
+          <button disabled={!!busy} onClick={() => request('template')} aria-label="Als Vorlage speichern" title="Speichert den Ablauf ohne Datum unter „Meine Vorlagen“ in der Vorlagen-Bibliothek"><span>Als Vorlage<span className="workout-full"> speichern</span></span></button>
+          <button disabled={!!busy} onClick={() => request('export')} aria-label="Garmin FIT herunterladen"><Icon name="download" size={16} /><span><span className="workout-full">Garmin </span>FIT<span className="workout-full"> herunterladen</span></span></button>
+          <button className="workout-primary" disabled={!!busy} onClick={() => request('save')} aria-label="Workout speichern"><span><span className="workout-full">Workout </span>speichern</span></button>
         </div>
       </footer>}
     </section>
