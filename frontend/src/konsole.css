@@ -167,20 +167,6 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
 .best-efforts th, .best-efforts td { height: 34px; padding: 0; }
 .best-efforts-value { font-size: 14px; font-weight: 500; }
 
-/* Kalender */
-.calendar-toolbar { gap: 8px; padding: 12px 24px; }
-.calendar-toolbar h2 { margin-right: 8px; font-size: 24px; }
-.calendar-nav button { min-width: 32px; }
-.calendar-nav button:has(svg) { padding: 0 7px; }
-.calendar-head { border-bottom-color: var(--line); }
-.calendar-head > div { padding: 0 10px; line-height: 34px; }
-.calendar-planned-workout strong, .calendar-activity-title { font-size: 13px; font-weight: 500; hyphens: auto; overflow-wrap: break-word; }
-.calendar-add-workout { width: 24px; height: 24px; border-radius: var(--r-innen); background: var(--surface); }
-.calendar-add-workout:hover { background: var(--hover); border-color: var(--line-strong); color: var(--ink); }
-.calendar-day.today { background: var(--surface); }
-.calendar-day.today .calendar-day-number { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; margin: 1px 0; padding: 0 6px; border-radius: var(--r-innen); background: var(--accent); color: var(--on-accent); font-size: 13px; }
-.calendar-readiness { font-weight: 500; }
-
 /* Dashboard */
 .dashboard-page { padding: 24px 0 56px; }
 .analysis-heading { margin: 0 0 16px; }

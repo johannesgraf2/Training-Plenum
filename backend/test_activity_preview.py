@@ -9,6 +9,18 @@ def coordinates(path):
 
 
 class PreviewTests(unittest.TestCase):
+    def test_calendar_profile_is_separate_from_the_effort_curve(self):
+        points = [{'time': t, 'elevation': t - 10, 'power': 180} for t in range(120)]
+        result = preview(points, 'ride')
+        self.assertEqual(result['curve']['key'], 'power')
+        self.assertEqual(len(result['elevationProfile']), POINTS)
+        self.assertEqual(result['elevationProfile'][0], -9.5)
+        self.assertEqual(result['elevationProfile'][-1], 108.5)
+
+    def test_no_profile_from_missing_or_invalid_heights(self):
+        points = [{'time': t, 'elevation': h, 'hr': 130} for t, h in enumerate([20, None, math.nan, True])]
+        self.assertNotIn('elevationProfile', preview(points, 'run'))
+
     def test_a_pause_leaves_no_hole_in_the_curve(self):
         ride = [{'time': t, 'power': 100} for t in range(600)] + [{'time': 4200 + t, 'power': 300} for t in range(600)]
         result = curve(ride, 'ride')

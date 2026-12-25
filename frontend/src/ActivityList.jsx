@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import './ActivityList.css';
+import useActivityPreviews from './useActivityPreviews';
 import { PLOT, axis, linePath, powerBars } from './activityChart';
 import { averageSpeed, fixed, hours, number, speedStyle, timerSeconds } from './activityFormat';
 import { Icon } from './icons';
@@ -7,7 +8,6 @@ import { sportColor, sportLabels } from './sports';
 import { localDate } from './workoutModel';
 
 const WEEKS = 8;
-const BATCH = 40;
 const ORDER = ['ride', 'run', 'swim'];
 const total = (list, read) => list.reduce((sum, item) => sum + (read(item) || 0), 0);
 const mondayKey = date => { const day = new Date(date); return localDate(new Date(day.getFullYear(), day.getMonth(), day.getDate() - (day.getDay() + 6) % 7)); };
@@ -58,11 +58,6 @@ export default function ActivityList({ apiBase, activities, loading, user, phone
   const [sport, setSport] = useState('all');
   const [query, setQuery] = useState('');
   const [weeks, setWeeks] = useState(WEEKS);
-  // Load and zone colours depend on FTP and HFmax; changed values fetch the previews again.
-  const stamp = `${user?.ftp}|${user?.maxHr}`;
-  const [loaded, setLoaded] = useState({ stamp, previews: {} });
-  const previews = loaded.stamp === stamp ? loaded.previews : {};
-
   const sports = useMemo(() => {
     const present = [...new Set(activities.map(a => a.sport))];
     return [...ORDER.filter(id => present.includes(id)), ...present.filter(id => !ORDER.includes(id))];
@@ -77,15 +72,7 @@ export default function ActivityList({ apiBase, activities, loading, user, phone
   }, [found]);
   const shown = groups.slice(0, weeks);
 
-  const wanted = shown.flatMap(([, list]) => list).map(a => a.id).filter(id => !(id in previews)).slice(0, BATCH).join(',');
-  useEffect(() => {
-    if (!wanted) return undefined;
-    let active = true;
-    const store = data => { if (active) setLoaded(current => ({ stamp, previews: { ...(current.stamp === stamp ? current.previews : {}), ...Object.fromEntries(wanted.split(',').map(id => [id, data[id] || null])) } })); };
-    // Without previews the list still shows every stored value.
-    fetch(`${apiBase}/api/activities/previews?ids=${encodeURIComponent(wanted)}`).then(response => (response.ok ? response.json() : {})).then(store, () => store({}));
-    return () => { active = false; };
-  }, [apiBase, wanted, stamp]);
+  const previews = useActivityPreviews(apiBase, shown.flatMap(([, list]) => list), user);
 
   const year = new Date().getFullYear();
   const thisYear = found.filter(a => new Date(a.date).getFullYear() === year);

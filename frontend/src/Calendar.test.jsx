@@ -8,17 +8,20 @@ import { changeField, dateInput, openOptions } from './testControls';
 jest.mock('./Dashboard', () => () => null);
 jest.mock('./BestEfforts', () => () => null);
 
-let container, root, originalFetch, saved, whoopDays;
+let container, root, originalFetch, saved, whoopDays, activities, previews;
 beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-01-31T12:00:00'));
+  window.localStorage.removeItem('trainhub-calendar-profiles');
   global.IS_REACT_ACT_ENVIRONMENT = true;
   window.location.hash = '';
   container = document.createElement('div'); document.body.appendChild(container);
   root = createRoot(container); originalFetch = global.fetch; saved = []; whoopDays = [];
+  activities = []; previews = {};
   global.fetch = jest.fn(async (url, options = {}) => {
     const path = url.replace('http://localhost:5000', '');
-    if (path === '/api/activities') return { ok: true, json: async () => [] };
+    if (path === '/api/activities') return { ok: true, json: async () => activities };
+    if (path.startsWith('/api/activities/previews?')) return { ok: true, json: async () => previews };
     if (path === '/api/whoop') return { ok: true, json: async () => ({ connected: true, analytics: { computedAt: 'x', latest: whoopDays[0] || null } }) };
     if (path.startsWith('/api/whoop/days?')) return { ok: true, json: async () => ({ days: whoopDays }) };
     if (path === '/api/workouts' && options.method === 'POST') {
@@ -44,7 +47,118 @@ afterEach(() => {
 const button = text => [...container.querySelectorAll('button')].find(b => b.textContent === text);
 const day = date => container.querySelector(`.calendar-day[data-date="${date}"]`);
 const click = element => act(() => element.click());
-const renderCalendar = async () => { await act(async () => root.render(<App />)); click(button('Kalender')); };
+const renderCalendar = async () => { await act(async () => root.render(<App />)); await act(async () => button('Kalender').click()); };
+
+test('recorded rides lead the day and week, with elevation only from visible recordings', async () => {
+  const date = '2026-01-27';
+  saved = [{ ...newWorkout(date), id: 'sprints', name: 'Grundlage mit Sprints 12×6 s' }];
+  activities = [
+    { id: 'next', date: '2026-02-01T10:00:00', title: 'Ausfahrt', sport: 'ride', duration: 120 },
+    { id: 'b', date: '2026-01-29T11:00:00', title: 'Ausfahrt', sport: 'ride', duration: 112 + 58 / 60, distance: 48.28 },
+    { id: 'a', date: date + 'T09:00:00', title: 'Morgenrunde', sport: 'ride', duration: 130, timerSeconds: 6909, distance: 47.99, hrAvg: 149 },
+  ];
+  previews = { a: { elevationProfile: [40, 100, 50] }, b: { curve: { key: 'hr', values: [100, 130] } } };
+  await renderCalendar();
+  expect(container.querySelector('.kopfleiste .calendar-toolbar h2').textContent).toBe('Januar 2026');
+  const requests = global.fetch.mock.calls.filter(([url]) => url.includes('/activities/previews?'));
+  expect(requests).toHaveLength(1);
+  expect(new URL(requests[0][0]).searchParams.get('ids')).toBe('a,b');
+  const ride = day(date).querySelector('.calendar-activity');
+  expect(ride.querySelector('strong').textContent).toBe('1:55 h');
+  expect(ride.textContent).toContain('47,99 km');
+  expect(ride.textContent).toContain('Ø 149 bpm');
+  expect(ride.querySelector('.calendar-profile path').getAttribute('d')).toMatch(/^M.*Z$/);
+  expect(day('2026-01-29').querySelector('.calendar-profile')).toBeNull();
+  expect(ride.nextElementSibling.textContent).toBe('Sprints · 30 min');
+  expect(ride.nextElementSibling.title).toContain(saved[0].name);
+  const summary = ride.closest('.calendar-week').querySelector('.calendar-summary');
+  expect(summary.firstElementChild.querySelector('summary').textContent).toBe('Trainiert3:48 h96,3 km · 2 Fahrten');
+  expect(summary.querySelector('.calendar-summary-planned summary').textContent).toBe('Geplant0:30 h');
+});
+
+test('the profile toggle filters cached charts and loads just the current Monday–Sunday week across months', async () => {
+  activities = ['2026-01-25', '2026-01-26', '2026-02-01', '2026-02-02'].map(id =>
+    ({ id, date: id + 'T09:00:00', sport: 'ride', duration: 60, hrAvg: 140 }));
+  previews = Object.fromEntries(activities.map(({ id }) => [id, { elevationProfile: [40, 100, 50] }]));
+  const charts = () => [...container.querySelectorAll('.calendar-profile')].map(chart => chart.closest('.calendar-day').dataset.date);
+  const requests = () => global.fetch.mock.calls.filter(([url]) => url.includes('/activities/previews?'))
+    .map(([url]) => new URL(url).searchParams.get('ids'));
+  await renderCalendar();
+  expect(container.querySelector('.calendar-profiles').nextElementSibling).toBe(button('Workout planen'));
+  expect(button('Alle Wochen').getAttribute('aria-pressed')).toBe('true');
+  expect(charts()).toEqual(['2026-01-25', '2026-01-26']);
+
+  click(button('Aktuelle Woche'));
+  expect(charts()).toEqual(['2026-01-26']);
+  expect(day('2026-01-25').textContent).toContain('Ø 140 bpm');
+  await act(async () => container.querySelector('[aria-label="Nächster Monat"]').click());
+  expect(charts()).toEqual(['2026-02-01']);
+  expect(requests()).toEqual(['2026-01-25,2026-01-26', '2026-02-01']);
+
+  click(button('Aus'));
+  expect(charts()).toEqual([]);
+  act(() => root.unmount()); root = createRoot(container);
+  await renderCalendar();
+  expect(button('Aus').getAttribute('aria-pressed')).toBe('true');
+  expect(charts()).toEqual([]);
+  expect(requests()).toHaveLength(2);
+  await act(async () => button('Alle Wochen').click());
+  expect(charts()).toEqual(['2026-01-25', '2026-01-26']);
+});
+
+test('mixed activities retain their own values and an unrelated plan keeps its sport', async () => {
+  const date = '2026-01-30';
+  saved = [{ ...newWorkout(date), sport: 'swim', id: 'pool', name: 'Technik' }];
+  activities = ['ride', 'run'].map(sport => ({ id: sport, title: sport, date: date + 'T12:00:00', sport, duration: 30 }));
+  await renderCalendar();
+  const cell = day(date);
+  expect(cell.querySelectorAll('.calendar-activity')).toHaveLength(2);
+  expect(cell.querySelector('.calendar-distance')).toBeNull();
+  expect(cell.querySelector('.calendar-plan-heading').textContent).toBe('Schwimmen · Geplant');
+  expect(cell.closest('.calendar-week').querySelector('.calendar-summary-trained summary').textContent).toBe('Trainiert1:00 h2 Einheiten');
+});
+
+test('a busy day keeps both recordings visible and moves extra plans into a day menu on resize', async () => {
+  const original = window.ResizeObserver;
+  const observers = new Map();
+  window.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(node) { observers.set(node, this.callback); }
+    disconnect() {}
+  };
+  try {
+    const date = '2026-01-30';
+    saved = ['Technik', 'Sprints'].map(name => ({ ...newWorkout(date), name, id: name }));
+    activities = ['ride', 'run'].map(sport => ({ id: sport, title: sport, date: date + 'T12:00:00', sport, duration: 30 }));
+    await renderCalendar();
+    const entries = day(date).querySelector('.calendar-entries');
+    const resize = height => act(() => observers.get(entries)([{ contentRect: { height } }]));
+    resize(80);
+    expect(entries.querySelectorAll(':scope > .calendar-activity')).toHaveLength(2);
+    const more = entries.querySelector('.calendar-more');
+    expect(more.textContent).toBe('+ 2 weitere');
+    const menu = document.getElementById(more.getAttribute('popovertarget'));
+    expect(menu.querySelectorAll('.calendar-planned-workout')).toHaveLength(2);
+    expect(menu.querySelector('.calendar-planned-workout').draggable).toBe(true);
+    resize(150);
+    expect(entries.querySelector('.calendar-more')).toBeNull();
+    expect(entries.querySelectorAll(':scope > .calendar-planned-workout')).toHaveLength(2);
+  } finally {
+    window.ResizeObserver = original;
+  }
+});
+
+test('the month uses exactly the required week rows, including four and six week months', async () => {
+  await renderCalendar();
+  const select = label => container.querySelector(`[aria-label="${label} wählen"]`);
+  changeField(select('Monat'), '7');
+  expect(container.querySelectorAll('.calendar-week')).toHaveLength(6);
+  expect(day('2026-08-31')).not.toBeNull();
+  changeField(select('Jahr'), '2027');
+  changeField(select('Monat'), '1');
+  expect(container.querySelectorAll('.calendar-week')).toHaveLength(4);
+  expect(day('2027-02-28')).not.toBeNull();
+});
 
 test('a calendar day in the next month opens the builder on that date and a saved plan appears immediately and after reload', async () => {
   await renderCalendar();
@@ -205,6 +319,21 @@ describe('phone: one week at a time', () => {
   afterEach(() => { delete window.matchMedia; });
   const title = () => container.querySelector('.calendar-toolbar h2').textContent;
   const chips = () => [...container.querySelectorAll('.calendar-chip')];
+
+  test('the compact profile picker follows the real week when browsing other weeks', async () => {
+    activities = ['2026-01-25', '2026-01-26'].map(id => ({ id, date: id + 'T10:00:00', sport: 'run', duration: 30 }));
+    previews = Object.fromEntries(activities.map(({ id }) => [id, { elevationProfile: [10, 20] }]));
+    await renderCalendar();
+    const picker = container.querySelector('[role="combobox"][aria-label="Höhenprofile"]');
+    changeField(picker, 'week');
+    expect(day('2026-01-26').querySelector('.calendar-profile')).not.toBeNull();
+    click(container.querySelector('[aria-label="Vorherige Woche"]'));
+    expect(day('2026-01-25').querySelector('.calendar-profile')).toBeNull();
+    expect(picker.value).toBe('week');
+    click(button('Heute'));
+    changeField(picker, 'off');
+    expect(day('2026-01-26').querySelector('.calendar-profile')).toBeNull();
+  });
 
   test('shows this week as a strip of seven days with dots and the days below', async () => {
     saved = [{ ...newWorkout('2026-01-31'), id: 'sat', name: 'Samstagsrunde' }];
