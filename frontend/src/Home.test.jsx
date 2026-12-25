@@ -146,7 +146,7 @@ test('events count the weeks left, and the plan shows its phase, the week focus 
   expect(schedule.map(item => item.querySelector('strong').textContent)).toEqual(['Plan startet', 'northcape4000', 'Plan endet']);
   expect(schedule[0].className).toBe('reached');
   expect(schedule[1].textContent).toContain('Ultra');
-  act(() => button('Plan im AI Coach').click());
+  act(() => button('Plan im Coach').click());
   expect(onOpenCoach).toHaveBeenCalledTimes(1);
 });
 
@@ -273,7 +273,7 @@ describe('WHOOP recovery', () => {
     expect(hint().textContent).toContain('Readiness 28 (rot). Für heute ist „Schwelle 3 × 12 min“ geplant: besser locker trainieren oder mit Freitag tauschen.');
     act(() => [...hint().querySelectorAll('button')].find(b => b.textContent === 'Workout öffnen').click());
     expect(onOpenWorkout).toHaveBeenCalledWith(threshold);
-    act(() => [...hint().querySelectorAll('button')].find(b => b.textContent === 'Im AI Coach anpassen').click());
+    act(() => [...hint().querySelectorAll('button')].find(b => b.textContent === 'Im Coach anpassen').click());
     expect(onOpenCoach).toHaveBeenCalled();
   });
 

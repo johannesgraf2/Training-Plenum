@@ -69,7 +69,8 @@ def append_observations(db, week, observations):
             finding, evidence = (' '.join(item[k].split()) for k in ('finding', 'evidence'))
             if not finding or not evidence:
                 raise CoachError('Erkenntnis und Beleg sind erforderlich.')
-            line = f"- **{week}** · {finding} — {evidence} (Sicherheit {item['confidence']})"
+            tag = f"[{item['category']}] " if item.get('category') else ''
+            line = f"- **{week}** · {tag}{finding} — {evidence} (Sicherheit {item['confidence']})"
             if line not in content.splitlines():
                 content = content.rstrip() + '\n' + line + '\n'
         if memory['markdown'] == content and memory_path(db).is_file():

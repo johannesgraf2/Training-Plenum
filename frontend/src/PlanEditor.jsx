@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Select from './Select';
-import { request } from './CoachChat';
+import { request } from './request';
 import { Icon } from './icons';
 import { SCALE_STEPS, add, body, editorState, grow, layout, move, remove, setTaper, shrink, volumeBody, weekChoice } from './phaseEditing';
 

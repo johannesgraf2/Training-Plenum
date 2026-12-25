@@ -20,3 +20,6 @@
   .weekly-review .coach-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
   .weekly-review .coach-stats > div { padding: 0 10px; }
 }
+.review-task summary { font-weight: 600; cursor: pointer; font-size: 13px; }
+.review-task[open] summary { margin-bottom: 12px; }
+.review-memory .memory-topics { margin-block: 16px 10px; font-size: 12px; }

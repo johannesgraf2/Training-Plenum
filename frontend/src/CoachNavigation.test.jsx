@@ -48,7 +48,7 @@ const coach = () => container.querySelector('.fake-coach');
 test('a running coach request goes on while the athlete looks at the calendar and dashboard', async () => {
   await act(async () => root.render(<App />));
   expect(coach()).toBeNull(); // The coach loads only once it is opened.
-  click(nav('AI Coach'));
+  click(nav('Coach'));
   click([...coach().querySelectorAll('button')].find(b => b.textContent === 'Plan anpassen lassen'));
   expect(container.querySelector('.leiste-status')).toBeNull(); // No marker while the coach is on screen.
 
@@ -59,7 +59,7 @@ test('a running coach request goes on while the athlete looks at the calendar an
   await act(async () => mockFinish('Plan angepasst'));
   expect(container.querySelector('.leiste-status').textContent).toBe('fertig');
 
-  click(nav('AI Coach'));
+  click(nav('Coach'));
   expect(coach().closest('[hidden]')).toBeNull();
   expect(container.querySelector('[data-testid="result"]').textContent).toBe('Plan angepasst');
   expect(container.querySelector('.leiste-status')).toBeNull();

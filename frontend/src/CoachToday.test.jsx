@@ -80,8 +80,10 @@ test('the start page line shows the open check-in or the traffic light', async (
   await act(async () => root.render(<CheckInStrip today={today} onOpen={open} />));
   await click(button('Jetzt ausfüllen'));
   expect(open).toHaveBeenCalled();
-  await act(async () => root.render(<CheckInStrip today={{ ...today, checkIn: { date: today.date }, readiness: { level: 'yellow', reasons: ['Alkohol gestern'] } }} />));
-  expect(container.textContent).toBe('Gelb – etwas zurücknehmen · Alkohol gesternZum Coach');
+  await act(async () => root.render(<CheckInStrip onOpen={open} today={{ ...today, checkIn: { date: today.date }, readiness: { level: 'yellow', reasons: ['Alkohol gestern'] } }} />));
+  expect(container.textContent).toBe('Gelb – etwas zurücknehmen · Alkohol gesternCheck-in ändern');
+  await click(button('Check-in ändern'));
+  expect(open).toHaveBeenCalledTimes(2);
 });
 
 test('before the onboarding the start page invites to set up the profile instead of the check-in', async () => {

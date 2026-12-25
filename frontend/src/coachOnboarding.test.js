@@ -1,13 +1,13 @@
-import { defaultEnd, defaultStart, durationLabel, eventHints, ftpFromData, hoursHint, jobState, joinDuration, paceLabel, parsePace, splitDuration,
+import { defaultEnd, defaultStart, durationLabel, eventHints, ftpFromData, hoursHint, joinDuration, paceLabel, parsePace, splitDuration,
   splitEvents, startStep, windowHours, windowLabel, windowMinutes } from './coachOnboarding';
 
 const window = (day, from, to, extra = {}) => ({ id: `${day}-${from}`, day, kind: 'available', allDay: false, from, to, sports: { ride: { indoor: true, outdoor: false } }, group: null, ...extra });
 
-test('the wizard resumes at the first open step; a connected provider counts as done', () => {
-  expect(startStep({ onboarding: { completed: [] } }, { configured: false })).toBe('sports');
-  expect(startStep({ onboarding: { completed: ['sports', 'sources', 'thresholds'] } }, { configured: true })).toBe('background');
-  expect(startStep({ onboarding: { completed: ['sports', 'sources', 'thresholds'] } }, { configured: false })).toBe('provider');
-  expect(startStep({}, null)).toBe('sports');
+test('the wizard skips the former connection step for new and existing profiles', () => {
+  expect(startStep({})).toBe('sports');
+  const completed = ['sports', 'sources', 'thresholds'];
+  expect(startStep({ onboarding: { completed } })).toBe('background');
+  expect(startStep({ onboarding: { completed: [...completed, 'provider'] } })).toBe('background');
 });
 
 test('windows count like the backend: overlaps once, unavailable time is cut out', () => {
@@ -57,12 +57,4 @@ test('the FTP suggestion comes from the best 20 minutes', () => {
   const snapshot = { observed: { performanceHistory: { bestEfforts: { last90Days: { cycling: { '20min': { watts: 300, date: '2026-09-12' } } }, last365Days: { cycling: {} } } } } };
   expect(ftpFromData(snapshot)).toEqual({ ftp: 285, basis: '20-min-Bestwert vom 12.09.' });
   expect(ftpFromData({})).toBeNull();
-});
-
-test('the creation job is read tolerantly', () => {
-  expect(jobState({ job: { id: 'j', status: 'running', steps: [{ key: 'frame', status: 'completed' }, { key: 'week1', status: 'running' }] } }))
-    .toEqual({ id: 'j', status: 'running', error: null, steps: [{ key: 'frame', label: 'Phasen festlegen', status: 'done' }, { key: 'week1', label: 'Woche 1 planen', status: 'running' }] });
-  const failed = jobState({ jobId: 'k', status: 'error', error: { message: 'Provider antwortet nicht.' } });
-  expect([failed.id, failed.status, failed.error, failed.steps.length]).toEqual(['k', 'failed', 'Provider antwortet nicht.', 4]);
-  expect(jobState({ status: 'done' }).steps.every(step => step.status === 'done')).toBe(true);
 });

@@ -982,6 +982,46 @@ class CoachAPITests(unittest.TestCase):
             return result['isError'], text if result['isError'] else json.loads(text)
         return call
 
+    def test_race_overview_compares_recorded_efforts_with_the_right_goal(self):
+        call = self.use_claude()
+        today = date.today()
+        future = (today + timedelta(days=30)).isoformat()
+        body = {'sport': 'run', 'subtype': '10k', 'priority': 'A', 'title': 'Zehner',
+                'startDate': future, 'targetSeconds': 3000}
+        event = self.client.post('/api/coach/events', json=body).json['event']
+        self.client.post('/api/coach/events', json={'title': 'Testfahrt', 'priority': 'B',
+                         'startDate': self.start.isoformat(), 'sport': 'ride'})
+        with self.backend.app.app_context():
+            for n, (sport, km, days) in enumerate([('ride', 100, 4), ('run', 11, 5), ('run', 13, 57),
+                                                   ('run', 18, 85), ('run', 20, -1)]):
+                row = self.backend.Activity(id=str(n), sport=sport, user_id=self.backend.DEMO_USER_ID,
+                    date=datetime.combine(today - timedelta(days=days), datetime.min.time()), distance=km, duration=60)
+                self.backend.db.session.add(row)
+                if n == 1:
+                    self.backend.db.session.add(self.backend.BestEffortCache(activity=row, sport='run', version=1,
+                        efforts=json.dumps({'run': [{'target': 10000, 'value': 3120}]})))
+            self.backend.db.session.commit()
+        overview = self.client.get('/api/coach/overview').json
+        progress = overview['event']
+        self.assertEqual((progress['id'], progress['days'], progress['distanceKm']), (event['id'], 30, 10))
+        self.assertEqual((progress['km']['recent']['value'], progress['km']['previous']['value']), (11, 13))
+        self.assertEqual(progress['time']['recent']['gapSeconds'], 120)
+        self.assertEqual(call('get_training_progress')[1]['event'], progress)
+        data = call('get_weekly_review')[1]
+        report = {'week': data['week'], 'summary': 'Ausdauer stabil.', 'keySessions': [],
+                  'strategy': {'goalAssessment': 'Fast erreicht', 'direction': 'halten',
+                               'nextWeek': 'Gleicher Umfang.', 'nextBlock': 'Schwelle.'},
+                  'observations': [], 'revision': data['revision'],
+                  'raceAssessment': {'eventId': 'wrong', 'status': 'im Soll', 'gap': 'Zwei Minuten.',
+                                     'nextTest': 'Erneuter Zehner.'}}
+        self.assertTrue(call('save_weekly_review', report)[0])
+        report['raceAssessment']['eventId'] = event['id']
+        failed, saved = call('save_weekly_review', report)
+        self.assertFalse(failed, saved)
+        self.assertEqual(self.client.get('/api/coach/overview').json['latest']['raceAssessment']['status'], 'im Soll')
+        self.client.put('/api/coach/events/' + event['id'], json={**body, 'targetSeconds': 2700})
+        self.assertIsNone(self.client.get('/api/coach/overview').json['latest']['raceAssessment'])
+
     def test_review_from_mcp_and_local_memory(self):
         from test_mcp_server import WORKOUT
         call = self.use_claude()
@@ -1008,7 +1048,7 @@ class CoachAPITests(unittest.TestCase):
         self.assertFalse(failed, detail)
         execution = detail['session']['execution']
         self.assertEqual((execution['method'], execution['inTarget'], execution['planned']), ('laps', 2, 3))
-        finding = {'finding': 'Leistung sinkt zum Ende.', 'evidence': '255, 265 und 245 W', 'confidence': 'mittel'}
+        finding = {'finding': 'Leistung sinkt zum Ende.', 'evidence': '255, 265 und 245 W', 'confidence': 'mittel', 'category': 'Belastungsreaktion'}
         report = {'week': week, 'summary': 'Zwei von drei Intervallen im Ziel.', 'keySessions': [],
                   'strategy': {'goalAssessment': 'Fast erreicht', 'direction': 'halten',
                                'nextWeek': 'Gleichen Umfang erproben.', 'nextBlock': 'Schwelle festigen.'},
@@ -1028,10 +1068,16 @@ class CoachAPITests(unittest.TestCase):
         path = Path(self.temp.name) / 'coach-memory.md'
         self.assertEqual(path.read_text(encoding='utf-8'), memory['markdown'])
         self.assertEqual(memory['markdown'].count(finding['finding']), 1)
+        self.assertIn('[Belastungsreaktion] Leistung sinkt', memory['markdown'])
+        overview = self.client.get('/api/coach/overview').get_json()
+        self.assertEqual(overview['latest']['summary'], report['summary'])
+        self.assertFalse(overview['latest']['stale'])
+        self.assertEqual(date.fromisoformat(overview['nextReviewDate']).weekday(), 6)
         self.assertFalse(call('get_weekly_review', {'week': week})[1]['stale'])
         self.assertFalse(call('save_session_feedback', {**ref, 'status': 'missed'})[0])
         self.assertTrue(call('get_weekly_review', {'week': week})[1]['stale'])
         self.assertTrue(call('get_training_progress', {'weeks': 3})[1]['reviews'][0]['stale'])
+        self.assertTrue(self.client.get('/api/coach/overview').json['latest']['stale'])
         edited = {'revision': memory['revision'], 'markdown': '# Meine Notizen'}
         self.assertEqual(self.client.put('/api/coach/memory', json=edited).status_code, 200)
         self.assertEqual(self.client.put('/api/coach/memory', json=edited).status_code, 400)
@@ -1088,26 +1134,117 @@ class CoachAPITests(unittest.TestCase):
         failed, proposal = call('propose_plan_change', change)
         self.assertFalse(failed, proposal)
         self.assertEqual(self.client.get('/api/workouts').json[0]['date'], self.start.isoformat())
+        def pending_changes():
+            return self.client.get('/api/coach/overview').get_json()['proposals']
+        self.assertEqual(pending_changes()[0]['proposalId'], proposal['proposalId'])
+        self.assertFalse(pending_changes()[0]['stale'])
         args = {'proposalId': proposal['proposalId'], 'confirm': True}
         self.assertTrue(call('confirm_plan_change', {**args, 'confirm': False})[0])
         failed, result = call('confirm_plan_change', args)
         self.assertFalse(failed, result)
         self.assertEqual(self.client.get('/api/workouts').json[0]['date'], date2)
+        self.assertEqual(pending_changes(), [])
         original = self.client.get('/api/coach/plan').json['weeks'][self.week]['originalSessions']
         self.assertEqual(original[0]['date'], self.start.isoformat())
         session['day'] = 'wed'
         pending = call('propose_plan_change', change)[1]
         self.client.put(f'/api/workouts/{key}/lock', json={'locked': True})
+        self.assertTrue(pending_changes()[0]['stale'])
         self.assertTrue(call('confirm_plan_change', {'proposalId': pending['proposalId'], 'confirm': True})[0])
+        self.client.post('/api/coach/proposals/' + pending['proposalId'] + '/discard', json={})
+        self.assertEqual(pending_changes(), [])
         self.assertTrue(call('propose_plan_change', change)[0])
+
+    def test_mcp_can_split_and_swap_phases_after_confirmation_without_touching_workouts(self):
+        plan = self.planned()
+        call = self.use_claude()
+        workouts = self.client.get('/api/workouts').json
+        failed, view = call('get_training_phases')
+        self.assertFalse(failed, view)
+        self.assertEqual((view['totalWeeks'], view['revision']), (12, plan['revision']))
+        self.assertIn('vo2max', view['blockTypes'])
+        base, threshold = view['phases']
+        unchanged = {'summary': 'Alles bleibt gleich.', 'revision': view['revision'],
+                     'phases': [{k: p[k] for k in ('id', 'blockType', 'weeks')} for p in view['phases']]}
+        self.assertIn('ändert keine Phase', call('propose_phase_change', unchanged)[1])
+        self.assertEqual(self.client.get('/api/coach/overview').json['proposals'], [])
+        change = {'summary': 'Kürzere Grundlage und ein VO₂max-Block vor der Schwelle.',
+                  'revision': view['revision'], 'range': {'fromPhase': 1, 'toPhase': 1},
+                  'phases': [{'id': base['id'], 'blockType': 'grundlage', 'weeks': 6},
+                             {'id': None, 'blockType': 'vo2max', 'weeks': 2, 'purpose': 'Intensive Intervalle'}]}
+        failed, proposal = call('propose_phase_change', change)
+        self.assertFalse(failed, proposal)
+        self.assertEqual(proposal['before']['phases'], view['phases'])
+        after = proposal['after']['phases']
+        self.assertEqual([p['weeks'] for p in after], [6, 2, 4])
+        self.assertEqual(after[1]['purpose'], 'Intensive Intervalle')
+        self.assertEqual(after[-1]['id'], threshold['id'])
+        self.assertTrue(proposal['changedWeeks'])
+        self.assertEqual(self.client.get('/api/coach/plan').json, plan)
+        card = self.client.get('/api/coach/overview').json['proposals'][0]
+        self.assertEqual((card['kind'], card['stale'], card['after']), ('phases', False, proposal['after']))
+        identity = proposal['proposalId']
+        self.assertTrue(call('confirm_plan_change', {'proposalId': identity, 'confirm': False})[0])
+        failed, result = call('confirm_plan_change', {'proposalId': identity, 'confirm': True})
+        self.assertFalse(failed, result)
+        saved = call('get_training_phases')[1]
+        self.assertEqual(saved['phases'], after)
+        self.assertEqual(saved['rationale'], change['summary'])
+        self.assertEqual(saved['adapt']['weeks'], proposal['staleWeeks'])
+        self.assertEqual(self.client.get('/api/workouts').json, workouts)
+        self.assertEqual(self.client.get('/api/coach/overview').json['proposals'], [])
+        self.assertTrue(call('propose_phase_change', change)[0])  # Old revision.
+        swap = {'summary': 'Erst Schwelle, dann VO₂max.', 'revision': saved['revision'],
+                'range': {'fromPhase': 2, 'toPhase': 3},
+                'phases': [{k: p[k] for k in ('id', 'blockType', 'weeks')} for p in reversed(after[1:])]}
+        failed, second = call('propose_phase_change', swap)
+        self.assertFalse(failed, second)
+        self.assertEqual(self.client.post('/api/coach/proposals/' + second['proposalId'] + '/confirm',
+                                          json={'confirm': True}).status_code, 200)
+        layout = self.client.get('/api/coach/plan/weeks').json['phases']
+        self.assertEqual([p['blockType'] for p in layout], ['grundlage', 'schwelle', 'vo2max'])
+        self.assertEqual(layout[2]['purpose'], 'Intensive Intervalle')
+        self.assertEqual(self.client.get('/api/workouts').json, workouts)
+
+    def test_phase_proposals_require_coaching_respect_event_and_expire_on_calendar_changes(self):
+        call = self.use_claude()
+        self.assertTrue(call('get_training_phases')[0])
+        self.planned()
+        self.client.post('/api/coach/events', json={'title': 'A-Rennen', 'sport': 'ride', 'priority': 'A',
+                         'startDate': (self.start + timedelta(weeks=11, days=4)).isoformat()})
+        view = call('get_training_phases')[1]
+        self.assertEqual(view['aEvents'][0]['planWeek'], 12)
+        phases = [{k: p[k] for k in ('id', 'blockType', 'weeks')} for p in view['phases']]
+        change = {'summary': 'Zwei Wochen Taper.', 'revision': view['revision'], 'phases': phases, 'taperWeeks': 2}
+        self.assertIn('A-Rennen', call('propose_phase_change', change)[1])
+        phases[1]['weeks'] = 2
+        phases.append({'id': None, 'blockType': 'taper', 'weeks': 2})
+        self.client.put('/api/mcp/settings', json={'allowWrite': False, 'allowCoach': False})
+        self.assertFalse(call('get_training_phases')[0])
+        self.assertIn('nur lesen', call('propose_phase_change', change)[1])
+        self.client.put('/api/mcp/settings', json={'allowWrite': False, 'allowCoach': True})
+        self.assertTrue(call('propose_phase_change', {**change, 'range': {'fromPhase': 2, 'toPhase': 1}})[0])
+        self.assertTrue(call('propose_phase_change', {**change, 'range': {'fromPhase': 1, 'toPhase': 1}})[0])
+        self.assertTrue(call('propose_phase_change', {**change, 'taperWeeks': 3})[0])
+        failed, proposal = call('propose_phase_change', change)
+        self.assertFalse(failed, proposal)
+        self.assertEqual(proposal['after']['taperWeeks'], 2)
+        key = self.client.get('/api/workouts').json[0]['id']
+        self.client.put(f'/api/workouts/{key}/lock', json={'locked': True})
+        self.assertTrue(self.client.get('/api/coach/overview').json['proposals'][0]['stale'])
+        self.assertTrue(call('confirm_plan_change', {'proposalId': proposal['proposalId'], 'confirm': True})[0])
+        self.assertEqual(call('get_training_phases')[1]['phases'], view['phases'])
+        self.client.post('/api/coach/proposals/' + proposal['proposalId'] + '/discard', json={})
+        self.assertEqual(self.client.get('/api/coach/overview').json['proposals'], [])
 
     def test_claude_creates_a_plan_over_mcp(self):
         self.plan_settings()
         call = self.use_claude()
         planner, _ = self.planner()
-        response = self.client.post('/api/coach/plan/create?timezone=Europe/Berlin', json={})
-        self.assertEqual(response.status_code, 202)
-        url = '/api/coach/plan/create/' + response.get_json()['job']['id']
+        self.assertTrue(call('create_training_plan', {'confirm': False})[0])
+        failed, response = call('create_training_plan', {'confirm': True})
+        self.assertFalse(failed, response)
+        url = '/api/coach/plan/create/' + response['job']['id']
         kinds = []
         for number in range(4):
             failed, found = call('next_coach_request', {'waitSeconds': 20})
@@ -1126,10 +1263,29 @@ class CoachAPITests(unittest.TestCase):
             failed, result = call('answer_coach_request', {'requestId': found['requestId'], 'answer': sent})
             self.assertEqual((failed, result['status']), (False, 'accepted'), result)
             self.assertTrue(call('answer_coach_request', {'requestId': found['requestId'], 'answer': answer})[0])  # Only once.
-        self.backend.app.extensions['coach_jobs'][response.get_json()['job']['id']].join(20)
+        self.backend.app.extensions['coach_jobs'][response['job']['id']].join(20)
         job = self.client.get(url).get_json()['job']
         self.assertEqual((job['status'], job['claude'], kinds), ('done', None, ['frame', 'week', 'week', 'week']), job)
         self.assertEqual(len(self.client.get('/api/coach/plan').get_json()['weeks']), 3)
+
+    def test_planning_over_mcp_requires_permission_and_follows_the_horizon(self):
+        self.planned()
+        call = self.use_claude()
+        self.assertEqual(self.client.put('/api/mcp/settings', json={'allowWrite': False, 'allowCoach': False}).status_code, 200)
+        for tool in ('create_training_plan', 'advance_training_plan', 'adapt_training_plan'):
+            args = {'confirm': True, **({'changes': ['availability']} if tool == 'adapt_training_plan' else {})}
+            self.assertTrue(call(tool, args)[0])
+        self.assertEqual(self.client.put('/api/mcp/settings', json={'allowWrite': False, 'allowCoach': True}).status_code, 200)
+        failed, result = call('advance_training_plan', {'confirm': True, 'trigger': 'auto'})
+        self.assertFalse(failed, result)
+        self.assertIsNone(result['job'])
+        self.assertTrue(call('adapt_training_plan', {'confirm': False, 'changes': ['availability']})[0])
+        failed, started = call('adapt_training_plan', {'confirm': True, 'changes': ['availability']})
+        self.assertFalse(failed, started)
+        identity = started['job']['id']
+        self.assertEqual(self.client.get('/api/coach/overview').json['job']['id'], identity)
+        self.client.post(f'/api/coach/plan/jobs/{identity}/stop', json={})
+        self.backend.app.extensions['coach_jobs'][identity].join(20)
 
     def test_stopping_a_job_withdraws_the_request_from_claude(self):
         self.plan_settings()
@@ -1257,6 +1413,7 @@ class CoachAPITests(unittest.TestCase):
         self.assertEqual(first['staleWeeks'], sorted(first['weeks'])[:3])
         self.assertEqual(first['adapt']['changes'], ['phases'])
         self.assertEqual(first['frame']['source'], 'athlete')
+        self.assertFalse(self.client.get('/api/coach/plan/phases').json['rationale'])
         again = self.client.put('/api/coach/plan/phases', json=edit).get_json()
         self.assertEqual(again['blocks'], first['blocks'])
         overview = self.client.get('/api/coach/plan/weeks').get_json()
@@ -1827,6 +1984,9 @@ class CoachAPITests(unittest.TestCase):
         self.assertEqual((result['changes'], result['frameChanged'], result['weeks'], result['changedWeeks']),
                          (['availability', 'events'], True, 3, [weeks[0]]))
         self.assertEqual(result['rejectedAdjustments'][0]['week'], weeks[5])
+        change = self.client.get('/api/coach/overview').json['proposals'][0]
+        self.assertEqual((change['proposalId'], change['weeks'][0]['week'], change['stale']),
+                         (result['proposalId'], weeks[0], False))
         frame, adapt = calls
         # The new phases start after the three worked-out weeks; the running phase ends before them.
         self.assertEqual((frame['plan']['firstMonday'], frame['plan']['weeks']), ((self.start + timedelta(weeks=3)).isoformat(), 9))

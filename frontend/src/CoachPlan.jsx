@@ -1,17 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import Select from './Select';
 import { CheckInHistory } from './CoachToday';
-import { ChangeCard, request } from './CoachChat';
+import { request } from './request';
 import { localDate, stepDescription, workoutOverview } from './workoutModel';
 import { sportLabels } from './sports';
 import { Icon } from './icons';
 import { HorizonSetting, PhaseEditor, WeekHoursChart } from './PlanEditor.jsx';
-import ClaudeWait from './ClaudeWait';
 import './CoachPlan.css';
 
 // The plan area: phase bar up to the event (blocks changed by hand with "Ändern"), weekly hours up to the goal, how many
 // weeks get worked out, the worked-out weeks, outlined weeks and the history.
-// Session changes go through the coach chat (onAsk) or by hand in the workout editor; "Behalten" (lock), the blocks and the horizon are direct.
+// Session changes go through Claude (onAsk) or by hand in the workout editor; "Behalten" (lock), the blocks and the horizon are direct.
 
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const tzQuery = () => `timezone=${encodeURIComponent(timezone())}`;
@@ -63,9 +62,9 @@ export const weekRef = week => ({ kind: 'week', week: week.week, sessionId: null
 
 // When an outlined week gets its sessions, by replan mode.
 export function replanText(week, mode, today = localDate()) {
-  if (mode === 'manual' || !week.replanDate) return 'wird auf Knopfdruck ausgearbeitet';
+  if (mode === 'manual' || !week.replanDate) return 'auf Auftrag in Claude';
   if (week.replanDate <= today) return 'ist zum Ausarbeiten fällig';
-  return mode === 'afterReview' ? `wird nach deinem Wochenrückblick am ${shortDay(week.replanDate)} ausgearbeitet` : `wird am ${shortDay(week.replanDate)} ausgearbeitet`;
+  return mode === 'afterReview' ? `nach dem Wochenreview ab ${shortDay(week.replanDate)} planbar` : `ab ${shortDay(week.replanDate)} in Claude planbar`;
 }
 
 /** A running replanning or adapting job: the step at work, how far it is and "Stoppen". */
@@ -75,10 +74,10 @@ export function JobProgress({ job, stopping, onStop }) {
   return <div role="status" className="coach-message coach-job"><span className="coach-spinner" />
     <span>{steps[index]?.label || 'Nächste Woche'} … Der Coach plant.{steps.length > 1 ? ` Schritt ${index + 1} von ${steps.length}.` : ''}</span>
     {onStop && <button type="button" disabled={stopping} onClick={onStop}>{stopping ? 'Wird gestoppt …' : 'Stoppen'}</button>}
-    <ClaudeWait claude={job.claude} /></div>;
+  </div>;
 }
 
-function PhaseBar({ overview, today }) {
+function PhaseBar({ overview, today, onAsk }) {
   const [selected, setSelected] = useState(null);
   const { phases, events, weeks } = overview;
   const total = weeks.length;
@@ -95,8 +94,18 @@ function PhaseBar({ overview, today }) {
     </div>
     <div className="plan-phase-legend"><span><i className="coach-season-today-mark" />Heute</span>{events.length > 0 && <span><i className="plan-event-dot A" />A-Event</span>}
       {events.some(e => e.priority !== 'A') && <span><i className="plan-event-dot B" />B/C-Event</span>}</div>
-    {phase && <div className="plan-phase-detail"><strong>{phase.typeName}{phase.secondaryName ? ` + ${phase.secondaryName}` : ''}</strong> · {shortDay(phase.startDate)} – {shortDay(phase.endDate)} · {phase.weeks} Wochen
-      {phase.purpose && <p>{phase.purpose}</p>}</div>}
+    <div className="plan-phase-picker">
+      <Select aria-label="Phase auswählen" value={phase?.id || ''} onChange={e => setSelected(e.target.value)}>
+        <option value="">Phase auswählen …</option>
+        {phases.map((p, index) => <option key={p.id} value={p.id}>{index + 1}. {p.typeName} · ab {shortDay(p.startDate)}</option>)}
+      </Select>
+    </div>
+    {phase && <div className="plan-phase-detail"><strong>{phase.typeName}{phase.secondaryName ? ` + ${phase.secondaryName}` : ''}</strong> · {shortDay(phase.startDate)} – {shortDay(phase.endDate)} · {phase.weeks} {phase.weeks === 1 ? 'Woche' : 'Wochen'}
+      {phase.purpose && <p>{phase.purpose}</p>}
+      {onAsk && phase.endDate >= today && <div className="coach-actions">
+        <button type="button" onClick={() => onAsk({ kind: 'phase', phaseId: phase.id })}>Phase mit Claude ändern</button>
+      </div>}
+    </div>}
   </>;
 }
 
@@ -177,7 +186,7 @@ function SessionDetail({ session, week, workout, today, busy, onClose, onAsk, on
                 {days.map(([day, long, value]) => <option key={day} value={day}>{long}, {shortDay(value).split(', ')[1]}</option>)}</Select>
                 <button type="button" disabled={!moveTo || busy} onClick={() => ask(`Bitte verschiebe diese Einheit auf ${DAYS.find(([d]) => d === moveTo)[2]}.`)}>Verschieben</button></div>
             </div>
-            <p className="coach-muted">Öffnet den Coach-Chat. Er prüft Verfügbarkeiten und Wochenbelastung und zeigt dir die Änderung, bevor sie gilt.</p></>}
+            <p className="coach-muted">Claude prüft deine Verfügbarkeit und Wochenbelastung. Den Vorschlag gibst du hier frei.</p></>}
         </div>
         {workout && <div className="plan-change" aria-label="Selbst ändern" role="group">
           <div className="plan-change-head"><h3>Selbst ändern</h3><span className="coach-badge athlete">ohne KI</span></div>
@@ -245,14 +254,11 @@ function History({ weeks, apiBase, version }) {
   </details>;
 }
 
-/** The plan area of the coach. advance = the running replanning or adapting job, proposalId = an open adjustment of the
- * worked-out weeks after it. */
-export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}, advance, stopping, proposalId, onReview, reports, pendingChanges = [], onAsk, onStart, onAdvance,
-  onAdapt, onStop, onChanged, onOpenWorkout, onHorizon }) {
+export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}, advance, onReview, reports, pendingChanges = [], onAsk, onStart, onAdvance,
+  onAdapt, onChanged, onOpenWorkout, onHorizon }) {
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState('');
   const [detail, setDetail] = useState(null);
-  const [proposal, setProposal] = useState(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [reloads, setReloads] = useState(0);
@@ -262,21 +268,6 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
     request(apiBase, `/api/coach/plan/weeks?${tzQuery()}`).then(data => { if (active) { setOverview(data); setError(''); } }, e => { if (active) setError(e.message); });
     return () => { active = false; };
   }, [apiBase, version, reloads]);
-  useEffect(() => {
-    if (!proposalId) { setProposal(null); return undefined; }
-    let active = true;
-    request(apiBase, `/api/coach/proposals/${encodeURIComponent(proposalId)}`).then(data => { if (active) setProposal(data); }, () => { if (active) setProposal(null); });
-    return () => { active = false; };
-  }, [apiBase, proposalId, version]);
-  async function decide(action) {
-    setBusy(true); setError('');
-    try {
-      const result = await request(apiBase, `/api/coach/proposals/${encodeURIComponent(proposal.id)}/${action}`, 'POST', action === 'confirm' ? { confirm: true } : {});
-      setProposal(p => ({ ...p, status: action === 'confirm' ? 'confirmed' : 'discarded' }));
-      if (action === 'confirm') await onChanged?.(result);
-    } catch (e) { setError(e.message); }
-    setBusy(false);
-  }
   // Skipping is the athlete's call: the calendar workout goes, and with it the session and its hours in the plan.
   async function skip(identity) {
     setBusy(true); setError('');
@@ -312,9 +303,6 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
   const worked = weeks.filter(w => w.plan && w.state !== 'past');
   const outlined = weeks.filter(w => !w.plan && w.state !== 'past');
   const past = weeks.filter(w => w.state === 'past');
-  const proposalWeeks = proposal ? Object.keys(proposal.after || {}).sort().map(key => ({ week: key, before: proposal.before[key], after: proposal.after[key] })) : [];
-  const settingsChange = proposal?.reason === 'settings';
-  const rebuilt = proposal?.reason === 'rebuild';
   const onlyPhases = !pendingChanges.length && (overview.adapt?.changes || []).every(change => change === 'phases');
   return <div className="coach-plan">
     <section className="coach-card plan-head" aria-label="Plan">
@@ -326,7 +314,7 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
           : 'Der Schwerpunkt je Zeitraum, z. B. Grundlage, VO2max oder Schwelle.'}</small></div>
       {editing ? <PhaseEditor key={`${overview.frame.id}-${reloads}`} apiBase={apiBase} overview={overview} onCancel={() => setEditing(false)}
         onSaved={result => { setEditing(false); setReloads(n => n + 1); onChanged?.(result); }} />
-        : <PhaseBar overview={overview} today={today} />}
+        : <PhaseBar overview={overview} today={today} onAsk={advance?.status === 'running' ? undefined : onAsk} />}
       {!editing && overview.frame.rationale && overview.frame.source !== 'athlete' && <p className="coach-muted">{overview.frame.rationale}</p>}
       <WeekHoursChart key={`hours-${reloads}-${overview.volume?.scale ?? 1}`} overview={overview} today={today} apiBase={apiBase}
         disabled={editing || advance?.status === 'running'} onSaved={result => { setReloads(n => n + 1); onChanged?.(result); }} />
@@ -334,16 +322,10 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
     <HorizonSetting key={`horizon-${overview.horizonWeeks}`} apiBase={apiBase} overview={overview} disabled={advance?.status === 'running'}
       onSaved={() => { setReloads(n => n + 1); onHorizon?.(); }} onRebuild={onAdapt && (() => onAdapt([], { rebuildAll: true }))} />
     {error && <div role="alert" className="coach-message error">{error}</div>}
-    {advance?.status === 'running' && <JobProgress job={advance} stopping={stopping} onStop={onStop} />}
     {(overview.adapt || pendingChanges.length > 0) && advance?.status !== 'running' && <div className="coach-message plan-adapt"><span>{onlyPhases
       ? <><strong>Deine Blöcke oder Wochenstunden haben sich geändert.</strong> Die ausgearbeiteten Wochen passen nicht mehr dazu. Soll ich sie neu ausarbeiten?</>
       : <><strong>Deine Einstellungen haben sich geändert.</strong> Soll ich deinen Plan daran anpassen?</>}</span>
       <button type="button" onClick={() => onAdapt?.(overview.adapt?.changes || [])}>Plan anpassen</button></div>}
-    {proposal && <section className="coach-card" aria-label={rebuilt ? 'Neu ausgearbeitete Wochen' : settingsChange ? 'Anpassung an deine Einstellungen' : 'Anpassung nach deiner Woche'}>
-      <h2>{rebuilt ? 'Sollen die neu ausgearbeiteten Wochen gelten?' : 'Soll ich die ausgearbeiteten Wochen anpassen?'}</h2><span className="coach-eyebrow">{rebuilt ? 'Neu ausgearbeitet' : settingsChange ? 'Nach deinen Einstellungen' : 'Nach deiner letzten Woche'}</span>
-      <ChangeCard change={{ summary: rebuilt ? 'Alle Wochen nach ihrer Phase und den aktuellen Leitlinien neu ausgearbeitet'
-        : settingsChange ? 'Passend zu deinen geänderten Einstellungen' : 'Leichter nach einer schwierigen Woche', status: proposal.status, hinweise: proposal.hinweise, weeks: proposalWeeks }} busy={busy}
-        onConfirm={() => decide('confirm')} onDiscard={() => decide('discard')} /></section>}
     {worked.map(w => <WeekCard key={w.week} week={w} today={today} workoutsById={workoutsById} onOpen={(session, week) => setDetail({ session, week })} onAsk={ref => onAsk(ref)} onReview={onReview} />)}
     {past.length > 0 && !reports?.[past.at(-1).week] && past.at(-1).plan && <div className="coach-message"><span>Der Rückblick für Woche {past.at(-1).number} fehlt noch.</span>
       <button type="button" onClick={() => onReview(past.at(-1).week)}>Wochenreview</button></div>}

@@ -16,10 +16,6 @@
 .coach-heading { margin-bottom: 24px; }
 .coach-heading p { color: var(--fg-64748b); margin: 6px 0 0; }
 .coach-eyebrow { font-size: 13px; color: var(--fg-64748b); font-weight: 500; font-variant-numeric: tabular-nums; }
-.coach-connection { font-size: 12px; color: var(--fg-64748b); display: flex; align-items: center; gap: 7px; white-space: nowrap; padding: 4px 0; border: none; background: transparent; cursor: pointer; }
-.coach-connection:hover { color: var(--fg-1e40af); }
-.coach-connection i { width: 7px; height: 7px; background: var(--muted-2); border-radius: 50%; }
-.coach-connection.ready i { background: var(--success); }
 .coach-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--bd-dbe1e9); margin: 0 0 22px; }
 .coach-tabs button { padding: 12px 17px; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--fg-64748b); }
 .coach-tabs button[aria-current="page"] { color: var(--fg-1e40af); border-bottom-color: var(--accent); }
@@ -287,11 +283,6 @@
 .coach-job > button { margin-left: auto; }
 .coach-job { flex-wrap: wrap; }
 
-/* Claude over MCP as the provider: the sentence that makes Claude answer the coach (ClaudeWait.jsx) */
-.claude-wait { flex: 1 1 100%; min-width: 0; font-size: 12px; line-height: 1.6; }
-.claude-wait p { margin: 0 0 8px; }
-.claude-wait summary { cursor: pointer; }
-.claude-wait[open] summary { margin-bottom: 8px; }
 .claude-prompt q { display: block; padding: 10px 12px; border: 1px solid var(--bd-e2e8f0); border-radius: var(--r-innen); background: var(--bg-ffffff); color: var(--fg-1e293b); font-size: 12px; line-height: 1.6; }
 .claude-prompt .coach-actions { align-items: center; margin-top: 8px; }
 .claude-prompt a { font-size: 12px; font-weight: 600; }
@@ -299,3 +290,38 @@
 .claude-notice { margin: 12px 0; font-size: 13px; line-height: 1.6; }
 .claude-notice > p { margin: 0 0 10px; }
 .claude-notice .claude-prompt { margin-bottom: 10px; }
+.ai-coach .coach-heading { flex-wrap: wrap; gap: 12px; }
+.ai-coach .coach-heading .coach-tabs { margin: 0; max-width: 100%; flex-wrap: wrap; }
+.ai-coach .coach-tabs button { white-space: nowrap; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; }
+.ai-coach .coach-tabs button[aria-current="page"] { color: var(--accent-text); border-color: var(--accent); }
+.coach-overview { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 18px; }
+.coach-overview .coach-card { margin-bottom: 0; overflow-wrap: anywhere; }
+.coach-overview .coach-card:only-child, .coach-overview .coach-target:first-child { grid-column: 1 / -1; }
+.coach-overview .coach-block { border-top: 3px solid var(--accent); }
+.coach-overview .coach-block h2, .coach-overview .coach-target h2 { font-size: clamp(19px, 2vw, 25px); margin: 10px 0 12px; line-height: 1.2; }
+.coach-overview .coach-countdown { font-size: 22px; color: var(--accent-text); font-weight: 650; margin: 14px 0; }
+.coach-overview .coach-strategy { background: var(--bg-f8fafc); border-radius: var(--r-innen); padding: 14px 16px; }
+.coach-timeline { margin: 22px 0 16px; font-size: 12px; }
+.coach-timeline div { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.coach-timeline progress { appearance: none; border: 0; background: var(--bd-e2e8f0); width: 100%; height: 7px; border-radius: 8px; overflow: hidden; margin-top: 9px; }
+.coach-timeline progress::-webkit-progress-bar { background: var(--bd-e2e8f0); }
+.coach-timeline progress::-webkit-progress-value { background: var(--accent); border-radius: 8px; }
+.coach-timeline progress::-moz-progress-bar { background: var(--accent); }
+.coach-handoff, .claude-prompt q { overflow-wrap: anywhere; }
+.coach-handoff { scroll-margin-block: 100px; }
+.coach-proposals .chat-change + .chat-change { margin-top: 16px; }
+@media (max-width: 780px) {
+  .coach-overview { grid-template-columns: 1fr; gap: 12px; }
+  .ai-coach .coach-heading .coach-tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+}
+.race-progress { grid-column: 1 / -1; }
+.race-progress .coach-section-heading { align-items: flex-start; }
+.race-progress .coach-section-heading h2 { margin: 6px 0 0; }
+.race-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin-block: 18px; }
+.race-metric { background: var(--bg-f8fafc); padding: 14px; border-radius: var(--r-innen); display: grid; align-content: start; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.race-progress small { font-size: 12px; line-height: 1.55; color: var(--fg-64748b); }
+.race-gauge { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 12px; font-weight: 600; }
+.race-gauge progress { min-width: 0; width: 100%; accent-color: var(--accent); height: 10px; }
+.race-result { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; align-items: baseline; margin: 14px 0; }
+.race-result strong { font-size: 17px; }
+.race-assessment { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); column-gap: 22px; border-top: 1px solid var(--bd-e2e8f0); }

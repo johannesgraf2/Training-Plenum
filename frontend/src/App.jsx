@@ -73,7 +73,7 @@ async function api(path, opts = {}) {
 const dateFull = date => date.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 const NARROW_KEY = 'trainhub-sidebar-narrow';
-const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', activities: 'Aktivitäten', routes: 'Routen', dashboard: 'Dashboard', coach: 'AI Coach' };
+const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', activities: 'Aktivitäten', routes: 'Routen', dashboard: 'Dashboard', coach: 'Coach' };
 
 // ─── MAIN APP ───
 export default function App() {
@@ -133,11 +133,10 @@ export default function App() {
   const [showEvents, setShowEvents] = useState(false);
   const [eventsVersion, setEventsVersion] = useState(0);
   const [profileVersion, setProfileVersion] = useState(0);
-  const [coachTab, setCoachTab] = useState({ tab: 'today', version: 0 });
+  const [coachTab, setCoachTab] = useState({ tab: 'overview', version: 0 });
   // The morning check-in opens by itself on the first visit of the day; the coach and the start page share its result.
   const [today, setToday] = useState(null);
   const [checkInOpen, setCheckInOpen] = useState(false);
-  const [todayVersion, setTodayVersion] = useState(0);
   const [coachAdjust, setCoachAdjust] = useState(0);
   // A new athlete starts with the onboarding (once per visit); the morning check-in waits until it is done.
   const [onboardingVersion, setOnboardingVersion] = useState(0);
@@ -306,10 +305,9 @@ export default function App() {
     setCoachBusy(label);
     if (!label && !coachVisibleRef.current) setCoachDone(true);
   };
-  const openCoachPlan = () => { setCoachTab(t => ({ tab: 'today', version: t.version + 1 })); setPage('coach'); setSelected(null); window.location.hash = ''; };
-  function startOnboarding() { setOnboardingVersion(v => v + 1); openCoachPlan(); }
-  const checkInSaved = view => { setToday(view); setTodayVersion(v => v + 1); };
-  const adjustAfterCheckIn = () => { setCheckInOpen(false); setCoachAdjust(v => v + 1); openCoachPlan(); };
+  const openCoachPlan = (tab = 'plan') => { setCoachTab(t => ({ tab, version: t.version + 1 })); setPage('coach'); setSelected(null); window.location.hash = ''; };
+  function startOnboarding() { setOnboardingVersion(v => v + 1); openCoachPlan('overview'); }
+  const adjustAfterCheckIn = () => { setCheckInOpen(false); setCoachAdjust(v => v + 1); openCoachPlan('overview'); };
   // Goal, events and availability live in the coach settings; without AI features the events have their own dialog.
   const openCoachSettings = section => {
     if (!ai) { setShowEvents(true); return; }
@@ -425,7 +423,7 @@ export default function App() {
             className={`calendar-planned-workout${draggedWorkout === workout.id ? ' dragging' : ''}`}
             aria-label={`Geplant · ${workout.name} am ${cell.date.toLocaleDateString('de-DE')} bearbeiten`}
             draggable={!kept(workout)}
-            title={kept(workout) ? 'Wird behalten – im Plan des AI Coach lösen, um die Einheit zu verschieben' : 'Zum Verschieben auf einen anderen Tag ziehen'}
+            title={kept(workout) ? 'Wird behalten – im Trainingsplan lösen, um die Einheit zu verschieben' : 'Zum Verschieben auf einen anderen Tag ziehen'}
             onDragStart={event => {
               event.dataTransfer.setData(WORKOUT_DRAG_TYPE, workout.id);
               event.dataTransfer.effectAllowed = 'move';
@@ -486,7 +484,7 @@ export default function App() {
           <Home apiBase={API} activities={activities} plannedWorkouts={plannedWorkouts} workoutLoadError={workoutLoadError}
             onReloadWorkouts={reloadWorkouts} onOpenActivity={openActivity} onAllActivities={() => openPage('activities')} onOpenWorkout={setWorkoutEditor}
             onEditGoal={() => openCoachSettings('events')} bestEffortsYear={calMonth.getFullYear()}
-            whoopDays={whoopDays} onOpenWhoop={() => setShowWhoop(true)} onOpenCoach={openCoachPlan} onStartOnboarding={startOnboarding}
+            whoopDays={whoopDays} onOpenWhoop={() => setShowWhoop(true)} onOpenCoach={() => openCoachPlan()} onStartOnboarding={startOnboarding}
             today={today} onOpenCheckIn={() => setCheckInOpen(true)} user={user} ai={ai} eventsVersion={eventsVersion} />
         ) : page === 'calendar' && phone ? (() => {
           const last = addDays(calWeekStart, 6), middle = addDays(calWeekStart, 3);
@@ -576,7 +574,7 @@ export default function App() {
           <Routes apiBase={API} phone={phone} visible={routesVisible} open={route} leaveRequest={routeLeave} onOpen={openRoute} onToast={showToast} />
         </div>}
         {ai && coachOpened && <div hidden={!coachVisible}>
-          <AICoach initialTab={coachTab.tab} initialSection={coachTab.section} tabVersion={coachTab.version} adjustVersion={coachAdjust} todayVersion={todayVersion}
+          <AICoach visible={coachVisible && !showRemote} onOpenRemote={() => setShowRemote(true)} initialTab={coachTab.tab} initialSection={coachTab.section} tabVersion={coachTab.version} adjustVersion={coachAdjust} today={today}
             onboardingVersion={onboardingVersion}
             apiBase={API} workouts={plannedWorkouts} onOpenWorkout={openWorkout}
             onBusyChange={coachBusyChanged} onTodayChanged={setToday}
@@ -596,7 +594,7 @@ export default function App() {
         onSynced={reloadActivities}
         onClose={imported => { setHub(null); loadGarmin(); if (imported) { setSelected(null); setPage('dashboard'); window.location.hash = ''; } }}
         onOpen={id => { setHub(null); loadGarmin(); openActivity({ id }); }} />}
-      {checkInOpen && today && <CheckInDialog apiBase={API} today={today} onClose={() => setCheckInOpen(false)} onSaved={checkInSaved} onAdjust={adjustAfterCheckIn} />}
+      {checkInOpen && today && <CheckInDialog apiBase={API} today={today} onClose={() => setCheckInOpen(false)} onSaved={setToday} onAdjust={adjustAfterCheckIn} />}
       {showWhoop && <WhoopSync apiBase={API} onClose={() => { setShowWhoop(false); loadWhoop(); }} />}
       {showEvents && <EventsDialog apiBase={API} onClose={() => setShowEvents(false)} onChanged={() => setEventsVersion(v => v + 1)} />}
       {showRemote && <RemoteAccess apiBase={API} ai={ai} onClose={() => setShowRemote(false)} />}

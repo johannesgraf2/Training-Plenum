@@ -5,7 +5,6 @@ export const STEPS = [
   { id: 'sports', part: 'A', title: 'Du und deine Sportarten' },
   { id: 'sources', part: 'A', title: 'Verbinde deine Daten' },
   { id: 'thresholds', part: 'A', title: 'Deine Leistungsdaten' },
-  { id: 'provider', part: 'A', title: 'Claude verbinden' },
   { id: 'background', part: 'B', title: 'Dein Hintergrund' },
   { id: 'goal', part: 'B', title: 'Dein Ziel' },
   { id: 'planSports', part: 'B', title: 'Sportarten im Plan' },
@@ -56,10 +55,9 @@ const weekday = date => (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
 export const mondayFrom = date => addDays(date, (7 - weekday(date)) % 7);
 export const dateLabel = (date, year = false) => date ? new Date(`${date}T12:00:00`).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(year ? { year: 'numeric' } : {}) }) : '';
 
-// The first step that is not done yet; a connected provider counts as done.
-export function startStep(profile, provider) {
+// The first step that is not done yet.
+export function startStep(profile) {
   const done = new Set(profile?.onboarding?.completed || []);
-  if (provider?.configured) done.add('provider');
   return STEPS.find(step => !done.has(step.id))?.id || 'ready';
 }
 
@@ -200,22 +198,3 @@ export function hoursHint(events, hours) {
   return recommended && hours < recommended.hours ? `Für ${recommended.label} empfehle ich mindestens ${recommended.hours} h/Woche, du hast ${hoursLabel(hours)} eingetragen.` : null;
 }
 export const dayNames = (days, index = 2) => DAYS.filter(([key]) => days.includes(key)).map(day => day[index]);
-
-// --- Plan creation job --------------------------------------------------------------------------
-
-export const CREATE_STEPS = [['frame', 'Phasen festlegen'], ['week1', 'Woche 1 planen'], ['week2', 'Woche 2 planen'], ['week3', 'Woche 3 planen']];
-const DONE = ['done', 'completed', 'succeeded', 'success'];
-const FAILED = ['failed', 'error'];
-const stepStatus = value => DONE.includes(value) ? 'done' : FAILED.includes(value) ? 'failed' : value === 'running' ? 'running' : 'pending';
-// The job of POST /api/coach/plan/create and its polling endpoint, read tolerantly.
-export function jobState(data = {}) {
-  const job = data.job || data;
-  const status = DONE.includes(job.status) ? 'done' : FAILED.includes(job.status) ? 'failed' : job.status === 'stopped' ? 'stopped' : 'running';
-  const given = Array.isArray(job.steps) && job.steps.length ? job.steps : null;
-  const steps = given ? given.map((step, index) => {
-    const key = step.key || step.id || step.name || `step-${index}`;
-    return { key, label: step.label || CREATE_STEPS.find(([id]) => id === key)?.[1] || key, status: stepStatus(step.status) };
-  }) : CREATE_STEPS.map(([key, label], index) => ({ key, label, status: status === 'done' ? 'done' : index === 0 && status === 'running' ? 'running' : 'pending' }));
-  const error = typeof job.error === 'string' ? job.error : job.error?.message || (status === 'failed' ? job.message : null);
-  return { id: job.id || job.jobId || data.jobId || null, status, steps, error: error || null, ...(job.claude ? { claude: job.claude } : {}) };
-}

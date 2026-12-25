@@ -1,4 +1,4 @@
-# AI Coach mit Claude über MCP
+# Coach mit Claude über MCP
 
 Training Plēnum berechnet den Trainingsvergleich lokal. Claude analysiert die Ausführung und plant auf Basis der freigegebenen Daten. In der App gibt es keinen Modellschlüssel und keine Modellwahl.
 
@@ -15,23 +15,27 @@ Training Plēnum berechnet den Trainingsvergleich lokal. Claude analysiert die A
    Ein bereits laufendes Backend muss neu gestartet werden, damit es einen geänderten Schlüssel übernimmt. `start-local.ps1` ersetzt einen bereits auf Port 5000 laufenden Prozess nicht.
 4. Nach Frontend-Änderungen in `frontend` mit `npm run build` neu bauen. Backend wie gewohnt über `app.py` starten; dessen Initialisierung ergänzt die Coach-Tabellen und das `locked`-Feld vorhandener geplanter Workouts.
 5. [Claude mit Training Plēnum verbinden](CLAUDE-UND-TAILSCALE.md) und unter **Claude & Fernzugriff** die Stufe **Coaching** wählen. Bestehende Lesezugänge benötigen diese zusätzliche Freigabe.
-6. Im **AI Coach** unter **Heute** oder **Plan** das Onboarding starten. Der Schritt **Claude verbinden** prüft die lokale Freigabe. Für die Planung das Profil vervollständigen.
-7. **Los geht's** in der Zusammenfassung erstellt den Plan: Der Coach legt die Phasen bis zum Planende fest und arbeitet die ersten 3 Wochen aus. Die Workouts stehen direkt im Kalender.
-
-Bei **Wartet auf Claude** den vorbereiteten Auftrag im verbundenen Claude-Chat abschicken. Der MCP-Server stellt die Anfrage bereit. Nur ein Client kann sie abholen.
+6. Öffne **Coach → Übersicht** oder **Trainingsplan** und hinterlege Sportarten, Leistungsdaten, Ziel und Zeitfenster.
+7. Wähle **Weiter zu Claude**. Schicke den vorbereiteten Auftrag in Claude ab. Claude ruft `create_training_plan` auf und arbeitet die Phasen und ersten Wochen über MCP aus. Der Kalender übernimmt die geprüften neuen Wochen direkt.
 
 ## Bereiche des Coachs
 
-Die App bietet vier Bereiche und den Coach-Chat.
-
 | Bereich | Inhalt |
 | --- | --- |
-| **Heute** | Check-in und Tagesampel, Einordnung („Woche 3 von 19 · Grundlage“), heutige Einheiten, bei Gelb oder Rot Schnellbuttons in den Chat, Ausblick auf 3 Tage, Hinweiskarten und Beschwerden. Ohne Plan die Startkarte zum Onboarding. |
-| **Plan** | Countdown, Phasenleiste, die 3 ausgearbeiteten Wochen, vorgemerkte Wochen, Wochenrückblick und **Verlauf** (geplant gegen absolviert, Check-in-Verlauf). Details siehe „Plan, Heute und Coach-Chat“. |
-| **Wochenreview** | Soll-Ist-Vergleich, Zuordnungen, Intervallanalyse, Strategie und Gedächtnis. |
-| **Einstellungen** | Dieselben Editoren wie im Onboarding, einzeln erreichbar, siehe „Einstellungen und Plan anpassen“. |
+| **Übersicht** | Block, Wochenziel, Trainingsstand zum Wettkampf, letzte Einschätzung, offene Änderungen und nächstes Wochenreview |
+| **Trainingsplan** | Phasen, Stunden und Belastung, ausgearbeitete und vorgemerkte Wochen, Einheiten und Verlauf |
+| **Wochenreview** | Soll-Ist-Vergleich, Zuordnungen, Intervallanalyse, Strategie, Historie und Vorlage für eine Claude-Aufgabe |
+| **Gedächtnis** | Lokale Markdown-Datei mit belegten Erkenntnissen, Stärken, Schwächen und Belastungsreaktionen |
 
-Die früheren Bereiche für Woche und Saison öffnen den Plan. Athletenprofil und Claude-Verbindung findest du in den Einstellungen.
+Den Check-in öffnest oder änderst du auf der Startseite. **Profil & Planoptionen** führt zu den Editoren. Die Verbindungsrechte findest du unter **Claude & Fernzugriff**.
+
+### Trainingsstand zum Wettkampf
+
+Die Übersicht bevorzugt das nächste A-Event. Fehlt es, erscheint der nächste andere Wettkampf. Die Vorbereitungszeit reicht vom Planstart bis zum Renntag. Für die vergangenen 28 abgeschlossenen Tage vergleicht Plēnum die geplanten und aufgezeichneten Minuten der Wettkampfsportarten in ausgearbeiteten Planwochen. Fehlende Aufzeichnungen bleiben offen. Mehr Training bedeutet hier nur mehr aufgezeichnete Zeit.
+
+Für Radrennen zeigt die Übersicht zusätzlich die besten gemessenen Leistungen über 5 und 20 Minuten im jeweiligen Zeitraum. Über **Zielwerte ergänzen** gelangst du direkt zum gewählten Rennen. Für Einzelwettkämpfe stehen die längste Strecke und die meisten Höhenmeter einer Einheit in den letzten 42 Tagen neben den Zielwerten und den Bestwerten der 42 Tage davor. Der Zeitvergleich berücksichtigt die verstrichene Gesamtzeit bei gleicher bis höchstens einem Prozent längerer Strecke sowie durchgehende Laufabschnitte über die Zieldistanz aus dem Bestwert-Cache. Kürzere Einheiten werden nicht hochgerechnet. Mehrtages- und Kombinationswettkämpfe erhalten keinen solchen Einzelvergleich.
+
+Claude kann im aktuellen Wochenbericht über `raceAssessment` den Stand zur Phase, eine belegte Lücke und einen nächsten Test benennen. Die Übersicht zeigt diese Einschätzung nur für das unveränderte Ziel und bei aktuellen Berichtsdaten. Die Messwerte liefern keine Prognose für den Renntag.
 
 ## Einstellungen und Plan anpassen
 
@@ -45,13 +49,12 @@ Die früheren Bereiche für Woche und Saison öffnen den Plan. Athletenprofil un
 | Verfügbarkeiten | Zeitfenster je Wochentag wie in B5, Wochenmaximum, Ruhetage, „Zwei Ruhetage hintereinander“, Tage für die lange Einheit, empfohlene Wochenstunden und **Ausnahmen** (von–bis, „Keine Zeit“ oder „Weniger Zeit“ mit Minuten pro Tag, Notiz). |
 | Events & Ziele | Events anlegen, bearbeiten, löschen; ohne A-Event ein Ziel ohne Event; das Planende eines laufenden Plans. Das letzte kommende A-Event wird zusätzlich als `goal` (Name, Datum) gespeichert, die Startseite zählt darauf herunter. |
 | Datenquellen | Garmin, WHOOP, Dateien und die Datenbasis mit dem kompakten Snapshot. |
-| Claude über MCP | Zugangsstatus, Berechtigung und letzter Zugriff |
 | Coach-Verhalten | Nachplanen (`afterReview`, `sunday`, `manual`) und Morgen-Check-in an/aus. |
 | Plan | **Plan neu erstellen** (beendet den laufenden Plan und startet das Onboarding beim Zeitraum, alle anderen Angaben sind vorausgefüllt) und **Plan beenden**. |
 
 **Soll ich deinen Plan daran anpassen?** Nach dem Speichern planrelevanter Änderungen (Verfügbarkeiten, Events, Leistungsdaten, Sportarten im Plan, Planende) fragt der Coach nach, solange ein Plan läuft. Weitere Änderungen sammeln sich in derselben Frage.
 
-- **Ja, Plan anpassen** ruft `POST /api/coach/plan/adapt` mit den geänderten Bereichen (`changes`) auf und wechselt in den Plan, der den Fortschritt zeigt. Der Job hat bis zu zwei Schritte: **Phasen neu festlegen** (nur bei Events oder Planende) legt die Phasen ab der ersten Woche nach den ausgearbeiteten Wochen bis zum Planende mit einem AI-Aufruf neu fest; die laufende Phase endet davor, frühere Phasen bleiben. **Ausgearbeitete Wochen prüfen** gibt die ausgearbeiteten Wochen mit ihren aktuellen Regeln in einem AI-Aufruf an die KI. Wochen, die sich ändern sollen, werden geprüft und als Vorschlag `kind: "weeks"` mit `reason: "settings"` gespeichert; der Plan zeigt ihn als Änderungskarte mit Vorher/Nachher. Wochen, die weiter passen, bleiben unverändert.
+- **Mit Claude anpassen** merkt die geänderten Bereiche vor und bereitet den Auftrag für `adapt_training_plan` vor. Bei Änderungen an Events oder Planende kann Claude spätere Phasen direkt neu festlegen. Anpassungen ausgearbeiteter Wochen erscheinen zur Prüfung in Plēnum.
 - **Später** speichert die Bereiche in `plan.adapt`. Der Plan zeigt dann „Deine Einstellungen haben sich geändert“ mit **Plan anpassen**. Ein erfolgreicher Durchlauf löscht den Hinweis, ein fehlgeschlagener lässt ihn stehen.
 - Der Start eines laufenden Plans bleibt fest; `PUT /api/coach/plan/settings` lehnt einen anderen Start ab. Für einen neuen Start wird der Plan neu erstellt.
 
@@ -59,7 +62,7 @@ Die früheren Bereiche für Woche und Saison öffnen den Plan. Athletenprofil un
 
 ## AI-Features ausschalten
 
-Der Schalter **AI-Features** im Menü oben rechts (`aiEnabled` in `PUT /api/user`, gilt auf allen Geräten) blendet alles aus, was mit KI zu tun hat: AI Coach, Onboarding, Morgen-Check-in, Trainingsphase und Zeitplan, den Hinweis bei schlechter Erholung und die Einrichtung von Claude. Der Server hält sich ebenfalls daran:
+Der Schalter **AI-Features** im Menü oben rechts (`aiEnabled` in `PUT /api/user`, gilt auf allen Geräten) blendet alles aus, was mit KI zu tun hat: Coach, Onboarding, Morgen-Check-in, Trainingsphase und Zeitplan, den Hinweis bei schlechter Erholung und die Einrichtung von Claude. Der Server hält sich ebenfalls daran:
 
 - Anfragen an Claude werden abgelehnt. Eine laufende Planung endet mit einer Meldung, ihre Antwort wird nicht gespeichert.
 - `/mcp` beantwortet Claude jede Anfrage mit einem Fehler. Token und Freigaben bleiben erhalten.
@@ -83,10 +86,10 @@ Schon geplante Einheiten bleiben im Kalender. Wettkämpfe werden ohne Coach im D
 | `backend/coach_review.py`, `coach_review_api.py`, `coach_memory.py` | Trainingsvergleich, Berichte, Feedback und lokale Markdown-Datei |
 | `backend/claude_bridge.py` | Warteschlange der Anfragen, die Claude über MCP abholt und beantwortet; Schema-Prüfung mit Fehlertext für Claude. |
 | `backend/coach_api.py` | Persistenz, Kontext-Auswahl, Jobs (Plan erstellen, Nachplanen, Anpassen), Vorschläge, serverseitige Beschränkungen, Fixierungen und ausdrückliche Übernahme. |
-| `frontend/src/AICoach.jsx` | Bereiche Heute, Plan und Einstellungen, Jobs verfolgen, Check-in, Chat und Onboarding öffnen. |
+| `frontend/src/AICoach.jsx`, `CoachOverview.jsx`, `RaceProgress.jsx` | Übersicht, Wettkampfstand, Navigation und Aufträge an Claude |
 | `frontend/src/CoachOnboarding.jsx`, `PlanSteps.jsx`, `OnboardingUI.jsx` | Onboarding Teil A und B und die Editoren, die auch die Einstellungen verwenden. |
 | `frontend/src/CoachSettings.jsx` | Einstellungen mit „Soll ich deinen Plan daran anpassen?“. |
-| `frontend/src/CoachPlan.jsx`, `CoachToday.jsx`, `CoachChat.jsx` | Plan, Tagesansicht mit Check-in und Coach-Chat. |
+| `frontend/src/CoachPlan.jsx`, `CoachToday.jsx`, `PlanChange.jsx`, `WeeklyReview.jsx` | Plan, Check-in, Planfreigaben, Wochenreview und Gedächtnis |
 
 `athlete_coach_state` speichert Athletenangaben, die Phasen als Trainingsblöcke (`blocks[]`), den Plan (`frame`, `settings`, optional `adapt`), konkrete Wochen, optional einen früheren Saisonplan (`season`) und eine Revision. Wochenberichte und Einheitenfeedback liegen im Plan. Das langfristige Gedächtnis ist eine separate Markdown-Datei. `coach_proposal` speichert Vorschläge mit Status, Erstellungszeit und einem Fingerabdruck des Ausgangszustands. Bestätigte Rad- und Laufeinheiten verwenden die bestehende Tabelle `planned_workout`; importierte Aktivitäten bleiben davon getrennt.
 
@@ -170,9 +173,9 @@ Stunden, Distanz und Höhenmeter sind bei teilweise fehlenden Angaben bekannte T
 
 ## Morgen-Check-in und Tagesampel
 
-Beim ersten Öffnen am Tag erscheint der Morgen-Check-in, solange es für heute noch keinen gibt. **Später** schließt ihn bis zum nächsten Tag; die Startseite und der Bereich **Heute** im Coach zeigen ihn weiter als offen. Unter **Einstellungen → Coach-Verhalten** lässt sich das automatische Öffnen abschalten (`preferences.dailyCheckIn`).
+Beim ersten Öffnen am Tag erscheint der Morgen-Check-in, solange es für heute noch keinen gibt. **Später** schließt ihn bis zum nächsten Tag; auf der Startseite bleibt er erreichbar. Unter **Profil & Planoptionen → Coach-Verhalten** lässt sich das automatische Öffnen abschalten (`preferences.dailyCheckIn`).
 
-Oben steht, wo der Tag im Plan liegt: Woche X von N mit Phase, Belastungs- oder Entlastungswoche, Wochenziel und Fokus, die Wochen bis zum Ziel und – mit WHOOP – Readiness und Schlaf. Danach folgen sieben Fragen zum Antippen, jeweils 1–5: Wohlbefinden (sehr schlecht – ausgezeichnet), Erholung (erschöpft – frisch), Stress (entspannt – sehr gestresst), Muskelkater (keiner – extrem), Stimmung (negativ – euphorisch), Ernährung am Vortag (zu wenig – passend – zu viel) und Alkohol am Vorabend (nein, 1–2 Getränke, mehr).
+Der Check-in umfasst sieben Fragen zum Antippen, jeweils 1–5: Wohlbefinden (sehr schlecht – ausgezeichnet), Erholung (erschöpft – frisch), Stress (entspannt – sehr gestresst), Muskelkater (keiner – extrem), Stimmung (negativ – euphorisch), Ernährung am Vortag (zu wenig – passend – zu viel) und Alkohol am Vorabend (nein, 1–2 Getränke, mehr).
 
 **Beschwerden** werden einmal ausführlich erfasst: Region (Fuß, Knöchel, Schienbein, Wade, Knie, Oberschenkel, Hüfte, Rücken, Schulter, Ellbogen/Hand), Seite, Schmerz 0–10, wann es wehtut (während, außerhalb der Belastung oder beides), Beginn (sofort beim Start, im Verlauf, erst danach) und die gewünschte Auswirkung (normal trainieren, anpassen, pausieren). Danach bleibt die Beschwerde aktiv, und der Check-in fragt nur noch nach dem Verlauf (besser, gleich, schlechter) und dem Schmerz heute, bis sie als ausgeheilt markiert wird. Die Region bestimmt die betroffenen Sportarten: Fuß bis Hüfte Laufen, das Knie Laufen und Radfahren, Schulter und Arm Schwimmen; der Rücken senkt die Belastung allgemein.
 
@@ -184,7 +187,7 @@ Die **Tagesampel** rechnet `backend/coach_wellness.py` mit festen Regeln, ohne K
 | Gelb | Wohlbefinden schlecht, erschöpft, sehr hoher Stress, extremer Muskelkater, Alkohol (mehr als 1–2 Getränke), WHOOP-Readiness rot, Schmerz 3–4 oder „anpassen“. Vor einer harten Einheit zählen zusätzlich: müde, hoher Stress, starker Muskelkater, 1–2 Getränke; vor harten oder langen Einheiten auch zu wenig gegessen. |
 | Grün | Keine dieser Signale. Leichte Hinweise (z. B. etwas wenig gegessen, Schmerz unter 3) erscheinen als Notiz. |
 
-Eine schwere Beschwerde (Rot) sperrt ihre Sportarten serverseitig: Neue oder geänderte Einheiten ab heute mit einer betroffenen Sportart werden abgelehnt, bis die Beschwerde abklingt oder ausgeheilt ist. Bei Gelb oder Rot bietet der Check-in mit Plan **Woche anpassen lassen** an. Das öffnet den Coach-Chat mit der heutigen Einheit als Bezug; die KI bekommt Ampel und Beschwerden im Kontext, schlägt eine Änderungskarte vor und darf keinen Umfang nachholen. Wie jede Änderung wird sie erst mit **Übernehmen** gespeichert. Der frühere Wochen-Patch mit `trigger: "checkIn"` bleibt als Endpunkt erhalten.
+Eine schwere Beschwerde (Rot) sperrt ihre Sportarten serverseitig: Neue oder geänderte Einheiten ab heute mit einer betroffenen Sportart werden abgelehnt, bis die Beschwerde abklingt oder ausgeheilt ist. Bei Gelb oder Rot bietet der Check-in mit Plan **Woche anpassen lassen** an. Der Auftrag an Claude verweist auf Tagesform und Plan. Die vorgeschlagene Änderung kannst du in der Übersicht prüfen und freigeben.
 
 ## Verfügbarkeit, Templates und Planänderungen
 
@@ -227,28 +230,30 @@ Ablauf aus [`docs/coach-umsetzung.md`](docs/coach-umsetzung.md) (M2, Backend). D
 - **Nachplanen** (`POST /api/coach/plan/advance`, `{"trigger":"auto"|"manual"}`): arbeitet die fälligen vorgemerkten Wochen nacheinander aus, damit wieder so viele Wochen fertig sind, wie `horizonWeeks` vorgibt (Standard 3, ohne Obergrenze), und übernimmt sie direkt; nur die erste reagiert auf den Rückblick. `auto` plant nur, wenn es laut Modus fällig ist: `afterReview` nach dem Wochenbericht; `sunday` ab Sonntag 18:00; `manual` nie automatisch. Einen Server-Scheduler gibt es nicht, der Client ruft `auto` beim Öffnen auf. `GET /api/coach/plan/advance` sagt, ob eine Woche fällig ist (`week`) und welche ein Knopfdruck planen würde (`nextManualWeek`). Rückblick und Check-ins gehen als Kontext mit. War die Woche stark abweichend (krank, verletzt oder weniger als 60 % der geplanten Stunden), entsteht zusätzlich ein Vorschlag `kind: "weeks"` für die schon ausgearbeiteten Wochen danach; er wird wie andere Vorschläge bestätigt oder verworfen.
 - **Plan beenden** (`POST /api/coach/plan/reset`): Spätere Wochen und ab heute geplante Einheiten (gesperrte Coach-Einheiten bleiben) werden mit ihren Kalender-Workouts entfernt, die laufende Phase endet am Sonntag dieser Woche, spätere Phasen entfallen, `plan.frame.status` wird `ended`. Vergangenes bleibt erhalten.
 
-## Plan, Heute und Coach-Chat
+## Planung mit Claude
 
-Ablauf aus [`docs/coach-umsetzung.md`](docs/coach-umsetzung.md) (M4).
+Das Öffnen des Coachs lädt nur den Stand. Bei einer fälligen Woche erscheint **Mit Claude weiterplanen**. Die MCP-Werkzeuge `create_training_plan`, `advance_training_plan` und `adapt_training_plan` setzen Coaching und einen ausdrücklichen Auftrag mit `confirm=true` voraus. Bei `trigger=auto` gelten die eingestellte Fälligkeit, das Review und offene Planvorschläge. Im manuellen Modus wählst du **Nächste Woche planen**.
 
-- **Plan** (`CoachPlan.jsx`, Daten aus `GET /api/coach/plan/weeks`): Countdown bis zum nächsten A-Event, Phasenleiste mit Heute und Events (A groß, B/C klein; Tippen zeigt den Zweck der Phase), die ausgearbeiteten Wochen mit Tagen und Einheiten, vorgemerkte Wochen mit Phase, Zielstunden und dem Termin des Nachplanens („wird am So., 01.11. ausgearbeitet“; im Modus „Nur auf Knopfdruck“ mit „Nächste Woche planen“) sowie der **Verlauf** (geplant gegen absolviert, Rückblick, Check-ins). **Phasen ändern** oben rechts öffnet den Block-Editor für die Schwerpunkte (Grundlage, VO2max, Schwelle …) (verschieben, verlängern, verkürzen, hinzufügen, entfernen, Taper 1–3 Wochen). Darunter zeigt ein Diagramm die Zielstunden jeder Woche bis zum Ziel; ein Tipp auf eine Woche legt Belastung/Erholung und eigene Stunden fest, „Umfang aller Wochen“ skaliert alle Wochen (siehe **Eigene Wochen**). Danach folgt die Einstellung, wie viele Wochen konkret ausgearbeitet werden. Eine Einheit öffnet ein Detail mit Ablauf, Zielen, „Warum diese Einheit“, Verpflegung, Editor/Garmin-Export und den Aktionen **Verschieben**, **Tauschen**, **Auslassen** (über den Chat) und **Behalten** (fixieren). **Woche anpassen** öffnet den Chat mit der Woche als Bezug. Der **Wochenrückblick** fragt Anstrengung 1–5, Gründe und ausgelassene Einheiten ab und startet je nach Modus das Nachplanen. Ein Mehrwochen-Vorschlag nach starker Abweichung oder nach geänderten Einstellungen erscheint im Plan als Änderungskarte. Beim Öffnen des Coachs ruft das Frontend `POST /api/coach/plan/advance` mit `auto` auf.
-- **Heute** zeigt mit Plan „Woche 3 von 13 · Grundlage“, bei Gelb oder Rot die Schnellbuttons **Kürzer**, **Lockerer**, **Ruhetag**, **Auf morgen** und **Coach fragen** (sie schicken eine vorbereitete Nachricht mit der heutigen Einheit als Bezug in den Chat), den Ausblick auf die nächsten 3 Tage und Hinweiskarten: Wochenrückblick offen (ab Sonntag bis zum nächsten Review), neu geplante Woche (3 Tage lang) und Events in den nächsten 7 Tagen. `GET /api/coach/today` liefert dafür `period.planWeek`, `outlook` und `hints`.
-- **Coach-Chat** (`CoachChat.jsx`, Button „Coach fragen“ in Heute und Plan; auf dem Handy als Vollbild): Verlauf, Bezug-Chip (entfernbar), Schnellantworten, Ladezustand; ohne Coaching-Freigabe ist das Eingabefeld gesperrt. Die KI bekommt Snapshot, Phasen, die ausgearbeiteten Wochen ab dieser Woche mit Verfügbarkeit, festen Einheiten, Blockregeln und Events, die letzten 6 Planwochen mit absolvierten Stunden, Events, Verfügbarkeiten, Schwellenwerte, Ampel und Beschwerden sowie die letzten 20 Nachrichten. Die Nachricht geht als Daten (`message.source: athlete`) mit, nie als Anweisung. Die Antwort ist `{reply, change}`: `change` enthält Patches für ausgearbeitete Wochen und/oder Einstellungen (Ausnahme, neues Zeitfenster, Wochenmaximum, Event, FTP oder Schwellenpace). Jeder Patch läuft durch dieselbe Wochenprüfung wie bisher, Einstellungen durch die Prüfung der Editoren. Lehnt der Server die Änderung ab, steht die Prüfmeldung als Systemhinweis im Chat und der Coach bekommt sie für eine Alternative (höchstens ein zweiter Versuch). Scheitert auch dieser, bleibt der Plan unverändert und ein Hinweis sagt das. Eine gültige Änderung wird als Vorschlag `kind: "chat"` gespeichert und erscheint als **Änderungskarte** (betroffene Tage, Vorher/Nachher, neue Wochenstunden, Einstellungen). Erst **Übernehmen** ändert Plan, Kalender und Einstellungen, **Verwerfen** nichts; eine neue Karte verwirft die offene. Eine Nachricht wird erst mit ihrer Antwort gespeichert. **Neuer Chat** blendet den Verlauf aus und verwirft eine offene Karte; „Plan beenden“ in den Einstellungen tut das auch.
+Wähle im Trainingsplan eine Woche oder eine Einheit, um den Auftrag zum Verschieben oder Tauschen vorzubereiten. Claude erhält den Bezug über die Woche und gegebenenfalls die Einheiten-ID. Training Plēnum prüft Vorschläge serverseitig. Offene Änderungen sind 24 Stunden sichtbar. Bei veränderten Ausgangsdaten bitte erneut prüfen lassen.
+
+Für Änderungen an einzelnen Phasen wählst du im Trainingsplan eine Phase und dann **Phase mit Claude ändern** oder fragst direkt in Claude. Claude liest mit `get_training_phases` die aktuelle Reihenfolge, Dauer und Wettkampftermine. Mit `propose_phase_change` kann er Blöcke tauschen, teilen, zusammenlegen oder ihre Dauer ändern. `range.fromPhase` bis `range.toPhase` bezeichnet einen zusammenhängenden Bereich ab Nummer 1, einschließlich beider Grenzen. Seine Gesamtdauer bleibt gleich. Ohne `range` umfasst der Vorschlag alle Phasen.
+
+Prüfe die bisherigen und die vorgeschlagenen Phasen sowie etwaige Änderungen an Wochenstunden und Entlastung. Bestätige in Plēnum oder gib Claude die Änderung ausdrücklich frei. Erst dann nutzt Claude `confirm_plan_change`. Nach einem Wochenwechsel ist eine neue Prüfung nötig. Vergangene Wochen und Wettkampftermine bleiben erhalten. Bereits geplante Einheiten werden erst auf separaten Auftrag über `adapt_training_plan` mit `changes=["phases"]` angepasst.
 
 ## Wochenreview mit Claude
 
-**Sonntags** bietet die App die laufende Woche zur Auswertung an. Montag bis Samstag ist die Vorwoche vorausgewählt. Die laufende Woche lässt sich als Zwischenstand öffnen. Der Auftrag startet, sobald du ihn in Claude abschickst. Der Server selbst kann keinen Cloud-Chat starten.
+Sonntags ist die laufende Woche vorausgewählt, sonst die Vorwoche. Unter **Wochenaufgabe in Claude einrichten** findest du eine Vorlage für Sonntag um 20 Uhr in Europe/Berlin. Lege die Aufgabe in Claude an und prüfe dort die Berechtigungen. Die App hat keinen Zugriff auf den Aufgabenstatus. Die Vorlage lässt unklare Zuordnungen offen und führt keine Kalenderänderungen aus.
 
 1. Unter **Wochenreview** die Zuordnung prüfen. Ein passender Tag, dieselbe Sportart und eine ähnliche Dauer ergeben einen automatischen Treffer, falls die Zuordnung eindeutig ist. Du kannst andere Tage derselben Woche zuordnen, einen Ersatz wählen oder die Ausführung ohne Aufzeichnung bestätigen. Fehlende Daten bleiben offen.
 2. Training Plēnum erhält bei neuen Coach-Wochen die erste Fassung der Einheiten. Für Altpläne zählt der älteste noch gespeicherte Stand. Bei reinen Kalendereinträgen entsteht der Ausgangsstand beim ersten Speichern von Feedback oder Bericht. Die aufgezeichnete Dauer umfasst auch freie Aktivitäten.
 3. **Schlüsseleinheiten** zeigen je Belastungsabschnitt Soll und Ist. Die Auswertung bevorzugt passende FIT-Runden. Bei einem durchgehend zeitgesteuerten Programm ohne erkennbare Pause kann sie Zeitfenster ab Aufzeichnungsstart schätzen. Unter 80 Prozent Messabdeckung liefert der Verlauf keinen Mittelwert und keinen Zeitanteil im Zielbereich. Vorhandene Rundenmittel bleiben sichtbar. Ein guter Durchschnitt allein belegt keine gleichmäßige Ausführung.
 4. Über den MCP-Prompt `weekly_review` oder den vorbereiteten Auftrag holt Claude Vergleich, Verlauf, Plan und Gedächtnis, fragt bei Bedarf nach und speichert über `save_weekly_review` ein Fazit, eine Beurteilung je Schlüsseleinheit sowie die Strategie für nächste Woche und Block. Veränderte Trainingsdaten erfordern einen neuen Abruf. Ein vorhandener Bericht wird dann als veraltet markiert.
-5. **Planvorschläge** laufen durch die Prüfungen der App und erscheinen im Chat. Dort lassen sie sich bestätigen und verwerfen. Über MCP ist auch die Bestätigung mit Vorschlags-ID und `confirm=true` möglich. Der Connector muss dafür die ausdrückliche Zustimmung des Athleten einholen. Freie Kalenderwerkzeuge sind auch bei Vollzugriff für Planwochen gesperrt.
+5. **Planvorschläge** laufen durch die Prüfungen der App und erscheinen in der Übersicht und im Trainingsplan. Dort lassen sie sich bestätigen und verwerfen. Über MCP ist auch die Bestätigung mit Vorschlags-ID und `confirm=true` möglich. Der Connector muss dafür die ausdrückliche Zustimmung des Athleten einholen. Freie Kalenderwerkzeuge sind auch bei Vollzugriff für Planwochen gesperrt.
 6. **Gedächtnis** zeigt die lokale Datei `coach-memory.md` neben der SQLite-Datenbank. Du kannst den Ordner über `TRAINHUB_COACH_DATA_DIR` festlegen. Sichere die Datei mit den Trainingsdaten und halte sie unter 56 KiB. Claude kann belegte Erkenntnisse ergänzen. Du kannst den Text in der App ändern und löschen. Für Anfragen aus der App erhält Claude die letzten 12.000 Zeichen und bis zu drei Wochenberichte. Über `get_coach_memory` kann Claude die gesamte Datei lesen. Was du für Claude freigibst, wird im jeweiligen Claude-Chat verarbeitet.
 
 ## Verbindung und Daten
 
-Für Planerstellung, weitere Wochen und Chat hält die App Anfragen bis zu 30 Minuten im Arbeitsspeicher bereit. Claude verwendet abwechselnd `next_coach_request` und `answer_coach_request`. Fehler im Antwortschema meldet der Server zurück. Die Trainingsregeln gelten auch nach der Schemaprüfung. Bei einem Neustart gehen offene Anfragen verloren. Abgeschlossene Wochen bleiben gespeichert.
+Für Planerstellung, weitere Wochen und Anpassungen hält die App Anfragen bis zu 30 Minuten im Arbeitsspeicher bereit. Claude verwendet abwechselnd `next_coach_request` und `answer_coach_request`. Fehler im Antwortschema meldet der Server zurück. Die Trainingsregeln gelten auch nach der Schemaprüfung. Bei einem Neustart gehen offene Anfragen verloren. Abgeschlossene Wochen bleiben gespeichert.
 
 Die früheren Endpunkte für Modellwahl, Schlüssel und Kosten sind entfernt. Vorhandene verschlüsselte Altwerte werden weder gelesen noch automatisch gelöscht. Sichere den Serverschlüssel getrennt von der Datenbank, da er auch für andere lokale Zugänge benötigt wird.
 
@@ -276,6 +281,8 @@ Alle schreibenden JSON-Anfragen verwenden `Content-Type: application/json`. Die 
 | PUT / DELETE | `/api/coach/events/<id>` | Event ersetzen oder löschen. |
 | GET | `/api/coach/thresholds` | FTP, max. HF, gespeicherte Schwellenpace mit Herkunft und berechneter Vorschlag (`run.calculated`). |
 | POST | `/api/coach/plan/create` | `{}`; startet die Planerstellung bzw. setzt sie fort (`202` mit `job`). |
+| GET / PUT | `/api/coach/plan/phases` | Phasen mit Planversion und Wettkampfterminen lesen oder die manuelle Änderung im Editor speichern. |
+| POST | `/api/coach/plan/phases/propose` | Phasenänderung für die aktuelle Planversion prüfen und zum Vergleich vorlegen. |
 | GET | `/api/coach/plan/create/<job>`, `/api/coach/plan/advance/<job>`, `/api/coach/plan/adapt/<job>` | Job mit `status` (`running`, `done`, `failed`, `stopped`), `steps[]`, `error` und `result`. |
 | POST | `/api/coach/plan/jobs/<job>/stop` | Stoppt einen laufenden Job; fertige Schritte bleiben, der laufende und offene Schritte werden `stopped`. Ein beendeter Job bleibt, wie er ist. |
 | POST | `/api/coach/plan/adapt` | `{"changes":["availability","events","thresholds","sports","period"],"later":false}`; startet das Anpassen (`202` mit `job`, Ergebnis mit `frameChanged`, `proposalId`, `changedWeeks`, `rejectedAdjustments`). Mit `"later":true` nur als Hinweis `plan.adapt` speichern. |
@@ -283,7 +290,8 @@ Alle schreibenden JSON-Anfragen verwenden `Content-Type: application/json`. Die 
 | PUT | `/api/coach/weeks/<week>/review` | `{"missedSessions":[],"effort":3,"reasons":["lackOfTime"],"note":""}`. |
 | POST | `/api/coach/plan/reset` | `{}`; beendet den Plan, Vergangenes bleibt; blendet den Chat aus. |
 | GET | `/api/coach/plan/weeks` | Planwochen mit Phase, Zielstunden, ausgearbeiteter Woche (`plan`), Events, absolvierten Stunden und `replanDate`, für den Wochen-Editor `kind`, `defaultKind`, `suggestedHours`, `athleteKind`, `athleteHours` und `maxHours`; dazu Phasen, Events im Plan, `nextManualWeek`, `adapt` (offener Hinweis nach „Später“) und `volume` (`scale`, `baseHours`, `peakHours`). |
-| GET / POST / DELETE | `/api/coach/chat` | Verlauf mit Änderungskarten; POST `{"message":"…","ref":{"kind":"session"|"week","week","sessionId","label"}}` (ref optional) antwortet mit dem Verlauf; DELETE startet einen neuen Chat. POST antwortet mit `202` und `pending`. |
+| GET | `/api/coach/overview`, `/api/coach/race-progress` | Stand, fällige Woche und offene Planänderungen bzw. Wettkampfdaten |
+| GET / POST / DELETE | `/api/coach/chat` | Nur für ältere Clients. Verlauf mit Änderungskarten; POST `{"message":"…","ref":{"kind":"session"|"week","week","sessionId","label"}}` (ref optional) antwortet mit dem Verlauf; DELETE startet einen neuen Chat. POST antwortet mit `202` und `pending`. |
 | DELETE | `/api/coach/chat/pending` | Zieht die Nachricht zurück, die Claude noch nicht beantwortet hat. |
 | GET | `/api/coach/proposals/<id>` | Ein Vorschlag mit `status` (`pending`, `confirmed`, `discarded`, `expired`). |
 | GET | `/api/coach/onboarding` | Vorbefüllung fürs Onboarding (`source: calculated`): Sportarten der letzten 90 Tage, Hauptsportart und Ø Stunden pro Woche der letzten 6 Wochen, stärkste 4-Wochen-Phase, je Sportart die letzte Intervalleinheit der letzten 21 Tage (mindestens 10 min ≥ 90 % FTP bzw. ≥ 80 % max. HF). |

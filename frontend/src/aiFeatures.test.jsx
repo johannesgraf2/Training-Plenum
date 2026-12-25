@@ -39,7 +39,7 @@ const toggle = async () => {
   await act(async () => container.querySelector('.user-menu-trigger').click());
   await act(async () => container.querySelector('[role="switch"]').click());
 };
-const aiText = /AI Coach|Check-in|Claude|\bKI\b/;
+const aiText = /Coach|Check-in|Claude|\bKI\b/;
 
 test('with AI features off the app never mentions or asks the coach', async () => {
   user.aiEnabled = false;
@@ -60,16 +60,16 @@ test('with AI features off the app never mentions or asks the coach', async () =
 test('the switch closes the coach at once and brings it back without opening a dialog', async () => {
   await render();
   await act(async () => button('Später').click());
-  await act(async () => button('AI Coach').click());
+  await act(async () => button('Coach').click());
   expect(container.querySelector('.fake-coach')).not.toBeNull();
   await toggle();
   expect(user.aiEnabled).toBe(false);
   expect(container.querySelector('.fake-coach')).toBeNull();
   expect(container.querySelector('.pfad').textContent).toBe('Startseite');
-  expect(nav()).not.toContain('AI Coach');
+  expect(nav()).not.toContain('Coach');
   await act(async () => container.querySelector('[role="switch"]').click());
   expect(user.aiEnabled).toBe(true);
-  expect(nav()).toContain('AI Coach');
+  expect(nav()).toContain('Coach');
   expect(container.querySelector('[aria-label="Morgen-Check-in"]')).toBeNull();
   expect(container.querySelector('.today-strip.open')).not.toBeNull();
 });
@@ -89,7 +89,7 @@ test('the last known choice applies before the profile has loaded', async () => 
   const respond = global.fetch;
   global.fetch = jest.fn((url, options) => (url.endsWith('/api/user') ? new Promise(() => {}) : respond(url, options)));
   await render();
-  expect(nav()).not.toContain('AI Coach');
+  expect(nav()).not.toContain('Coach');
   expect(paths).not.toContain('/api/coach/today');
   expect(paths).not.toContain('/api/coach/plan/weeks');
 });

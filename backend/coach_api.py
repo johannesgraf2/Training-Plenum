@@ -18,8 +18,9 @@ from claude_bridge import BRIDGE, COACH_PROMPT
 from coach_review import session_info, calendar_info, review_week
 from coach_review_api import register_reviews, CHANGE
 from coach_memory import read_memory
+from coach_race import next_race, race_progress, race_records
 from athlete_context import build_snapshot, run_threshold_pace, session_pattern, summarize_period, training_background
-from coach_blocks import (BLOCK_RESPONSE_SCHEMA, BLOCK_TYPES, DELOAD_PHASES, GROUPS, SECONDARY_FOCUS, SITUATIONS, block_for_week,
+from coach_blocks import (BLOCK_RESPONSE_SCHEMA, BLOCK_TYPES, DELOAD_PHASES, GROUPS, SECONDARY_FOCUS, SELECTABLE, SITUATIONS, block_for_week,
                           LONG_RUNS, block_guidance, block_status, easy_runs_too_long, runs_over_long_run, block_type, catalog as block_catalog, check_block, check_choice, check_event_rules, check_formats,
                           check_options, check_week_rules,
                           interval_formats, migrate_plan, new_block, place_block, public_blocks, rule_texts, run_focus)
@@ -29,11 +30,12 @@ from coach_domain import (AI_OFF, CoachError, DAYS, DAY_NAMES, DEFAULT_PROFILE, 
                           onboarded, ten_k_pace, threshold_pace, update_profile, validate, week_events, week_season, week_start)
 from coach_chat import (MAX_HISTORY, MESSAGE_SCHEMA, apply_settings, check_ref, compact_session,
                         response_schema as chat_response_schema, week_lines)
-from coach_plan import (ADAPT_AREAS, ADAPT_SCHEMA, ATHLETE_HOURS_TOLERANCE, FRAME_RESPONSE_SCHEMA, MAX_WEEKLY_RISE, PHASE_EDIT_SCHEMA,
+from coach_plan import (ADAPT_AREAS, ADAPT_SCHEMA, ATHLETE_HOURS_TOLERANCE, FRAME_RESPONSE_SCHEMA, MAX_WEEKLY_RISE, PHASE_CHANGE_SCHEMA, PHASE_EDIT_SCHEMA,
                         REFRAME_AREAS, REVIEW_SCHEMA, VOLUME_SCHEMA, adapt_response_schema, adopt_blocks, align_frame, check_frame,
-                        a_events, check_tests, check_volume, cut_frame, deload_share, deviation, due_weeks, edit_phases,
+                        a_events, anchored_events, check_tests, check_volume, cut_frame, deload_share, deviation, due_weeks, edit_phases,
                         frame_blocks, frame_cycles,
-                        frame_hint, group_sessions, horizon, horizon_weeks, outline_changes, plan_span, plan_volume, plan_weeks,
+                        frame_hint, group_sessions, horizon, horizon_weeks, outline_changes, phase_load_changes, phase_request, phase_snapshot,
+                        plan_span, plan_volume, plan_weeks,
                         reference_monday, replan_date, required_tests, shape_volume)
 from coach_volume import (base_hours, input_key,
                           recommendation_input, rule_recommendation)
@@ -71,6 +73,8 @@ def workout_minutes(workout):
 
 
 def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, load_efforts):
+    pending_plan_kinds = ('chat', 'weeks', 'phases')
+
     class AthleteCoachState(db.Model):
         __tablename__ = 'athlete_coach_state'
         user_id = db.Column(db.String(36), db.ForeignKey('user.id'), primary_key=True)
@@ -1463,7 +1467,7 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         proposal = CoachProposal.query.filter_by(id=identity, user_id=user_id).first_or_404()
         if proposal.status == 'confirmed':
             return jsonify(public_plan())
-        if proposal.status != 'pending' or proposal.kind not in ('block', 'week', 'patch', 'season', 'weeks', 'chat') \
+        if proposal.status != 'pending' or proposal.kind not in ('block', 'week', 'patch', 'season', *pending_plan_kinds) \
                 or datetime.utcnow() - proposal.created_at > timedelta(hours=24):
             return jsonify(error='Der Vorschlag ist nicht mehr gültig.'), 409
         definition = json.loads(proposal.definition)
@@ -1482,7 +1486,15 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         plan = current_plan()
         after, before = definition['after'], definition['before']
         today = datetime.now(gettz(definition['timezone'])).date()
-        if proposal.kind == 'season':
+        if proposal.kind == 'phases':
+            if running_job():
+                return jsonify(error='Der Coach plant gerade. Bitte warten, bis er fertig ist.'), 409
+            if definition['week'] != iso_week(today):
+                return jsonify(error='Eine neue Woche hat begonnen. Bitte die Phasen erneut prüfen.'), 409
+            preview = phase_preview(plan, definition['edit'], today, definition['summary'])
+            if any(preview[k] != definition[k] for k in preview):
+                return jsonify(error='Die Auswirkungen haben sich geändert. Bitte die Phasen erneut prüfen.'), 409
+        elif proposal.kind == 'season':
             keys = ('blockType', 'secondaryFocus', 'weeks', 'purpose')
             proposed = [{key: s.get(key) for key in keys} for s in option['season']['segments'] if not s.get('blockId')]
             edited = confirmation.get('segments')
@@ -1978,7 +1990,7 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         now = datetime.now(zone())
         today = now.date()
         if trigger == 'auto' and CoachProposal.query.filter(
-                CoachProposal.user_id == user_id, CoachProposal.kind == 'chat', CoachProposal.status == 'pending',
+                CoachProposal.user_id == user_id, CoachProposal.kind.in_(pending_plan_kinds), CoachProposal.status == 'pending',
                 CoachProposal.created_at > datetime.utcnow() - timedelta(hours=24)).first():
             # A plan write would invalidate the athlete's still-open change card.
             return []
@@ -2223,10 +2235,17 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         data = validate(request.get_json(silent=True), PHASE_EDIT_SCHEMA)
         if running_job():
             return jsonify(error='Der Coach plant gerade. Bitte warten, bis er fertig ist.'), 409
-        plan, current_profile = current_plan(), profile()
+        plan = current_plan()
+        changed, stale = apply_phase_edit(plan, data, datetime.now(zone()).date())
+        save_plan(plan)
+        db.session.commit()
+        return jsonify({**public_plan(), 'changedWeeks': changed, 'staleWeeks': stale})
+
+    def apply_phase_edit(plan, data, today):
+        # The editor, MCP preview and confirmation all run the same deterministic rules.
         if not active_frame(plan):
             raise CoachError('Es gibt noch keinen Plan, dessen Blöcke du ändern könntest.')
-        today = datetime.now(zone()).date()
+        current_profile = profile()
         maximum = current_profile['availability']['absoluteMaxWeeklyHours']
 
         def caps(monday):
@@ -2241,13 +2260,68 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         shape = lambda blocks, keep: shape_volume(blocks, settings, current_profile, week_cap, preferred, *levels, plan['volume'], keep)
         blocks, identities, changed = edit_phases(plan, current_profile, data, today, caps, base, shape)
         plan['blocks'] = blocks
-        plan['frame'] = {**plan['frame'], 'blockIds': identities, 'source': 'athlete',
+        plan['frame'] = {**plan['frame'], 'blockIds': identities, 'source': 'athlete', 'rationale': '',
                          'updatedAt': datetime.now(timezone.utc).isoformat(timespec='seconds')}
         plan['settings'] = {**plan['settings'], 'taperWeeks': data['taperWeeks']}
-        stale = note_stale(plan, changed, today)
-        save_plan(plan)
+        return changed, note_stale(plan, changed, today)
+
+    def phase_preview(plan, edit, today, summary):
+        before = phase_snapshot(plan, today)
+        old = plan['blocks']
+        changed, stale = apply_phase_edit(plan, edit, today)
+        after = phase_snapshot(plan, today)
+        if before == after:
+            raise CoachError('Der Vorschlag ändert keine Phase und keinen Taper.')
+        plan['frame'].update(source='aiRecommendation', rationale=summary)
+        load = phase_load_changes(old, plan['blocks'], changed)
+        return {'before': before, 'after': after, 'changedWeeks': changed, 'staleWeeks': stale, 'loadChanges': load}
+
+    @app.get('/api/coach/plan/phases')
+    def get_plan_phases():
+        plan, today = current_plan(), datetime.now(zone()).date()
+        if not active_frame(plan):
+            raise CoachError('Es gibt keinen laufenden Trainingsplan. Bitte zuerst einen Plan erstellen.')
+        settings = plan['settings']
+        first, total = plan_span(settings)
+        snapshot = phase_snapshot(plan, today)
+        return jsonify(**snapshot, revision=plan['revision'], today=today.isoformat(), firstMonday=first.isoformat(),
+                       totalWeeks=total, endDate=settings['endDate'],
+                       rationale='' if plan['frame'].get('source') == 'athlete' else plan['frame'].get('rationale'),
+                       blockTypes={key: BLOCK_TYPES[key]['name'] for key in SELECTABLE},
+                       aEvents=[{'title': event['title'], 'date': event['startDate'], 'planWeek': week + 1}
+                                for event, week in anchored_events(settings, profile())],
+                       workedWeeks=worked_out_weeks(plan, today), adapt=plan.get('adapt'),
+                       rules='Vergangene Wochen und ihre Typen bleiben gleich. Jede Planwoche braucht eine Phase. '
+                             'In jeder A-Event-Woche endet wettkampfspezifisch oder taper. Bei festem taperWeeks '
+                             'muss dort ein taper dieser Länge enden. Bereits geplante Einheiten bleiben erhalten.')
+
+    def phase_card(proposal, definition):
+        return {'proposalId': proposal.id, 'kind': 'phases', 'status': proposal_status(proposal),
+                **{k: definition[k] for k in ('summary', 'before', 'after', 'changedWeeks', 'staleWeeks', 'loadChanges')}}
+
+    @app.post('/api/coach/plan/phases/propose')
+    def propose_phase_change():
+        data = validate(request.get_json(silent=True), PHASE_CHANGE_SCHEMA)
+        if running_job():
+            return jsonify(error='Der Coach plant gerade. Bitte warten, bis er fertig ist.'), 409
+        today = datetime.now(zone()).date()
+        base = fingerprint()
+        plan = current_plan()
+        if not active_frame(plan):
+            raise CoachError('Es gibt keinen laufenden Trainingsplan.')
+        if data['revision'] != plan['revision']:
+            return jsonify(error='Der Plan hat sich geändert. Bitte get_training_phases erneut abrufen.'), 409
+        edit = phase_request(phase_snapshot(plan, today), data)
+        summary = data['summary'].strip()
+        preview = phase_preview(plan, edit, today, summary)
+        definition = {'kind': 'phases', 'source': 'mcp', 'summary': summary, 'edit': edit, **preview,
+                      'timezone': request.args.get('timezone', 'Europe/Berlin'), 'week': iso_week(today)}
+        proposal = CoachProposal(user_id=user_id, kind='phases', fingerprint=base, definition=packed(definition))
+        db.session.add(proposal)
         db.session.commit()
-        return jsonify({**public_plan(), 'changedWeeks': changed, 'staleWeeks': stale})
+        return jsonify(**phase_card(proposal, definition),
+                       next='Vorher und nachher zeigen. Erst nach Freigabe confirm_plan_change aufrufen. '
+                            'Die Einheiten in staleWeeks bleiben bis zu einer separaten Anpassung unverändert.')
 
     def note_stale(plan, changed, today):
         """Worked-out weeks whose outline changed by hand; they are noted for "Plan anpassen"."""
@@ -2333,7 +2407,9 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         if plan.get('frame'):
             plan['frame'] = {**plan['frame'], 'status': 'ended', 'endedAt': datetime.now(timezone.utc).isoformat(timespec='seconds')}
         save_plan(plan)
-        hide_chat()  # The chat belongs to the plan.
+        hide_chat()  # Also invalidate legacy proposals linked to the retired plan.
+        CoachProposal.query.filter(CoachProposal.user_id == user_id, CoachProposal.kind.in_(pending_plan_kinds),
+                                   CoachProposal.status == 'pending').update({'status': 'discarded'})
         db.session.commit()
         return jsonify({**public_plan(), 'deletedWorkouts': len(doomed & set(saved))})
 
@@ -2724,11 +2800,75 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         proposal = CoachProposal(user_id=user_id, kind='chat', fingerprint=base, definition=packed(
             {'kind': 'chat', 'source': 'mcp', **change, 'timezone': request.args.get('timezone', 'Europe/Berlin')}))
         db.session.add(proposal)
-        db.session.flush()
-        db.session.add(CoachChatMessage(user_id=user_id, role='coach', text=change['summary'], proposal_id=proposal.id))
         db.session.commit()
         return jsonify(proposalId=proposal.id, summary=change['summary'], weeks=change['lines'],
                        settings=change['settingsLines'], hinweise=change['hinweise'], status='pending')
+
+    def pending_changes():
+        # Both adaptations and MCP proposals can be waiting when the athlete returns.
+        pending = CoachProposal.query.filter(
+            CoachProposal.user_id == user_id, CoachProposal.kind.in_(pending_plan_kinds),
+            CoachProposal.status == 'pending', CoachProposal.created_at > datetime.utcnow() - timedelta(hours=24)
+        ).order_by(CoachProposal.created_at.desc()).all()
+        current = fingerprint() if pending else None
+        result = []
+        for proposal in pending:
+            new_week = False
+            if proposal.kind == 'phases':
+                definition = json.loads(proposal.definition)
+                card = phase_card(proposal, definition)
+                new_week = definition['week'] != iso_week(datetime.now(gettz(definition['timezone'])).date())
+            elif proposal.kind == 'chat':
+                card = change_view(proposal)
+            else:
+                definition = json.loads(proposal.definition)
+                card = {'proposalId': proposal.id, 'summary': definition['summary'], 'status': 'pending',
+                        'hinweise': definition.get('hinweise', []),
+                        'weeks': [{'week': key, 'before': definition['before'][key], 'after': after}
+                                  for key, after in sorted(definition['after'].items())]}
+            card['stale'] = new_week or proposal.fingerprint != current
+            result.append(card)
+        return result
+
+    def race_view(race, day, plan):
+        return race_progress(race, day, plan, race_records(Activity, user_id, race, day, zone())) if race else None
+
+    @app.get('/api/coach/overview')
+    def coach_overview():
+        plan, athlete_profile = current_plan(), profile()
+        now = datetime.now(zone())
+        day = now.date()
+        race = next_race(athlete_profile, day)
+        event = race_view(race, day, plan)
+        reports = plan.get('weeklyReports', {})
+        latest = max(reports, default=None)
+        last = None
+        if latest:
+            report = reports[latest]
+            same_goal = bool(race and report.get('raceGoal') == race)
+            last = {'week': latest, 'summary': report['summary'], 'strategy': report['strategy'],
+                    'sameGoal': same_goal,
+                    'raceAssessment': report.get('raceAssessment') if same_goal else None,
+                    'stale': week_data(latest, plan)['stale']}
+        key = review_week(day)
+        open_review = (key in plan['weeks'] and key not in reports) or bool(last and latest == key and last['stale'])
+        local = now.astimezone(gettz('Europe/Berlin'))
+        sunday = local.date() + timedelta(days=6 - local.weekday())
+        if ((sunday == local.date() and local.hour >= 20) or
+                (key == iso_week(sunday) and key in reports and not open_review)):
+            sunday += timedelta(weeks=1)
+        latest_job = CoachJob.query.filter_by(user_id=user_id).order_by(CoachJob.created_at.desc()).first()
+        job = job_view(latest_job) if latest_job else None
+        return jsonify(date=day.isoformat(), revision=plan['revision'], period=period_view(plan, day, athlete_profile),
+                       event=event,
+                       latest=last, reviewWeek=key, reviewOpen=open_review, nextReviewDate=sunday.isoformat(),
+                       proposals=pending_changes(), job=job, dueWeek=advance_state(plan, 'auto'))
+
+    @app.get('/api/coach/race-progress')
+    def get_race_progress():
+        day = datetime.now(zone()).date()
+        race = next_race(profile(), day)
+        return jsonify(event=race_view(race, day, current_plan()))
 
     @app.get('/api/coach/planning-context')
     def planning_context():

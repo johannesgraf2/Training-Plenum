@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { request } from './CoachChat';
+import { request } from './request';
 import { EventForm, EventList } from './PlanSteps';
 import { goalAfterEvents, splitEvents } from './coachOnboarding';
 import { Icon } from './icons';
 import './BatchImport.css';
 import './EventsDialog.css';
 
-/** Races and goals without the AI Coach: the same events as in its settings, for the countdown on the start page. */
+/** Races and goals without the Coach: the same events as in its settings, for the countdown on the start page. */
 export default function EventsDialog({ apiBase = '', onClose, onChanged }) {
   const [events, setEvents] = useState(null);
   const [form, setForm] = useState(null);  // 'new' or the edited event

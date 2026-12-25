@@ -2,6 +2,7 @@
 from datetime import date
 import unittest
 
+from coach_race import race_progress
 from coach_review import compare, interval_detail, review_week, key_type
 
 
@@ -17,6 +18,31 @@ ACTIVITY = {'id': 'a', 'minutes': 29, 'date': '2026-10-19', 'sport': 'ride', 'ti
 
 
 class ReviewTests(unittest.TestCase):
+    def test_race_measurements_do_not_infer_fitness_from_calendar_or_shorter_rides(self):
+        day = date(2026, 9, 17)
+        race = {'sport': 'ride', 'startDate': '2026-10-01', 'endDate': '2026-10-01',
+                'targetSeconds': 14400, 'distanceKm': 120}
+        plan = {'frame': {'status': 'active'}, 'settings': {'startDate': '2026-09-03'},
+                'weeks': {'2026-W38': {'sessions': [
+                    {'id': str(n), 'template': 'bike_z2', 'rendered': {'date': d, 'durationMin': 120, 'name': 'Locker'}}
+                    for n, d in enumerate(['2026-09-15', '2026-09-17', '2026-09-19'])]}}}
+        activity = {'sport': 'ride', 'date': date(2026, 9, 15), 'km': 65, 'minutes': 110,
+                    'elapsed': 7200, 'climb': 900, 'efforts': []}
+        data = race_progress(race, day, plan, [activity])
+        self.assertEqual((data['timeline']['elapsed'], data['timeline']['total']), (14, 28))
+        self.assertEqual((data['volume']['planned'], data['volume']['recorded']), (120, 110))
+        self.assertEqual(data['climb']['recent']['value'], 900)
+        powered = {**activity, 'efforts': [{'target': 1200, 'value': 245.1}, {'target': 300, 'value': 299.8}]}
+        watts = race_progress({**race, 'distanceKm': 1.2}, day, plan, [powered])
+        self.assertEqual([p['recent']['value'] for p in watts['power']], [300, 245])
+        self.assertIsNone(watts['time']['recent'])  # 1200 s of power is not a time for 1200 m.
+        self.assertIsNone(data['time']['recent'])
+        self.assertIsNone(race_progress(race, day, plan, [])['volume']['recorded'])
+        timed = race_progress(race, day, plan, [{**activity, 'km': 120, 'elapsed': 14300}])
+        self.assertEqual(timed['time']['recent']['gapSeconds'], -100)
+        self.assertNotIn('time', race_progress({**race, 'endDate': '2026-10-05'}, day, plan, [activity]))
+        self.assertNotIn('km', race_progress({**race, 'sport': 'triathlon'}, day, plan, [activity]))
+
     def test_sunday_review_and_iso_year(self):
         self.assertEqual(review_week(date(2027, 1, 3)), '2026-W53')
         self.assertEqual(review_week(date(2027, 1, 4)), '2026-W53')

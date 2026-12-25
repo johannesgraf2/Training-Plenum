@@ -218,11 +218,10 @@ button, summary { transition: background-color .15s, border-color .15s, color .1
 .checkin-dialog .checkin-chip[aria-pressed="true"], .checkin-dialog .checkin-chip[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-bg); color: var(--on-mark); }
 .checkin-question legend, .checkin-question > span:first-child { font-weight: 500; }
 
-/* AI Coach */
+/* Coach */
 .ai-coach { max-width: 1280px; padding: 24px 0 56px; }
 .coach-heading { margin-bottom: 16px; flex-wrap: wrap; }
 .coach-tabs { margin: 0; }
-.ai-coach .coach-connection { border: 0; background: none; padding: 0 8px; font-size: 13px; font-weight: 400; color: var(--muted); }
 .coach-eyebrow { font-size: 13px; font-weight: 400; color: var(--muted); }
 
 .coach-heading > nav { margin-right: auto; }

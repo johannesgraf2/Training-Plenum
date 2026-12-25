@@ -29,7 +29,7 @@ Mit `start-local.ps1` oder `npm start` liefern Seite und API zwei verschiedene P
 Unter **Claude & Fernzugriff** legst du fest, was alle verbundenen Clients dürfen.
 
 - **Nur lesen** ist die Voreinstellung. Claude kann Training, Wochenanalysen, Check-ins, WHOOP-Erholung und das Gedächtnis einsehen.
-- **Coaching** erlaubt zusätzlich das Beantworten offener Coach-Anfragen, Speichern von Feedback und Wochenberichten, Ergänzen von Erkenntnissen und geprüfte Planvorschläge mit Bestätigung.
+- **Coaching** erlaubt zusätzlich das Erstellen und Erweitern von Trainingsplänen, Beantworten offener Coach-Anfragen, Speichern von Feedback und Wochenberichten, Ergänzen von Erkenntnissen und geprüfte Planvorschläge mit Bestätigung.
 - **Coaching & Kalender** erlaubt zusätzlich das direkte Anlegen, Ändern und Löschen freier Workouts und Vorlagen. In Planwochen sind direkte Kalenderänderungen über MCP gesperrt. Kalenderänderungen können mit Garmin synchronisiert werden.
 
 ### Zwei-Faktor-Anmeldung für den Claude-Connector
@@ -113,17 +113,22 @@ Der Connector gilt dann für claude.ai, die Desktop-App und das Handy. Verbunden
 
 ## 3. Wochenreview und Coach
 
-1. Verbinde Claude wie in Abschnitt 2 und wähle **Coaching**. **AI Coach → Einstellungen → Claude über MCP** zeigt die Berechtigung und den letzten Zugriff.
-2. Öffne ab Sonntag **AI Coach → Wochenreview**. Prüfe fehlende und doppeldeutige Aufzeichnungen. Das Wochenfeedback ist optional.
-3. Öffne Claude über den Button und sende den Auftrag ab. Du kannst alternativ den MCP-Prompt `weekly_review` verwenden. Der Bericht bleibt in der App, belegte Erkenntnisse ergänzt Claude in `coach-memory.md`.
-4. Kontrolliere vorgeschlagene Änderungen in Claude oder im Chat von Training Plēnum. Bestätige erst nach der Prüfung. Für weitere Planwochen kannst du Claude explizit mit dem Ausarbeiten beauftragen.
-5. Bei einer Anfrage aus der App, etwa für einen Plan oder den Coach-Chat, zeigt die App **Wartet auf Claude** an. Schicke den angezeigten Satz an Claude oder nutze den MCP-Prompt `coach`. Bei einem neuen Plan holt Claude erst den Auftrag für die Phasen und danach die einzelnen Wochen ab.
+1. Verbinde Claude wie in Abschnitt 2 und wähle **Coaching**. **Claude & Fernzugriff** zeigt die Berechtigung und den letzten Zugriff.
+2. Bereite den Plan unter **Coach → Übersicht** vor. Schicke den Auftrag über **Weiter zu Claude** in Claude ab. Claude erstellt den Plan über MCP. Plēnum prüft und speichert Phasen und neue Wochen direkt.
+3. Prüfe ab Sonntag unter **Coach → Wochenreview** die Zuordnungen und die Schlüsseleinheiten. Starte das Review über den vorbereiteten Auftrag oder den MCP-Prompt `weekly_review`. Für die wiederkehrende Auswertung kannst du die Vorlage für Sonntag um 20 Uhr (Europe/Berlin) in Claude einrichten. Kontrolliere den Aufgabenstatus dort.
+4. Prüfe vorgeschlagene Änderungen in der Übersicht oder im Trainingsplan. Die Wochenaufgabe speichert den Bericht und belegte Erkenntnisse in Plēnum und lässt Planänderungen zur Freigabe offen.
+
+Du kannst Claude auch direkt bitten, eine Phase zu ändern. Mit der Berechtigung **Coaching** kannst du zum Beispiel Folgendes schreiben.
+
+> Tausche in Training Plēnum die nächste VO₂max-Phase mit der darauffolgenden Schwellenphase. Zeig mir vorher, welche Wochen sich ändern, und warte auf meine Freigabe.
+
+Claude kann den Vorschlag über MCP anlegen und nach deiner Freigabe übernehmen. Dazu muss kein Browser geöffnet sein. Die Einheiten im Kalender bleiben erhalten, bis du ihre Anpassung separat beauftragst.
 
 **Gut zu wissen**
 
 - MCP verbindet nur in eine Richtung: Claude ruft Training Plēnum auf, nie umgekehrt. Deshalb musst du Claude anstoßen. Mit dem Zusatz „Frag weiter nach, auch wenn gerade nichts offen ist“ kann Claude Code eine Weile auf neue Anfragen warten.
 - Claude fragt je nach Programm vor jedem Werkzeugaufruf um Erlaubnis. Für `next_coach_request` und `answer_coach_request` lohnt sich „Immer erlauben“.
-- Eine Anfrage wartet 30 Minuten. Danach meldet der Coach das und bietet einen neuen Versuch an. Mit **Stoppen** bzw. **Nachricht zurückziehen** endet das Warten sofort. Startet Training Plēnum neu, gehen offene Anfragen verloren.
+- Eine Anfrage wartet 30 Minuten. Danach meldet der Coach das und bietet einen neuen Versuch an. Mit **Stoppen** endet das Warten sofort. Startet Training Plēnum neu, gehen offene Anfragen verloren.
 - Bricht der Chat in Claude ab, denselben Satz noch einmal schicken: Claude bekommt die offene Anfrage erneut.
 - Die Trainingsregeln prüft weiterhin Training Plēnum. Verletzt eine Antwort eine Regel, bekommt Claude sie einmal mit Begründung zurück.
 - Die empfohlenen Wochenstunden in den Verfügbarkeiten sind mit Claude ein fester Richtwert, denn die Seite fragt sie von selbst ab. Ein Token-Verbrauch wird nicht angezeigt.
@@ -137,14 +142,15 @@ Der Connector gilt dann für claude.ai, die Desktop-App und das Handy. Verbunden
 | `get_activity` | Runden, Normalized Power, TSS, Minuten je Zone, auf Wunsch der gemittelte Verlauf (Puls, Leistung, Tempo, Kadenz, Höhe) |
 | `get_training_load` | Wochenumfang, TSS, Zeit je Zone und Fitness (CTL) |
 | `get_best_efforts` | Bestwerte Rad und Laufen |
-| `list_planned_workouts`, `get_today` | Kalender, Tagesform-Ampel, Hinweise des AI Coachs |
+| `list_planned_workouts`, `get_today` | Kalender, Tagesform-Ampel, Hinweise des Coachs |
 | `get_recovery` | WHOOP: Schlaf, HRV, Ruhepuls, Readiness, Strain |
 | `get_coach_briefing`, `get_training_plan`, `get_training_progress` | Ziel, Phasen, Kalenderregeln, Belastung und bisherige Strategien |
 | `get_weekly_review`, `compare_workout` | Wochenvergleich und Details der einzelnen Intervalle |
 | `get_coach_memory` | Lokales Markdown-Gedächtnis |
 | `save_session_feedback`, `save_weekly_review`, `save_coach_observation` | Feedback, Bericht und belegte Erkenntnisse |
 | `propose_plan_change`, `confirm_plan_change` | Planänderung prüfen und nach Freigabe übernehmen |
-| `advance_training_plan` | Weitere Wochen ausarbeiten lassen |
+| `get_training_phases`, `propose_phase_change` | Phasen lesen und Änderungen an Reihenfolge, Länge, Schwerpunkt oder Taper vorschlagen |
+| `create_training_plan`, `adapt_training_plan`, `advance_training_plan` | Auf ausdrücklichen Auftrag Plan erstellen, anpassen oder ergänzen |
 | `next_coach_request`, `answer_coach_request` | Offene Anfragen der App abholen und beantworten |
 | `get_planned_workout` | Einzelne Einheit mit Intervallen, Zielbereichen und Sperrstatus |
 | `create_planned_workout`, `update_planned_workout`, `copy_planned_workout`, `delete_planned_workout` | Kalender bearbeiten. Zum Verschieben reichen ID und neues Datum. Eine Kopie erhält eine neue ID. |
@@ -187,7 +193,7 @@ Für die **private Web-App** kann das Backend eine eigene erlaubte Adresse über
 | „Der Claude-Port 5001 läuft nicht“ | Ein anderes Programm nutzt den Port. `TRAINHUB_CLAUDE_PORT` auf einen freien Port setzen und den Funnel-Befehl anpassen. |
 | `tailscale serve` meldet „Access denied“ | Windows: PowerShell als Administrator starten. Linux: `sudo` voranstellen oder einmalig `sudo tailscale set --operator=$USER`. |
 | Die Freigabeseite sagt „keinen gültigen Freigabecode“ | Der Code ist abgelaufen, verbraucht oder wurde 5-mal falsch eingegeben: einen neuen erzeugen. |
-| Coach zeigt „Wartet auf Claude“ und nichts passiert | Den angezeigten Satz an Claude schicken. Kennt Claude die Werkzeuge nicht, ist die Verbindung älter als diese Funktion: den Connector in Claude trennen und neu verbinden bzw. Claude Code neu starten. |
+| Eine gestartete Planung stockt | In Claude den MCP-Prompt `coach` ausführen. Kennt Claude die Werkzeuge nicht, ist die Verbindung älter als diese Funktion: den Connector in Claude trennen und neu verbinden bzw. Claude Code neu starten. |
 | „Die AI-Features sind ausgeschaltet“ | Im Menü oben rechts (dein Name) **AI-Features** einschalten. Token und Freigaben gelten danach weiter. |
 | Claude kann keinen Bericht speichern | „Coaching“ freigeben, den Connector aktualisieren und die Woche erneut abrufen. |
 | Claude Desktop zeigt den Server nicht an | Node.js installiert? `npx -y mcp-remote …` einmal im Terminal starten; Fehler stehen dort und im Log von Claude Desktop. |

@@ -91,7 +91,7 @@ function Access({ status, busy, onChange }) {
         <button key={label} type="button" role="radio" aria-checked={current === value} disabled={busy} onClick={() => onChange(value)}>{label}</button>)}
     </div>
     <p className="batch-help">Claude kann Trainingsdaten und das Gedächtnis lesen. GPS-Positionen bleiben lokal.
-      {current !== 'read' && ' Coaching erlaubt Wochenberichte, Feedback und Erkenntnisse. Lass Claude vor dem Übernehmen eines Planvorschlags nachfragen.'}
+      {current !== 'read' && ' Coaching erlaubt Wochenberichte, Feedback, Erkenntnisse und auf Auftrag das Erstellen und Ergänzen von Trainingsplänen. Lass Claude vor dem Übernehmen eines Planvorschlags nachfragen.'}
       {current === 'full' && ' Zusätzlich darf Claude freie Einheiten und Vorlagen anlegen, ändern und löschen. Kalenderänderungen können mit Garmin synchronisiert werden.'}</p>
     <details className="batch-help"><summary>Freigegebene Werkzeuge ({visible.length})</summary>{visible.map(tool => tool.title).join(', ')}</details>
   </>;

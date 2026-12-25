@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Select from './Select';
+import { request as send } from './request';
 import { SourceList } from './CoachOnboarding.jsx';
-import CoachConnection from './CoachProvider';
 import { DateField, Field, ThresholdFields, Tiles, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { EventForm, EventList, WeekPanel, WindowEditor, fittedWish, planSports, weekDraft, weekProblem, weekValues } from './PlanSteps';
 import { GOALS, METRICS, SPORT_NAMES, STAGE_SPORTS, dateLabel, goalAfterEvents, lastAEvent, newId, splitEvents, weeksLabel } from './coachOnboarding';
@@ -12,12 +12,12 @@ import './CoachOnboarding.css';
 // (availability, events, thresholds, sports, plan end) end with "Soll ich deinen Plan daran anpassen?".
 
 export const SECTIONS = [['profile', 'Athletenprofil'], ['training', 'Sportarten im Plan'], ['thresholds', 'Leistungsdaten'],
-  ['availability', 'Verfügbarkeiten'], ['events', 'Events & Ziele'], ['sources', 'Datenquellen'], ['provider', 'Claude über MCP'],
+  ['availability', 'Verfügbarkeiten'], ['events', 'Events & Ziele'], ['sources', 'Datenquellen'],
   ['behavior', 'Coach-Verhalten'], ['plan', 'Plan']];
 const AREA_NAMES = { availability: 'deine Verfügbarkeiten', events: 'deine Events', thresholds: 'deine Leistungsdaten', sports: 'die Sportarten im Plan',
   period: 'das Planende' };
-const REPLAN_MODES = [['afterReview', 'Nach meinem Wochenrückblick', 'Der Wochenbericht gibt die nächste Planung frei. Starte sie in Claude oder beim nächsten Öffnen des Coachs.'],
-  ['sunday', 'Ab Sonntagabend', 'Ab Sonntag 18 Uhr steht die Planung beim nächsten Öffnen auch ohne Wochenbericht bereit.'],
+const REPLAN_MODES = [['afterReview', 'Nach meinem Wochenrückblick', 'Der Wochenbericht gibt die nächste Planung frei. Starte sie in Claude oder über deine Wochenaufgabe.'],
+  ['sunday', 'Ab Sonntagabend', 'Ab Sonntag 18 Uhr kann Claude die Planung auch ohne Wochenbericht ergänzen.'],
   ['manual', 'Nur auf Knopfdruck', 'Du startest das Nachplanen im Plan mit „Nächste Woche planen“.']];
 const EXCEPTION_KINDS = [['unavailable', 'Keine Zeit'], ['available', 'Weniger Zeit']];
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -178,9 +178,9 @@ function AvailabilitySection({ ctx }) {
 
 // --- Events, goal and plan period ---------------------------------------------------------------
 
-function EventsSection({ ctx, planActive }) {
+function EventsSection({ ctx, planActive, eventId }) {
   const { profile, events, settings } = ctx.data;
-  const [form, setForm] = useState(null);  // 'new' or the edited event
+  const [form, setForm] = useState(() => events.find(event => event.id === eventId) || null);
   const [end, setEnd] = useState(settings?.endDate || '');
   const { upcoming, recent } = splitEvents(events);
   const main = lastAEvent(upcoming);
@@ -251,13 +251,6 @@ function SourcesSection({ ctx }) {
   </Section>;
 }
 
-function ProviderSection({ ctx, provider, onProvider, messages }) {
-  return <Section title="Claude über MCP">
-    {messages}
-    <CoachConnection provider={provider} request={ctx.request} run={ctx.run} disabled={!!ctx.busy} onRefresh={onProvider} />
-  </Section>;
-}
-
 function BehaviorSection({ ctx }) {
   const { profile, settings } = ctx.data;
   const [mode, setMode] = useState(settings?.replanMode || 'afterReview');
@@ -284,7 +277,7 @@ function PlanSection({ ctx, planActive, onEndPlan, onNewPlan }) {
   </Section>;
   return <Section title="Plan" intro="Ein neuer Plan beginnt mit deinen gespeicherten Angaben; du prüfst sie vor dem Erstellen.">
     {confirm ? <div className="coach-confirm-delete" role="group" aria-label={confirm === 'end' ? 'Plan beenden' : 'Plan neu erstellen'}>
-      <p><strong>{confirm === 'end' ? 'Plan beenden?' : 'Plan neu erstellen?'}</strong> Ab heute entfallen die geplanten Einheiten und die kommenden Wochen. Vergangene Wochen und eigene Workouts bleiben, der Coach-Chat beginnt neu.</p>
+      <p><strong>{confirm === 'end' ? 'Plan beenden?' : 'Plan neu erstellen?'}</strong> Ab heute entfallen die geplanten Einheiten und die kommenden Wochen. Vergangene Wochen und eigene Workouts bleiben erhalten.</p>
       <div className="coach-actions"><button type="button" className="coach-danger" disabled={!!ctx.busy} onClick={() => { setConfirm(null); (confirm === 'end' ? onEndPlan : onNewPlan)(); }}>
         {confirm === 'end' ? 'Plan beenden' : 'Beenden und neu erstellen'}</button><button type="button" onClick={() => setConfirm(null)}>Abbrechen</button></div>
     </div> : <div className="coach-actions"><button type="button" onClick={() => setConfirm('new')}>Plan neu erstellen</button>
@@ -297,7 +290,7 @@ const PAGES = { profile: ProfileSection, training: TrainingSection, thresholds: 
 
 /** The settings area. onChanged runs after every save, onAdapt(changes) starts adapting the plan. pending are the
  * plan-relevant changes since the last answer to "Plan anpassen?"; the host keeps them, so they outlast this area. */
-export default function CoachSettings({ apiBase = '', section = 'profile', onSection, planActive, provider, pending = [], onPending, onProvider, onChanged, onAdapt,
+export default function CoachSettings({ apiBase = '', section = 'profile', onSection, eventId, planActive, pending = [], onPending, onChanged, onAdapt,
   onEndPlan, onNewPlan }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState('');
@@ -307,12 +300,7 @@ export default function CoachSettings({ apiBase = '', section = 'profile', onSec
   const running = useRef(false);
   const tz = `timezone=${encodeURIComponent(timezone())}`;
 
-  const request = useCallback(async (path, method = 'GET', body) => {
-    const response = await fetch(`${apiBase}${path}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(result.error || result.message || `Anfrage fehlgeschlagen (${response.status}).`), { status: response.status, data: result });
-    return result;
-  }, [apiBase]);
+  const request = useCallback((path, method, body) => send(apiBase, path, method, body), [apiBase]);
   const run = useCallback(async (label, action) => {
     if (running.current) return false;
     running.current = true; setBusy(label); setError(''); setNotice('');
@@ -331,7 +319,7 @@ export default function CoachSettings({ apiBase = '', section = 'profile', onSec
       .catch(e => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
     // A retry loads everything again.
-  }, [request, attempt]);
+  }, [request, attempt, tz]);
 
   const update = patch => setData(d => ({ ...d, ...patch }));
   const saveProfile = async patch => { const profile = await request('/api/athlete-profile', 'PUT', patch); update({ profile }); return profile; };
@@ -340,7 +328,7 @@ export default function CoachSettings({ apiBase = '', section = 'profile', onSec
     if (area && planActive) onPending(list => [...new Set([...list, area])]);
     onChanged?.();
   };
-  const reloadBackground = useCallback(() => request(`/api/coach/onboarding?${tz}`).then(background => setData(d => d && { ...d, background })).catch(() => {}), [request]);
+  const reloadBackground = useCallback(() => request(`/api/coach/onboarding?${tz}`).then(background => setData(d => d && { ...d, background })).catch(() => {}), [request, tz]);
   const later = () => run('Wird gespeichert …', async () => {
     await request('/api/coach/plan/adapt', 'POST', { changes: pending, later: true });
     onPending([]); onChanged?.();
@@ -361,14 +349,12 @@ export default function CoachSettings({ apiBase = '', section = 'profile', onSec
     {pending.length > 0 && <section className="coach-card coach-next settings-adapt" aria-label="Plan anpassen">
       <h2>Soll ich deinen Plan daran anpassen?</h2>
       <p className="coach-muted">Du hast {listText(pending.map(area => AREA_NAMES[area]))} geändert. Ich prüfe die ausgearbeiteten Wochen{reframe ? ' und lege die Phasen danach neu fest' : ''}. Änderungen an den Wochen siehst du vorher.</p>
-      {!provider?.configured && <p className="coach-muted">Verbinde dazu Claude und gib Coaching frei.</p>}
-      <div className="coach-actions"><button type="button" className="coach-primary" disabled={!!busy || !provider?.configured} onClick={() => onAdapt(pending)}>Ja, Plan anpassen</button>
+      <div className="coach-actions"><button type="button" className="coach-primary" disabled={!!busy} onClick={() => onAdapt(pending)}>Mit Claude anpassen</button>
         <button type="button" disabled={!!busy} onClick={later}>Später</button></div>
     </section>}
-    {section !== 'provider' && messages}
+    {messages}
     {!data && !error && <p role="status" className="coach-muted">Einstellungen werden geladen …</p>}
-    {section === 'provider' && provider && <ProviderSection ctx={ctx || { apiBase, request, run, busy, saved }} provider={provider} onProvider={onProvider} messages={messages} />}
     {section === 'plan' && <PlanSection ctx={{ busy }} planActive={planActive} onEndPlan={onEndPlan} onNewPlan={onNewPlan} />}
-    {ctx && Page && <Page key={`${section}-${attempt}`} ctx={ctx} planActive={planActive} />}
+    {ctx && Page && <Page key={`${section}-${attempt}`} ctx={ctx} planActive={planActive} eventId={eventId} />}
   </div>;
 }

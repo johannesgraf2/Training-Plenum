@@ -1,16 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Select from './Select';
-import ClaudeWait from './ClaudeWait';
 import { DateField, Field, PlanTimeline, StepFooter, ThresholdFields, Tiles, YesNo, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { Icon } from './icons';
 import {
   BACKGROUND_TYPES, DAYS, EQUIPMENT, EVENT_SPORTS, GOALS, HANDLING, INTENSITIES, METRICS, METRIC_NAMES, OPTIONS, PRIORITIES, REPLAN_DEFAULT,
-  SPORT_NAMES, SUBTYPES, clockLabel, dateLabel, defaultEnd, defaultStart, eventDates, eventHints, eventSummary, forcedRestPairs, hoursLabel, jobState, recommendedHours,
+  SPORT_NAMES, SUBTYPES, clockLabel, dateLabel, defaultEnd, defaultStart, eventDates, eventHints, eventSummary, forcedRestPairs, hoursLabel, recommendedHours,
   dayNames, joinDuration, lastAEvent, newId, splitDuration, splitEvents, weeksLabel, windowHours, windowLabel, windowMinutes,
 } from './coachOnboarding';
 import { localDate } from './workoutModel';
 
-const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const number = value => value === '' || value == null ? null : Number(value);
 const typeName = type => BACKGROUND_TYPES.find(([key]) => key === type)?.[1];
 // Sports of the plan: ride and run from the goal, strength through the gym setting.
@@ -279,7 +277,7 @@ function sportDefaults(sport) {
 
 export function AvailabilityForm({ day, initial, sports, busy, onSave, onCancel }) {
   const [page, setPage] = useState(1);
-  const [value, setValue] = useState(() => ({ kind: 'available', allDay: false, from: '18:00', to: '19:30', sports: {}, group: null, ...initial,
+  const [value, setValue] = useState(() => ({ kind: 'available', allDay: false, sports: {}, group: null, ...initial,
     from: initial?.from || '18:00', to: initial?.to || '19:30' }));
   const [copyDays, setCopyDays] = useState([]);
   const set = patch => setValue(v => ({ ...v, ...patch }));
@@ -501,7 +499,7 @@ function Summary({ title, step, ctx, children }) {
 }
 
 export function ReadyStep({ ctx }) {
-  const { profile, events, settings, provider } = ctx.data;
+  const { profile, events, settings } = ctx.data;
   const background = profile.background || {};
   const sports = planSports(profile);
   const windows = profile.availability.windows || [];
@@ -511,7 +509,7 @@ export function ReadyStep({ ctx }) {
   const inPlan = settings ? events.filter(e => (e.endDate || e.startDate) >= settings.startDate && e.startDate <= settings.endDate) : [];
   const intervals = Object.entries(background.intervals || {}).map(([sport, yes]) => `${SPORT_NAMES[sport]} ${yes ? 'ja' : 'nein'}`).join(', ');
   const longestRun = longestRunText(background.longest?.run);
-  const start = () => ctx.run('Wird gespeichert …', async () => { await ctx.saveProfile({}, 'ready'); ctx.go('creating'); });
+  const start = () => ctx.run('Wird gespeichert …', async () => { await ctx.saveProfile({}, 'ready'); ctx.onPrepared(); });
   // Everything is saved with its step already; marking this step lets the wizard open here again.
   const saveForLater = () => ctx.run('Wird gespeichert …', async () => { await ctx.saveProfile({}, 'ready'); ctx.close(); });
   return <>
@@ -532,67 +530,9 @@ export function ReadyStep({ ctx }) {
         <ul className="onboarding-plan-events">{inPlan.map(e => <li key={e.id}><span className={`onboarding-priority priority-${e.priority.toLowerCase()}`}>{e.priority}</span>{e.title} · {eventDates(e)} · {eventSummary(e)}</li>)}</ul>
         <p>{weeksLabel(settings.startDate, settings.endDate)} · {dateLabel(settings.startDate, true)} bis {dateLabel(settings.endDate, true)}</p></> : <p>Noch offen</p>}
     </Summary>
-    {!provider.configured && <div className="coach-message">Für die Planerstellung braucht Claude die Berechtigung Coaching. <button type="button" onClick={() => ctx.go('provider', 'ready')}>Claude verbinden</button></div>}
     <p className="coach-muted" role="note">Deine Eingaben sind gespeichert. Du kannst jetzt schließen und den Plan später erstellen, du landest dann wieder hier.</p>
-    <StepFooter onBack={ctx.back} onNext={start} nextLabel="Los geht's" disabled={!provider.configured || !settings} busy={ctx.busy}>
+    <StepFooter onBack={ctx.back} onNext={start} nextLabel="Weiter zu Claude" disabled={!settings} busy={ctx.busy}>
       <button type="button" disabled={!!ctx.busy} onClick={saveForLater}>Speichern &amp; später erstellen</button>
     </StepFooter>
-  </>;
-}
-
-// --- B7 Creating --------------------------------------------------------------------------------
-
-const POLL_MS = 1500;
-const STATUS_TEXT = { done: <Icon name="haken" size={16} />, failed: <Icon name="close" size={16} />, running: '…', pending: '' };
-
-export function CreatingStep({ ctx }) {
-  const [job, setJob] = useState(() => jobState({ status: 'running' }));
-  const [attempt, setAttempt] = useState(0);
-  const timer = useRef(null);
-  useEffect(() => {
-    let cancelled = false;
-    const finish = async () => {
-      await ctx.saveProfile({}, 'created').catch(() => {});
-      if (!cancelled) ctx.onCreated();
-    };
-    const follow = state => {
-      if (cancelled) return;
-      // Stopped here or elsewhere: what is missing can be created later, like after a failure.
-      setJob(state.status === 'stopped' ? { ...state, status: 'failed' } : state);
-      if (state.status === 'done') finish();
-      else if (state.status === 'running' && state.id) timer.current = setTimeout(poll(state.id), POLL_MS);
-      else if (state.status === 'running') setJob({ ...state, status: 'failed', error: 'Der Server hat keinen Auftrag für die Planerstellung zurückgegeben.' });
-    };
-    const fail = error => {
-      if (cancelled) return;
-      // A creation that is already running is followed; one that already finished counts as done.
-      if (error.status === 409 && error.data?.job) return follow(jobState(error.data));
-      if (error.status === 409 && /bereits erstellt/.test(error.message)) return follow(jobState({ status: 'done' }));
-      setJob(state => ({ ...state, status: 'failed', error: error.status === 404 || error.status === 405
-        ? 'Die Planerstellung ist auf diesem Server noch nicht verfügbar. Bitte TrainHub aktualisieren.' : error.message }));
-    };
-    const poll = id => () => ctx.request(`/api/coach/plan/create/${encodeURIComponent(id)}`).then(data => follow(jobState(data)), fail);
-    setJob(jobState({ status: 'running' }));
-    // Start, end and replanning were saved in B4; the server reads them from the plan settings.
-    ctx.request(`/api/coach/plan/create?timezone=${encodeURIComponent(timezone())}`, 'POST', {}).then(data => follow(jobState(data)), fail);
-    return () => { cancelled = true; clearTimeout(timer.current); };
-    // A retry starts the creation again; the server continues at the missing step.
-  }, [attempt]);
-  // Claude answers only once the athlete turns to it, so that wait can be ended here; the next poll shows the result.
-  const stop = () => ctx.request(`/api/coach/plan/jobs/${encodeURIComponent(job.id)}/stop`, 'POST', {}).catch(() => {});
-  // Closing waits for a running creation; after a failure the inputs are saved and closing keeps them.
-  useEffect(() => { ctx.setCreating(job.status === 'running'); return () => ctx.setCreating(false); }, [job.status]);
-  return <>
-    <h2>{job.status === 'done' ? 'Dein Plan ist aktiv' : 'Plan wird erstellt'}</h2>
-    <p>{job.status === 'failed' ? 'Deine Eingaben und bisher Erstelltes bleiben gespeichert. Du kannst es gleich oder später erneut versuchen, der Coach macht dann beim fehlenden Schritt weiter.'
-      : 'Claude legt erst die Phasen fest und arbeitet dann die ersten 3 Wochen aus. Die Workouts landen direkt im Kalender.'}</p>
-    <ol className="onboarding-create" aria-live="polite">{job.steps.map(step => <li key={step.key} className={step.status}>
-      <span aria-hidden="true">{step.status === 'running' ? <span className="coach-spinner" /> : STATUS_TEXT[step.status]}</span>{step.label}
-      {step.status === 'done' && <span className="visually-hidden"> erledigt</span>}</li>)}</ol>
-    {job.status === 'running' && job.id && <div role="status" className="coach-message coach-job">{job.claude ? <ClaudeWait claude={job.claude} /> : <span>Training Plēnum prüft Claudes Antwort und bereitet den nächsten Schritt vor …</span>}<button type="button" onClick={stop}>Stoppen</button></div>}
-    {job.status === 'failed' && <div role="alert" className="coach-message error">{job.error || 'Die Planerstellung ist fehlgeschlagen.'}
-      <button type="button" onClick={() => setAttempt(a => a + 1)}>Erneut versuchen</button></div>}
-    {job.status === 'failed' && <StepFooter onBack={() => ctx.go('ready')}>
-      <button type="button" onClick={ctx.close}>Später erneut versuchen</button></StepFooter>}
   </>;
 }

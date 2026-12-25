@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ClaudePrompt } from './ClaudeWait';
+import { ClaudePrompt } from './ClaudePrompt';
 import { WeekReview } from './CoachPlan';
 import './WeeklyReview.css';
 
@@ -78,7 +78,10 @@ function Feedback({ session, activities, save }) {
   </details>;
 }
 
-function Notebook({ request }) {
+const TOPICS = ['Erkenntnis', 'Stärke', 'Schwäche', 'Belastungsreaktion'];
+
+export function Notebook({ request, onDirty }) {
+  const editor = useRef(null);
   const [memory, setMemory] = useState(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -92,12 +95,21 @@ function Notebook({ request }) {
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }, [request]);
   useEffect(() => { syncMemory(); }, [syncMemory]);
-  const dirty = memory && draft !== memory.markdown;
+  const dirty = !!memory && draft !== memory.markdown;
+  useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
+  function add(topic) {
+    setDraft(text => text.trimEnd() + '\n- [' + topic + '] ');
+    setSaved(false);
+    editor.current.focus();
+  }
   return <section className="coach-card review-memory">
     <h2>Coach-Gedächtnis</h2>
     <p>Hier sammelt Claude Erkenntnisse mit Beleg und Kalenderwoche. Du kannst sie jederzeit korrigieren oder entfernen.
       Die Datei <code>{memory?.file || 'coach-memory.md'}</code> liegt bei deinen Trainingsdaten und ist über MCP lesbar.</p>
-    {memory && <textarea aria-label="Gedächtnis als Markdown" spellCheck="false" rows="14" maxLength={56000}
+    {memory && <div className="coach-actions memory-topics"><strong>Eintrag ergänzen</strong>
+      {TOPICS.map(topic => <button key={topic} disabled={busy} onClick={() => add(topic)}>+ {topic}</button>)}
+    </div>}
+    {memory && <textarea ref={editor} aria-label="Gedächtnis als Markdown" spellCheck="false" rows="14" maxLength={56000}
       disabled={busy} value={draft} onChange={e => { setDraft(e.target.value); setSaved(false); }} />}
     {error && <p role="alert">{error}</p>}
     <div className="coach-actions">
@@ -108,12 +120,19 @@ function Notebook({ request }) {
   </section>;
 }
 
-export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onChanged, onChat, onSettings, onConnection }) {
+const WEEKLY_TASK = 'Erstelle eine wiederkehrende Aufgabe für Sonntag um 20 Uhr (Europe/Berlin). ' +
+  'Rufe in Training Plēnum über MCP get_weekly_review auf. Überspringe die Woche bei einem aktuellen Bericht. ' +
+  'Lies get_training_plan, get_training_progress und get_coach_memory. Vergleiche ursprünglichen Plan, Änderungen und tatsächliches Training. ' +
+  'Lass unsichere Zuordnungen offen. Prüfe jede Schlüsseleinheit, besonders VO₂max und Schwelle, nach Wiederholungen, Dauer, Zielbereich, Verlauf und Datenqualität. ' +
+  'Bewerte für das nächste Event mit raceAssessment den Stand relativ zur Phase und zum Renntag, die belegte Lücke und einen messbaren nächsten Test. Bei fehlenden Daten bleibt der Stand offen. ' +
+  'Begründe die Strategie für nächste Woche und nächsten Block. Speichere Bericht und belegte Erkenntnisse mit Kategorie nur in Plēnum über save_weekly_review. ' +
+  'Nutze für Einheiten propose_plan_change und für die Periodisierung get_training_phases und propose_phase_change. ' +
+  'Bestätige nichts und ändere den Kalender nicht.';
+
+export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onChanged, onOverview, onSettings, connected }) {
   const [data, setData] = useState(null);
-  const [connection, setConnection] = useState(null);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState(false);
-  const [memory, setMemory] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [watch, setWatch] = useState(false);
   const changed = useRef(onChanged);
@@ -122,16 +141,16 @@ export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onC
   useEffect(() => {
     let active = true;
     const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-    Promise.all([request('/api/coach/weekly-review?timezone=' + tz + (week ? '&week=' + encodeURIComponent(week) : '')),
-      request('/api/coach/connection')]).then(([review, status]) => {
-      if (!active) return;
-      setError(''); setData(review); setConnection(status); onConnection(status);
-      if (watch && review.report && !review.stale && review.revision !== watch) {
-        setWatch(false); changed.current();
-      }
-    }).catch(e => { if (active) setError(e.message); });
+    request('/api/coach/weekly-review?timezone=' + tz + (week ? '&week=' + encodeURIComponent(week) : ''))
+      .then(review => {
+        if (!active) return;
+        setError(''); setData(review);
+        if (watch && review.report && !review.stale && review.revision !== watch) {
+          setWatch(false); changed.current();
+        }
+      }).catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [week, refresh, request, watch, onConnection]);
+  }, [week, refresh, request, watch]);
   useEffect(() => {
     window.addEventListener('focus', reload);
     const timer = watch && setInterval(reload, 10000);
@@ -151,11 +170,12 @@ export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onC
   const extra = data?.activities.filter(a => !a.assigned) || [];
   const count = key => data.counts[key] || 0;
   return <div className="weekly-review">
-    <nav className="settings-nav" aria-label="Wochenreview">
-      <button type="button" aria-current={!memory ? 'page' : undefined} onClick={() => { setMemory(false); reload(); }}>Wochenbilanz</button>
-      <button type="button" aria-current={memory ? 'page' : undefined} onClick={() => setMemory(true)}>Gedächtnis</button>
-    </nav>
-    {memory ? <Notebook request={request} /> : <>
+    <details className="coach-card review-task">
+      <summary>Wochenaufgabe in Claude einrichten</summary>
+      <p>Vorschlag für eine wiederkehrende Aufgabe am Sonntag um 20 Uhr (Europe/Berlin).
+        Kopiere den Auftrag in Claude und prüfe dort Zeitplan und Connector. Plēnum kann den Aufgabenstatus nicht abfragen.</p>
+      {connected ? <ClaudePrompt prompt={WEEKLY_TASK} /> : <button onClick={onSettings}>Claude verbinden</button>}
+    </details>
       {error && <div role="alert" className="coach-message error">{error}<button onClick={reload}>Erneut versuchen</button></div>}
       {!data && !error && <p role="status">Trainings werden ausgewertet …</p>}
       {data && <>
@@ -188,16 +208,20 @@ export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onC
           {data.stale && <p role="alert">Seit dem Bericht haben sich Trainingsdaten geändert. Lass Claude die Woche neu bewerten.</p>}
           {report && <>
             <p>{report.summary}</p><p><strong>Zielerreichung</strong> · {strategy.goalAssessment}</p>
+            {report.raceAssessment && <div className="coach-strategy">
+              <strong>{report.raceGoal?.title} · {report.raceAssessment.status}</strong>
+              <p>{report.raceAssessment.gap}</p><p>Nächster Test · {report.raceAssessment.nextTest}</p>
+            </div>}
             <div className="review-grid"><div><h3>Nächste Woche · {strategy.direction}</h3><p>{strategy.nextWeek}</p></div>
               <div><h3>Nächster Block</h3><p>{strategy.nextBlock}</p></div></div>
-            {plan?.frame?.status === 'active' && <button onClick={onChat}>Planvorschläge im Chat prüfen</button>}
+            {plan?.frame?.status === 'active' && <button onClick={onOverview}>Zur Übersicht und Planfreigabe</button>}
           </>}
           {data.partial ? <p>Ab Sonntag kannst du den Wochenbericht abschließen. Du kannst schon jetzt Einheiten zuordnen.</p>
-            : !connection?.configured ? <p>Wähle unter „Claude & Fernzugriff“ die Berechtigung „Coaching“. <button onClick={onSettings}>Claude verbinden</button></p>
+            : !connected ? <p>Wähle unter „Claude & Fernzugriff“ die Berechtigung „Coaching“. <button onClick={onSettings}>Claude verbinden</button></p>
             : <details className="review-start" open={!report || data.stale}><summary>{report ? 'Review wiederholen' : 'Review in Claude starten'}</summary>
               <p>Prüfe zuerst die offenen Einheiten. Schicke dann den Auftrag in Claude mit aktiviertem Training-Plēnum-Connector ab. Kalenderänderungen gibst du separat frei.</p>
               <ClaudePrompt prompt={data.prompt} onStart={() => setWatch(data.revision)} />
-              {watch && <p role="status">Warte auf den gespeicherten Bericht … <button onClick={() => setWatch(false)}>Aktualisierung pausieren</button></p>}
+              {watch && <p role="status">Automatische Aktualisierung aktiv. <button onClick={() => setWatch(false)}>Aktualisierung pausieren</button></p>}
             </details>}
         </section>
         <section className="coach-card">
@@ -222,6 +246,5 @@ export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onC
         {data.history.length > 0 && <div className="coach-actions"><strong>Gespeicherte Berichte</strong>
           {data.history.map(key => <button key={key} disabled={key === data.week} onClick={() => select(key)}>{key}</button>)}</div>}
       </>}
-    </>}
   </div>;
 }

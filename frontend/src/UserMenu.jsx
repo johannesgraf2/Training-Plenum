@@ -60,7 +60,7 @@ function AiSetting({ apiBase, user, onSaved }) {
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   return <div className="user-menu-gruppe">
-    <label className="user-menu-ai"><span>AI-Features<small>AI Coach, Check-ins, Vorschläge und Zugang für Claude</small></span>
+    <label className="user-menu-ai"><span>AI-Features<small>Coach, Check-ins, Vorschläge und Zugang für Claude</small></span>
       <input type="checkbox" role="switch" className="schalter" checked={aiOn(user)} disabled={busy || !user} onChange={change} /></label>
     {error && <p role="alert" className="user-menu-error">{error}</p>}
   </div>;

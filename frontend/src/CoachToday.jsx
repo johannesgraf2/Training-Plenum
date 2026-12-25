@@ -33,11 +33,8 @@ const SESSION_SPORTS = { ...sportLabels, strength: 'Krafttraining' };
 
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const tzQuery = () => `timezone=${encodeURIComponent(timezone())}`;
-const fmt = value => value == null ? '—' : Number(value).toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const hm = minutes => minutes == null ? '—' : minutes >= 60 ? `${Math.floor(minutes / 60)}:${String(Math.round(minutes % 60)).padStart(2, '0')} h` : `${Math.round(minutes)} min`;
-const longDate = date => new Date(`${date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 const shortDate = date => new Date(`${date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
-const daysBetween = (from, to) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000);
 
 async function send(apiBase, path, method, body) {
   const response = await fetch(`${apiBase}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -61,42 +58,6 @@ export const checkInDismissed = date => { try { return window.localStorage.getIt
 export const dismissCheckIn = date => { try { window.localStorage.setItem(DISMISSED, date); } catch (_) { /* private mode */ } };
 // The check-in asks only after the onboarding (sports, goals, background); before it the onboarding comes first.
 export const shouldAskCheckIn = today => !!today && today.onboarded !== false && !today.checkIn && today.dailyCheckIn !== false && !checkInDismissed(today.date);
-
-function SeasonBar({ segments, date }) {
-  if (!segments?.length) return null;
-  const total = segments.reduce((sum, segment) => sum + segment.weeks, 0);
-  const elapsed = daysBetween(segments[0].startDate, date) / 7;
-  return <div className="coach-season-strip today-season" role="img" aria-label={`Saison: ${segments.map(s => `${s.typeName}, ${s.weeks} Wochen`).join(' · ')}`}>
-    {segments.map((segment, i) => <div key={i} className={`coach-season-segment ${segment.blockType}${segment.endDate < date ? ' past' : ''}`} style={{ flexGrow: segment.weeks }}
-      title={`${segment.typeName} · ${segment.weeks} Wochen`}><strong>{segment.typeName}</strong></div>)}
-    {elapsed > 0 && elapsed < total && <i className="coach-season-today" style={{ left: `${elapsed / total * 100}%` }} title="Heute" />}
-  </div>;
-}
-
-/** Plan week, phase and focus of the day (a former season plan without a plan), with WHOOP when a strap delivers. */
-export function PeriodHeader({ today }) {
-  const period = today.period || {};
-  const block = period.block;
-  const planWeek = period.planWeek;  // Week of the plan with phases: "Woche 3 von 40 · Grundlage".
-  const goal = period.goal || {};
-  const facts = block ? [block.deload ? (block.phase === 'taper' ? 'Taper-Woche' : 'Entlastungswoche') : 'Belastungswoche',
-    block.targetHours != null && `Wochenziel ${fmt(block.targetHours)} h`, block.focus && `Fokus: ${block.focus}`].filter(Boolean) : [];
-  return <div className="today-period">
-    <div className="today-period-head">
-      <div>
-        <h2>{planWeek ? `Woche ${planWeek.number} von ${planWeek.total}${block ? ` · ${block.typeName}` : ''}`
-          : block ? `${block.typeName}${block.secondaryName ? ` + ${block.secondaryName}` : ''} · Woche ${block.weekNumber} von ${block.totalWeeks}` : 'Noch kein Plan'}</h2><span className="coach-eyebrow">{longDate(today.date)} · KW {Number(period.week?.split('-W')[1])}</span>
-        <p className="today-facts">{block ? facts.join(' · ') : planWeek ? 'Diese Woche gehört zu keiner Phase.' : 'Mit deinem Plan steht hier, wo du gerade stehst.'}</p>
-      </div>
-      {today.whoop && <div className="today-whoop" aria-label="WHOOP">
-        <div><strong>{today.whoop.readiness}</strong><span>Readiness</span></div>
-        {today.whoop.sleepMinutes != null && <div><strong>{hm(today.whoop.sleepMinutes)}</strong><span>Schlaf</span></div>}
-      </div>}
-    </div>
-    {!planWeek && <SeasonBar segments={period.season?.segments} date={today.date} />}
-    {period.weeksToGoal != null && goal.date && <p className="today-goal"><strong>Noch {period.weeksToGoal} {period.weeksToGoal === 1 ? 'Woche' : 'Wochen'}</strong> bis {goal.name?.trim() || 'zu deinem Ziel'} · {new Date(`${goal.date}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}</p>}
-  </div>;
-}
 
 export function ReadinessCard({ readiness, time, children }) {
   return <section className={`coach-card today-readiness ${readiness.level}`} aria-label="Tagesampel">
@@ -261,51 +222,13 @@ export function CheckInHistory({ apiBase = '', version = 0 }) {
   </>;
 }
 
-// On yellow or red a quick button sends a prepared message to the coach chat about today's session.
-const QUICK = [['Kürzer', 'Bitte mach die heutige Einheit kürzer.'], ['Lockerer', 'Bitte mach die heutige Einheit lockerer.'],
-  ['Ruhetag', 'Bitte mach heute einen Ruhetag.'], ['Auf morgen', 'Bitte verschieb die heutige Einheit auf morgen.']];
-const LEVEL_WORDS = { yellow: 'gelb', red: 'rot' };
-
-/** Kürzer, Lockerer, Ruhetag, Auf morgen and Coach fragen; onAsk(message | null). */
-export function QuickActions({ level, disabled, onAsk }) {
-  if (!LEVEL_WORDS[level]) return null;
-  const intro = `Meine Tagesampel ist heute ${LEVEL_WORDS[level]}. `;
-  return <div className="coach-actions today-quick" role="group" aria-label="Schnell anpassen">
-    {QUICK.map(([label, text]) => <button key={label} type="button" disabled={disabled} onClick={() => onAsk(intro + text)}>{label}</button>)}
-    <button type="button" className="coach-primary" disabled={disabled} onClick={() => onAsk(null)}>Coach fragen</button>
-  </div>;
-}
-
-/** The next three days of the plan. */
-export function Outlook({ days }) {
-  if (!days?.length) return null;
-  return <section className="coach-card" aria-label="Ausblick"><h2>Ausblick</h2>
-    <ol className="today-outlook">{days.map(day => <li key={day.date}><strong>{shortDate(day.date)}</strong>
-      {day.sessions.length ? <span>{day.sessions.map(s => `${s.name} · ${hm(s.durationMin)}`).join(' · ')}</span> : <span className="coach-muted">frei</span>}</li>)}</ol>
-  </section>;
-}
-
-const EVENT_WHEN = days => days === 0 ? 'heute' : days === 1 ? 'morgen' : `in ${days} Tagen`;
-
-/** What is coming up: open weekly review, a newly worked-out week, an event within 7 days. */
-export function HintCards({ hints, onReview, onPlan }) {
-  if (!hints?.length) return null;
-  return <div className="today-hints">{hints.map(hint => {
-    if (hint.kind === 'review') return <div key="review" className="coach-message today-hint"><span><strong>Wochenrückblick offen.</strong> Prüfe deine Einheiten und lass Claude die nächste Woche planen.</span>
-      <button type="button" onClick={() => onReview(hint.week)}>Rückblick starten</button></div>;
-    if (hint.kind === 'planned') return <div key="planned" className="coach-message success today-hint"><span><strong>Woche {hint.weekNumber} geplant</strong> · {fmt(hint.hours)} h{hint.focus ? ` · Fokus ${hint.focus}` : ''}
-      {hint.proposalId ? ' · Der Coach schlägt auch eine Anpassung der Wochen davor vor.' : ''}</span><button type="button" onClick={onPlan}>Zum Plan</button></div>;
-    return <div key={hint.eventId} className="coach-message today-hint"><span><strong>{hint.title}</strong> ({hint.priority}-Event) {EVENT_WHEN(hint.days)}.</span></div>;
-  })}</div>;
-}
-
 /** Compact line for the start page: open check-in or the traffic light of the day. */
 export function CheckInStrip({ today, onOpen, onOpenCoach, onStartOnboarding }) {
-  if (!today || today.dailyCheckIn === false && !today.checkIn) return null;
+  if (!today || (today.dailyCheckIn === false && !today.checkIn)) return null;
   if (today.onboarded === false) return <div className="today-strip open"><span><strong>Erst dein Profil einrichten.</strong> Sportarten, Ziele und dein bisheriges Training; danach fragt der Coach jeden Morgen, wie es dir geht.</span>
     <button type="button" onClick={onStartOnboarding || onOpenCoach}>Jetzt einrichten</button></div>;
   if (!today.checkIn) return <div className="today-strip open"><span><strong>Morgen-Check-in offen.</strong> Wie geht es dir heute?</span><button type="button" onClick={onOpen}>Jetzt ausfüllen</button></div>;
   const level = today.readiness.level;
   return <div className={`today-strip ${level}`}><span className={`today-dot ${level}`} aria-hidden="true" /><span><strong>{LEVELS[level]}</strong>{today.readiness.reasons.length ? ` · ${today.readiness.reasons[0]}` : ''}</span>
-    <button type="button" onClick={onOpenCoach}>Zum Coach</button></div>;
+    <button type="button" onClick={onOpen}>Check-in ändern</button></div>;
 }

@@ -10,11 +10,17 @@ from coach_chat import WEEK_HOURS_SCHEMA
 from coach_templates import SESSION_SCHEMA
 from coach_domain import CoachError, response_schemas, iso_week, week_start, text, num, obj, validate
 from coach_memory import read_memory, write_memory, append_observations, revision, LOCK
+from coach_race import next_race
 from coach_review import compare, session_info, calendar_info, review_week, key_type
 
 WEEK = {'type': 'string', 'pattern': r'^\d{4}-W\d{2}$'}
 NONEMPTY = lambda n: {**text(n), 'pattern': r'\S'}
-OBSERVATION = obj({'finding': NONEMPTY(300), 'evidence': NONEMPTY(250), 'confidence': {'enum': ['niedrig', 'mittel', 'hoch']}})
+OBSERVATION = obj({'finding': NONEMPTY(300), 'evidence': NONEMPTY(250),
+                   'confidence': {'enum': ['niedrig', 'mittel', 'hoch']},
+                   'category': {'enum': ['Erkenntnis', 'Stärke', 'Schwäche', 'Belastungsreaktion']}})
+OBSERVATION['required'] = ['finding', 'evidence', 'confidence']
+SINGLE_OBSERVATION = obj({'week': WEEK, **OBSERVATION['properties']})
+SINGLE_OBSERVATION['required'] = ['week', *OBSERVATION['required']]
 FEEDBACK = obj({'week': WEEK, 'workoutId': NONEMPTY(80),
                 'status': {'enum': ['completed', 'missed', 'replaced', 'auto']},
                 'activityId': text(80, True), 'effort': num(1, 10, True, True), 'note': text(400)})
@@ -25,6 +31,10 @@ REPORT = obj({'week': WEEK, 'revision': NONEMPTY(32), 'summary': NONEMPTY(1200),
               'strategy': obj({'goalAssessment': NONEMPTY(700), 'direction': {'enum': ['halten', 'reduzieren', 'steigern', 'prüfen']},
                                'nextWeek': NONEMPTY(900), 'nextBlock': NONEMPTY(900)}),
               'observations': {'type': 'array', 'maxItems': 5, 'items': OBSERVATION}})
+# Optional, so older Claude tasks and reports are still valid.
+REPORT['properties']['raceAssessment'] = obj({
+    'eventId': NONEMPTY(100), 'status': {'enum': ['voraus', 'im Soll', 'Rückstand', 'offen']},
+    'gap': NONEMPTY(500), 'nextTest': NONEMPTY(400)})
 SHORT_SESSION = deepcopy(SESSION_SCHEMA)
 SHORT_SESSION['properties']['params']['required'] = []
 CHANGE = obj({'summary': NONEMPTY(200), 'weeks': {'type': 'array', 'maxItems': 3,
@@ -37,9 +47,14 @@ REVIEW_PROMPT = (
     'Werte die Zeit im Ziel und die Mittelwerte getrennt aus. Benenne verkürzte Intervalle, Schätzungen und fehlende '
     'Messwerte. Unterscheide fehlende Aufzeichnung, Ersatz und Ausfall. Begründe die Entscheidung für Umfang, Intensität, '
     'Erholung und Schlüsseleinheiten anhand von Ziel, Verlauf und Zeitfenstern. Schätze Zielerreichung und den nächsten '
-    'Block ein. Speichere Bericht und belegte Erkenntnisse ausschließlich mit save_weekly_review in Plēnum. '
-    'Lege kein eigenes Langzeitgedächtnis an. Nutze für Änderungen '
-    'propose_plan_change. Zeige mir die Folgen und warte auf meine ausdrückliche Bestätigung.'
+    'Block ein. Für das aktuelle Rennen aus get_training_progress.event gib raceAssessment mit eventId, Stand '
+    'relativ zur aktuellen Phase und verbleibenden Zeit, belegter Lücke und nächstem messbaren Test an. '
+    'Bei unzureichenden Daten Status offen. Zeitablauf, Trainingsumfang und längste Einheit sind keine '
+    'Wettkampfprognose. Speichere Bericht und belegte Erkenntnisse ausschließlich mit save_weekly_review in Plēnum. '
+    'Kennzeichne Erkenntnisse nach Möglichkeit mit der passenden category (Stärke, Schwäche, Belastungsreaktion '
+    'oder Erkenntnis). Lege kein eigenes Langzeitgedächtnis an. Nutze für Änderungen '
+    'an Einheiten propose_plan_change, für die Periodisierung get_training_phases und propose_phase_change. '
+    'Zeige mir die Folgen und warte auf meine ausdrückliche Bestätigung.'
 )
 
 
@@ -113,7 +128,9 @@ def register_reviews(app, db, Activity, user_id, zone, current_plan, save_plan, 
                       next=iso_week(start + timedelta(weeks=1)) if week < iso_week(today()) else None,
                       history=sorted(plan.get('weeklyReports', {}), reverse=True),
                       prompt=f'Mach mein Wochenreview für {week} in Training Plēnum über MCP. Nutze get_weekly_review, '
-                             'Trainingsplan, Verlauf und Coach-Gedächtnis. Kläre offene Zuordnungen mit mir. Analysiere '
+                             'get_training_progress, Trainingsplan und Coach-Gedächtnis. Bewerte für die aktuelle Review-Woche '
+                             'bei einem Wettkampf auch raceAssessment mit Stand zur Phase, Lücke und nächstem Test. '
+                             'Kläre offene Zuordnungen mit mir. Analysiere '
                              'die Schlüsseleinheiten und speichere Bericht, Strategie und belegte Erkenntnisse nur in '
                              'Plēnum mit save_weekly_review. Warte vor Planänderungen auf meine Freigabe.')
         return jsonify(result)
@@ -168,6 +185,13 @@ def register_reviews(app, db, Activity, user_id, zone, current_plan, save_plan, 
             if len(set(comments)) != len(comments) or keys != set(comments):
                 raise CoachError('Bitte jede Schlüsseleinheit genau einmal bewerten, bei fehlenden Daten als offen.')
             report = {k: data[k] for k in ('summary', 'keySessions', 'strategy')}
+            race = next_race(profile(), today())
+            if 'raceAssessment' in data:
+                if not race or data['raceAssessment']['eventId'] != race['id'] or week != review_week(today()):
+                    raise CoachError('Bitte den Wettkampf und die aktuelle Review-Woche erneut abrufen.')
+                report['raceAssessment'] = data['raceAssessment']
+            if race and week == review_week(today()):
+                report['raceGoal'] = race
             report.update(savedAt=datetime.now(timezone.utc).isoformat(timespec='seconds'), evidence=reviewed['evidence'])
             remember_calendar(plan, week)
             plan.setdefault('weeklyReports', {})[week] = report
@@ -176,7 +200,7 @@ def register_reviews(app, db, Activity, user_id, zone, current_plan, save_plan, 
             append_observations(db, week, data['observations'])
             db.session.commit()
         return jsonify(week=week, saved=True, strategy=report['strategy'],
-                       next='Planänderungen separat mit propose_plan_change vorschlagen und bestätigen lassen.')
+                       next='Einheiten über propose_plan_change oder Phasen über propose_phase_change separat zur Freigabe vorlegen.')
 
     @app.route('/api/coach/memory', methods=['GET', 'PUT'])
     def memory():
@@ -187,7 +211,7 @@ def register_reviews(app, db, Activity, user_id, zone, current_plan, save_plan, 
 
     @app.post('/api/coach/observations')
     def observation():
-        data = validate(request.get_json(silent=True), obj({'week': WEEK, **OBSERVATION['properties']}))
+        data = validate(request.get_json(silent=True), SINGLE_OBSERVATION)
         if week_start(data['week']) > today():
             raise CoachError('Die Beobachtung liegt in der Zukunft.')
         return jsonify(saved=True, revision=append_observations(db, data['week'], [data])['revision'])

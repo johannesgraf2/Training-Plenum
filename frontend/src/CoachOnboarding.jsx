@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
+import { request as send } from './request';
 import DataHub, { garminSummary } from './DataHub';
 import { useGarminStatus } from './GarminSync';
 import WhoopSync from './WhoopSync';
-import CoachConnection from './CoachProvider';
 import { Field, Progress, StepFooter, ThresholdFields, Tiles, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
-import { AvailabilityStep, BackgroundStep, CreatingStep, GoalStep, PeriodStep, PlanSportsStep, ReadyStep } from './PlanSteps';
+import { AvailabilityStep, BackgroundStep, GoalStep, PeriodStep, PlanSportsStep, ReadyStep } from './PlanSteps';
 import { STAGE_SPORTS, STEPS, startStep } from './coachOnboarding';
 import './CoachOnboarding.css';
 
@@ -60,7 +60,7 @@ export function SourceList({ apiBase, hasData, onChanged, onConnected }) {
       text: hasData ? 'Aktivitäten vorhanden' : 'Noch keine Aktivitäten' },
   ];
   const connected = sources.some(source => source.connected);
-  useEffect(() => { onConnected?.(connected); }, [connected]);
+  useEffect(() => { onConnected?.(connected); }, [connected, onConnected]);
   return <>
     <ul className="onboarding-sources">{sources.map(source => <li key={source.key}>
       <div><strong>{source.title}</strong><small>{source.gives}</small><span className={source.connected ? 'onboarding-ok' : ''}>{source.text}</span></div>
@@ -105,23 +105,12 @@ function ThresholdsStep({ ctx }) {
   </>;
 }
 
-function ProviderStep({ ctx }) {
-  const { provider } = ctx.data;
-  return <>
-    <h2>Claude verbinden</h2>
-    <CoachConnection provider={provider} disabled={!!ctx.busy} request={ctx.request} run={ctx.run}
-      onRefresh={value => ctx.update({ provider: value })} />
-    {!provider.configured && <p className="coach-muted">Du kannst jetzt weitermachen und Claude vor der Planerstellung verbinden.</p>}
-    <StepFooter onBack={ctx.back} onNext={() => ctx.complete('provider')} nextLabel={provider.configured ? 'Weiter' : 'Überspringen'} busy={ctx.busy} />
-  </>;
-}
-
-const PAGES = { sports: SportsStep, sources: SourcesStep, thresholds: ThresholdsStep, provider: ProviderStep, background: BackgroundStep, goal: GoalStep,
-  planSports: PlanSportsStep, period: PeriodStep, availability: AvailabilityStep, ready: ReadyStep, creating: CreatingStep };
+const PAGES = { sports: SportsStep, sources: SourcesStep, thresholds: ThresholdsStep, background: BackgroundStep, goal: GoalStep,
+  planSports: PlanSportsStep, period: PeriodStep, availability: AvailabilityStep, ready: ReadyStep };
 
 // The guided onboarding: part A (athlete profile) and part B (create the plan), one step per screen.
 // Every step saves its inputs, so closing loses nothing and the wizard resumes at the first open step.
-export default function CoachOnboarding({ apiBase = '', onClose, onCreated }) {
+export default function CoachOnboarding({ apiBase = '', onClose, onPrepared }) {
   const [data, setData] = useState(null);
   const [step, setStep] = useState(null);
   const [returnTo, setReturnTo] = useState(null);
@@ -134,16 +123,10 @@ export default function CoachOnboarding({ apiBase = '', onClose, onCreated }) {
     writeEventForm(value);
     return value;
   }), []);
-  const [creating, setCreating] = useState(false);  // A plan creation runs: closing waits for it.
   const pending = useRef(false);
   const sheet = useRef(null);
 
-  const request = useCallback(async (path, method = 'GET', body) => {
-    const response = await fetch(`${apiBase}${path}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(result.error || result.message || `Anfrage fehlgeschlagen (${response.status}).`), { status: response.status, data: result });
-    return result;
-  }, [apiBase]);
+  const request = useCallback((path, method, body) => send(apiBase, path, method, body), [apiBase]);
   const run = useCallback(async (label, action) => {
     if (pending.current) return false;
     pending.current = true; setBusy(label); setError('');
@@ -155,26 +138,26 @@ export default function CoachOnboarding({ apiBase = '', onClose, onCreated }) {
   useEffect(() => {
     let cancelled = false;
     setError('');
-    Promise.all(['/api/athlete-profile', '/api/user', '/api/coach/connection', `/api/coach/onboarding?${tz}`, '/api/coach/events', '/api/coach/plan/settings',
+    Promise.all(['/api/athlete-profile', '/api/user', `/api/coach/onboarding?${tz}`, '/api/coach/events', '/api/coach/plan/settings',
       '/api/coach/thresholds', `/api/athlete-snapshot?${tz}`].map(path => request(path)))
-      .then(([profile, user, provider, background, events, settings, thresholds, snapshot]) => {
+      .then(([profile, user, background, events, settings, thresholds, snapshot]) => {
         if (cancelled) return;
-        setData({ profile, user, provider, background, events: events.events, settings: settings.settings, thresholds, snapshot });
-        setStep(current => current || startStep(profile, provider));
+        setData({ profile, user, background, events: events.events, settings: settings.settings, thresholds, snapshot });
+        setStep(current => current || startStep(profile));
       })
       .catch(e => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
     // A retry loads everything again.
-  }, [request, attempt]);
+  }, [request, attempt, tz]);
   useEffect(() => { sheet.current?.scrollTo?.({ top: 0 }); }, [step]);
 
   const update = patch => setData(d => ({ ...d, ...patch }));
-  const reloadBackground = useCallback(() => request(`/api/coach/onboarding?${tz}`).then(background => setData(d => d && { ...d, background })).catch(() => {}), [request]);
+  const reloadBackground = useCallback(() => request(`/api/coach/onboarding?${tz}`).then(background => setData(d => d && { ...d, background })).catch(() => {}), [request, tz]);
   const go = (target, back = null) => { setError(''); setReturnTo(back); setStep(target); };
   const next = from => {
     if (returnTo) return go(returnTo);
     const index = STEPS.findIndex(s => s.id === from);
-    go(STEPS[index + 1]?.id || 'creating');
+    go(STEPS[index + 1]?.id || 'ready');
   };
   const back = () => { const index = STEPS.findIndex(s => s.id === step); if (index > 0) go(STEPS[index - 1].id); };
   const done = id => (data.profile.onboarding?.completed || []).includes(id);
@@ -190,16 +173,16 @@ export default function CoachOnboarding({ apiBase = '', onClose, onCreated }) {
     await saveProfile(patch, id);
     next(id);
   });
-  const close = () => { if (!busy && !creating) onClose(); };
+  const close = () => { if (!busy) onClose(); };
 
-  const ctx = data && { apiBase, data, request, run, busy, update, reloadBackground, go, back, done, complete, saveProfile, onCreated,
-    returning: !!returnTo, setError, eventForm, setEventForm, close, setCreating };
+  const ctx = data && { apiBase, data, request, run, busy, update, reloadBackground, go, back, done, complete, saveProfile, onPrepared,
+    returning: !!returnTo, setError, eventForm, setEventForm, close };
   const Page = step && PAGES[step];
   return <div className="onboarding-backdrop" onKeyDown={event => { if (event.key === 'Escape' && event.target.closest('.onboarding-sheet')) close(); }}>
     <section ref={sheet} className="onboarding-sheet" role="dialog" aria-modal="true" aria-label="Plan bauen">
       <header className="onboarding-header">
-        {step && step !== 'creating' ? <Progress step={step} /> : <span className="coach-eyebrow">Dein Plan</span>}
-        <button type="button" className="onboarding-close icon-knopf" disabled={!!busy || creating} onClick={close} aria-label="Schließen, später weitermachen"><Icon name="close" size={16} /></button>
+        {step ? <Progress step={step} /> : <span className="coach-eyebrow">Dein Plan</span>}
+        <button type="button" className="onboarding-close icon-knopf" disabled={!!busy} onClick={close} aria-label="Schließen, später weitermachen"><Icon name="close" size={16} /></button>
       </header>
       {error && <div role="alert" className="coach-message error">{error}{!data && <button type="button" onClick={() => setAttempt(a => a + 1)}>Erneut laden</button>}</div>}
       {busy && <div role="status" className="coach-message"><span className="coach-spinner" />{busy}</div>}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { request } from './CoachChat';
+import { request } from './request';
 import { legsOf, missingPoints, waysByKey } from './routePlan';
 
 /** The ways of a plan. Missing ones are asked for in one request at a time; when the plan changes meanwhile, the next request

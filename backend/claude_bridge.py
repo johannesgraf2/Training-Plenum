@@ -21,7 +21,7 @@ MAX_ERRORS = 6
 MAX_ERROR_LENGTH = 300
 
 # What the athlete tells Claude (copied from the app) and the MCP prompt "coach".
-COACH_PROMPT = ('Beantworte die offenen Anfragen des AI Coachs in Training Plēnum: Hol sie mit next_coach_request ab, '
+COACH_PROMPT = ('Beantworte die offenen Anfragen des Coachs in Training Plēnum: Hol sie mit next_coach_request ab, '
                 'beantworte jede mit answer_coach_request und mach weiter, bis keine mehr offen ist.')
 TITLES = {'frame': 'Phasen des Plans festlegen', 'week': 'Eine Woche ausarbeiten', 'advance': 'Die nächste Woche ausarbeiten',
           'adapt': 'Den Plan an geänderte Einstellungen anpassen', 'chat': 'Eine Nachricht im Coach-Chat beantworten',

@@ -1,4 +1,4 @@
-/* Plan with phases (CoachPlan.jsx) and the coach chat (CoachChat.jsx) */
+/* Plan with phases (CoachPlan.jsx) and change cards (PlanChange.jsx) */
 
 .plan-head h2 { margin-bottom: 6px; }
 .plan-phases { height: 52px; margin-top: 16px; }
@@ -12,6 +12,7 @@
 .plan-phase-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .plan-phase-legend .plan-event-dot { position: static; margin: 0; border: 0; }
 .coach-season-today-mark { display: inline-block; width: 2px; height: 12px; background: var(--ink); }
+.plan-phase-picker { display: none; }
 .plan-phase-detail { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--bg-f8fafc); font-size: 12px; }
 .plan-phase-detail p { margin: 4px 0 0; }
 
@@ -74,22 +75,13 @@
 .today-outlook li { display: grid; grid-template-columns: 90px 1fr; gap: 10px; }
 .today-hints .today-hint { justify-content: space-between; }
 
-/* Coach chat: a window over the area, a full-screen sheet on the phone */
+/* Workout detail and proposal comparison */
 .chat-overlay { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(27, 26, 23, .45); }
 .chat-window { display: flex; flex-direction: column; width: 100%; max-width: 640px; height: min(780px, calc(100dvh - 40px)); overflow: hidden; border-radius: var(--r-innen); background: var(--bg-ffffff); }
 .plan-detail { height: auto; max-height: calc(100dvh - 40px); }
 .chat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 22px 10px; border-bottom: 1px solid var(--bd-edf0f4); }
 .chat-head h2 { margin: 4px 0 0; }
 .chat-head-actions { display: flex; gap: 6px; }
-.chat-messages { flex: 1; overflow-y: auto; padding: 16px 22px; display: flex; flex-direction: column; gap: 12px; }
-.chat-empty { line-height: 1.6; }
-.chat-message { max-width: 88%; padding: 10px 14px; border-radius: var(--r-flaeche); font-size: 13px; line-height: 1.55; }
-.chat-message p { margin: 0; white-space: pre-wrap; }
-.chat-message.athlete { align-self: flex-end; background: var(--bg-eff6ff); color: var(--fg-1e3a8a); border-bottom-right-radius: 3px; }
-.chat-message.coach { align-self: flex-start; background: var(--bg-f1f5f9); color: var(--fg-1e293b); border-bottom-left-radius: 3px; }
-.chat-message.system { align-self: center; max-width: 100%; background: var(--bg-fffbeb); color: var(--fg-8e641e); font-size: 12px; }
-.chat-message .coach-spinner { margin-right: 8px; }
-.chat-ref-tag { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; opacity: .75; }
 .chat-change { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--bd-cbd5e1); border-radius: var(--r-innen); background: var(--bg-ffffff); }
 .chat-change.discarded, .chat-change.expired { opacity: .6; }
 .chat-change-title { display: block; margin-bottom: 6px; }
@@ -103,23 +95,13 @@
 .chat-compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
 .chat-compare-grid small { font-weight: 600; color: var(--fg-64748b); }
 .chat-days { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; display: grid; gap: 2px; }
-.chat-foot { padding: 10px 22px 18px; border-top: 1px solid var(--bd-edf0f4); display: grid; gap: 8px; }
-.chat-foot .coach-message { margin: 0; }
-.chat-ref { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: var(--r-innen); background: var(--bg-eff6ff); color: var(--fg-1e40af); font-size: 12px; font-weight: 600; }
-.ai-coach .chat-ref button { padding: 2px 7px; border: 0; background: transparent; color: inherit; }
-.chat-quick { display: flex; flex-wrap: wrap; gap: 6px; }
-.ai-coach .chat-quick button { padding: 6px 10px; border-radius: var(--r-innen); font-weight: 500; }
-.chat-input { display: flex; gap: 8px; align-items: flex-end; }
-.chat-input textarea { flex: 1; font: inherit; font-size: 13px; resize: none; padding: 10px 11px; border: 1px solid var(--bd-d4dce7); border-radius: var(--r-innen); background: var(--bg-ffffff); color: var(--fg-1e293b); }
-
 @media (max-width: 650px) {
   .chat-overlay { padding: 0; }
   .chat-window, .plan-detail { max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
-  .chat-head, .chat-messages, .chat-foot, .plan-detail-body { padding-left: 16px; padding-right: 16px; }
+  .chat-head, .plan-detail-body { padding-left: 16px; padding-right: 16px; }
   .chat-compare-grid { grid-template-columns: 1fr; }
   .today-outlook li { grid-template-columns: 1fr; gap: 2px; }
 }
-/* Room below the last card, so the floating button never covers it. */
 
 /* Changing the blocks by hand (PlanEditor.jsx) */
 .plan-head-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -181,6 +163,7 @@
 .plan-horizon-control { display: flex; align-items: center; gap: 12px; }
 
 @media (max-width: 650px) {
+  .plan-phase-picker { display: block; margin-top: 12px; }
   .plan-editor-item { grid-template-columns: 12px minmax(0, 1fr); }
   .plan-editor-weeks, .plan-editor-actions { grid-column: 2; }
 }
@@ -201,3 +184,13 @@
 .plan-hours { border-top: 1px solid var(--line-soft); padding-top: 16px; }
 .plan-week-editor-head > div { display: grid; gap: 2px; }
 .plan-week-editor-head small { font-size: 12px; }
+
+.phase-proposal { font-size: 13px; overflow-wrap: anywhere; }
+.phase-proposal-list { min-width: 0; }
+.phase-proposal-list ol { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 5px; }
+.phase-proposal-list li { padding: 8px 10px; border-left: 3px solid var(--bd-e2e8f0); background: var(--bg-f8fafc); border-radius: var(--r-innen); }
+.phase-proposal-list li.changed { border-color: var(--accent); background: var(--accent-bg); }
+.phase-proposal-list li > div { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.phase-proposal-list li > span, .phase-proposal-list li > small { display: block; font-size: 12px; margin-top: 3px; }
+.phase-proposal .chat-compare li { margin-bottom: 5px; }
+.plan-phase-detail .coach-actions { margin-top: 10px; }

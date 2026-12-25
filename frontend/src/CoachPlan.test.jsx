@@ -66,11 +66,17 @@ test('the plan shows the countdown, phases, worked-out and outlined weeks', asyn
   expect([...container.querySelectorAll('.plan-phases button')].map(b => b.textContent)).toEqual(['Grundlage8 Wo.', 'Schwelle4 Wo.']);
   await click(container.querySelector('.plan-phases button'));
   expect(container.querySelector('.plan-phase-detail').textContent).toContain('Aerobe Basis bauen.');
+  await click(button('Phase mit Claude ändern'));
+  expect(asked).toHaveBeenCalledWith({ kind: 'phase', phaseId: 'b1' });
+  await changeAndWait(container.querySelector('[aria-label="Phase auswählen"]'), 'b2');
+  expect(container.querySelector('.plan-phase-detail').textContent).toContain('FTP heben.');
+  await click(button('Phase mit Claude ändern'));
+  expect(asked).toHaveBeenLastCalledWith({ kind: 'phase', phaseId: 'b2' });
   expect(container.querySelector('.plan-event-dot.A').getAttribute('title')).toContain('NorthCape 4000');
   expect(container.querySelectorAll('.plan-week')).toHaveLength(2);
   expect(container.textContent).toContain('6 h · Grundlage festigen');
   expect(container.querySelector('.plan-outlined').textContent).toContain('Woche 4Grundlage · 4 h · Entlastung');
-  expect(container.querySelector('.plan-outlined').textContent).toContain('wird am So., 25.10. ausgearbeitet');
+  expect(container.querySelector('.plan-outlined').textContent).toContain('ab So., 25.10. in Claude planbar');
   await click(button('Woche anpassen'));
   expect(asked).toHaveBeenCalledWith({ kind: 'week', week: '2026-W43', sessionId: null, label: 'Woche 1' });
 });
@@ -164,9 +170,9 @@ test('the plan opens the weekly review and athlete feedback can be submitted sep
 
 test('the replanning moment follows the replan mode', () => {
   const outlined = { replanDate: '2026-11-01' };
-  expect(replanText(outlined, 'sunday', '2026-10-20')).toBe('wird am So., 01.11. ausgearbeitet');
-  expect(replanText(outlined, 'afterReview', '2026-10-20')).toBe('wird nach deinem Wochenrückblick am So., 01.11. ausgearbeitet');
-  expect(replanText({ replanDate: null }, 'manual')).toBe('wird auf Knopfdruck ausgearbeitet');
+  expect(replanText(outlined, 'sunday', '2026-10-20')).toBe('ab So., 01.11. in Claude planbar');
+  expect(replanText(outlined, 'afterReview', '2026-10-20')).toBe('nach dem Wochenreview ab So., 01.11. planbar');
+  expect(replanText({ replanDate: null }, 'manual')).toBe('auf Auftrag in Claude');
   expect(replanText(outlined, 'sunday', '2026-11-02')).toBe('ist zum Ausarbeiten fällig');
 });
 

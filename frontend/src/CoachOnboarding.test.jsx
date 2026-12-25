@@ -8,7 +8,7 @@ const MERGED = ['goal', 'availability', 'preferences', 'metrics', 'thresholds', 
 const withData = { source: 'calculated', hasData: true, recentSports: ['ride', 'strength'], mainSport: 'ride', weeklyHours: 7.8, best4WeekHours: 9.5,
   intervals: { ride: '2026-10-03' } };
 const noData = { source: 'calculated', hasData: false, recentSports: [], mainSport: null, weeklyHours: null, best4WeekHours: null, intervals: {} };
-let container, root, originalFetch, requests, responses, server, created, closed;
+let container, root, originalFetch, requests, server, prepared, closed;
 
 const blankProfile = () => ({ source: 'athlete', goal: { type: 'fitness', sports: ['ride'], name: '', date: null, target: null }, sports: ['ride'],
   metrics: { ride: 'power', run: 'pace' }, thresholds: {}, availability: { preferredWeeklyHours: 8, indoorWeeklyHours: null, absoluteMaxWeeklyHours: 12,
@@ -22,21 +22,19 @@ const inputFor = label => [...container.querySelectorAll('label')].find(l => l.f
 const checkbox = text => [...container.querySelectorAll('label.coach-checkbox')].find(l => l.textContent.startsWith(text)).querySelector('input');
 const click = async element => { await act(async () => element.click()); };
 const change = changeAndWait;
-const tick = async (ms = 0) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
 const heading = () => container.querySelector('.onboarding-step h2').textContent;
 const writes = path => requests.filter(r => r.path === path && r.method !== 'GET');
-const render = async () => { await act(async () => root.render(<CoachOnboarding apiBase="http://coach.test" onClose={closed} onCreated={created} />)); };
+const render = async () => { await act(async () => root.render(<CoachOnboarding apiBase="http://coach.test" onClose={closed} onPrepared={prepared} />)); };
 
 beforeEach(() => {
   jest.useFakeTimers(); jest.setSystemTime(new Date('2026-10-16T10:00:00Z'));
   global.IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
-  created = jest.fn(); closed = jest.fn();
-  requests = []; responses = {};
+  prepared = jest.fn(); closed = jest.fn();
+  requests = [];
   server = { profile: blankProfile(), user: { name: 'Alex', ftp: null, maxHr: null, age: null, weight: null }, background: withData, settings: null, events: [],
-    provider: { configured: false, claude: { connected: false } },
     snapshot: { observed: { performanceHistory: { bestEfforts: { last90Days: { cycling: { '20min': { watts: 300, date: '2026-09-12' } } }, last365Days: { cycling: {} } } } } },
-    run: { paceSecPerKm: null, source: null, basis: null, calculated: null }, polls: 0 };
+    run: { paceSecPerKm: null, source: null, basis: null, calculated: null } };
   originalFetch = global.fetch;
   global.fetch = jest.fn(async (url, options = {}) => {
     const path = new URL(url).pathname;
@@ -44,13 +42,11 @@ beforeEach(() => {
     const body = options.body ? JSON.parse(options.body) : undefined;
     requests.push({ path, method, body });
     const key = `${method} ${path}`;
-    if (responses[key]) return responses[key](body);
     let data;
     if (path === '/api/athlete-profile') {
       if (method === 'PUT') Object.entries(body).forEach(([k, v]) => { server.profile[k] = MERGED.includes(k) ? { ...server.profile[k], ...v } : v; });
       data = server.profile;
     } else if (path === '/api/user') data = method === 'PUT' ? (server.user = { ...server.user, ...body }) : server.user;
-    else if (path === '/api/coach/connection') data = server.provider;
     else if (path === '/api/coach/onboarding') data = server.background;
     else if (path === '/api/coach/thresholds') data = { ride: { ftp: server.user.ftp }, run: server.run };
     else if (path === '/api/athlete-snapshot') data = server.snapshot;
@@ -60,13 +56,7 @@ beforeEach(() => {
     else if (path.startsWith('/api/coach/events/') && method === 'DELETE') { server.events = server.events.filter(e => `/api/coach/events/${e.id}` !== path); data = { events: server.events }; }
     else if (path === '/api/garmin') data = { available: true, connected: false };
     else if (path === '/api/whoop') data = { connected: false };
-    else if (path === '/api/coach/plan/create') data = { job: { id: 'job-1', status: 'running', steps: [{ id: 'frame', label: 'Phasen festlegen', status: 'running' }, ...['2026-W43', '2026-W44', '2026-W45'].map((id, i) => ({ id, label: `Woche ${i + 1} planen`, status: 'pending' }))] } };
-    else if (path === '/api/coach/plan/create/job-1') {
-      server.polls += 1;
-      const step = (id, label, status) => ({ id, label, status });
-      data = { job: server.polls === 1 ? { id: 'job-1', status: 'running', error: null, steps: [step('frame', 'Phasen festlegen', 'done'), step('2026-W43', 'Woche 1 planen', 'done'), step('2026-W44', 'Woche 2 planen', 'running'), step('2026-W45', 'Woche 3 planen', 'pending')] }
-        : { id: 'job-1', status: 'done', error: null, steps: [step('frame', 'Phasen festlegen', 'done'), ...['2026-W43', '2026-W44', '2026-W45'].map((id, i) => step(id, `Woche ${i + 1} planen`, 'done'))] } };
-    } else throw new Error(`Unexpected ${key}`);
+    else throw new Error(`Unexpected ${key}`);
     return { ok: true, json: async () => JSON.parse(JSON.stringify(data)) };
   });
 });
@@ -90,11 +80,11 @@ async function addWindow(day, { from, to, allDay, unavailable, group, copyTo = [
   await click(button('Speichern'));
 }
 
-test('a new athlete with data goes from A1 to the created plan', async () => {
+test('a new athlete with data goes from A1 to the Claude handoff', async () => {
   await render();
   // A1: ride and strength are preselected from the data.
   expect(heading()).toBe('Du und deine Sportarten');
-  expect(container.textContent).toContain('Teil A · Athletenprofil · Schritt 1 von 4');
+  expect(container.textContent).toContain('Teil A · Athletenprofil · Schritt 1 von 3');
   expect(buttonIn('Sportarten', 'Radfahren').getAttribute('aria-pressed')).toBe('true');
   expect(buttonIn('Sportarten', 'Kraft').textContent).toContain('aus deinen Daten');
   // The name is the athlete's own: without one the step does not go on.
@@ -120,12 +110,6 @@ test('a new athlete with data goes from A1 to the created plan', async () => {
   await click(button('Weiter'));
   expect(writes('/api/user')[1].body).toEqual({ weight: 72, age: null, maxHr: 188, ftp: 285 });
   expect(server.profile.thresholds.ride).toEqual({ source: 'calculated' });
-
-  expect(heading()).toBe('Claude verbinden');
-  server.provider.configured = true;
-  await click(button('Status aktualisieren'));
-  expect(container.textContent).toContain('Coaching freigegeben');
-  await click(button('Weiter'));
 
   // B1: what the data says, confirmed.
   expect(container.textContent).toContain('Teil B · Plan erstellen · Schritt 1 von 6');
@@ -209,17 +193,10 @@ test('a new athlete with data goes from A1 to the created plan', async () => {
   expect(heading()).toBe('Dein Hintergrund');
   await click(button('Stimmt so'));
   expect(heading()).toBe('Bereit');
-  await click(button("Los geht's"));
-
-  // B7: progress per step, then the plan opens.
-  expect(writes('/api/coach/plan/create')[0].body).toEqual({});
-  expect(heading()).toBe('Plan wird erstellt');
-  await tick(1500);
-  expect([...container.querySelectorAll('.onboarding-create li.done')].map(li => li.textContent)).toEqual(['Phasen festlegen erledigt', 'Woche 1 planen erledigt']);
-  expect(created).not.toHaveBeenCalled();
-  await tick(1500);
-  expect(server.profile.onboarding.completed).toContain('created');
-  expect(created).toHaveBeenCalled();
+  await click(button('Weiter zu Claude'));
+  expect(server.profile.onboarding.completed).toContain('ready');
+  expect(prepared).toHaveBeenCalledTimes(1);
+  expect(writes('/api/coach/plan/create')).toHaveLength(0);
 });
 
 test('without data part B asks instead of prefilling and thresholds can be tested', async () => {
@@ -240,8 +217,6 @@ test('without data part B asks instead of prefilling and thresholds can be teste
   await click(button('Weiter'));
   expect(server.profile.thresholds).toEqual({ ride: { source: 'test' }, run: { source: 'athlete', paceSecPerKm: 275, basis: null, tenKPaceSecPerKm: null } });
   expect(writes('/api/user')[0].body.ftp).toBeUndefined();
-  // A4 skipped without provider.
-  await click(button('Überspringen'));
   // B1: the MATS questions.
   expect(container.textContent).not.toContain('Das sehe ich in deinen Daten');
   expect(container.textContent).toContain('Was hast du zuletzt gemacht?');
@@ -267,43 +242,13 @@ test('without data part B asks instead of prefilling and thresholds can be teste
   await click(button('Weiter'));
   await addWindow('Samstag', { allDay: true });
   await click(button('Weiter'));
-  // B6 needs the provider: the jump goes to A4 and back.
-  expect(button("Los geht's").disabled).toBe(true);
-  await click(button('Claude verbinden'));
-  expect(heading()).toBe('Claude verbinden');
-  server.provider.configured = true;
-  await click(button('Status aktualisieren'));
-  await click(button('Weiter'));
   expect(heading()).toBe('Bereit');
-  expect(button("Los geht's").disabled).toBe(false);
+  expect(button('Weiter zu Claude').disabled).toBe(false);
+  expect(requests.some(r => r.path === '/api/coach/connection')).toBe(false);
 });
 
-test('a failed creation keeps everything and continues on retry', async () => {
+test('the ready step saves for later without creating a job', async () => {
   server.profile.onboarding.completed = ['sports', 'sources', 'thresholds', 'provider', 'background', 'goal', 'planSports', 'period', 'availability'];
-  server.provider.configured = true;
-  server.settings = { startDate: '2026-10-19', endDate: '2027-01-10', replanMode: 'manual' };
-  let calls = 0;
-  responses['POST /api/coach/plan/create'] = async () => {
-    calls += 1;
-    return calls === 1 ? { ok: false, status: 502, json: async () => ({ error: 'Der Provider hat nicht geantwortet.' }) }
-      : { ok: true, json: async () => ({ id: 'job-1', status: 'done' }) };
-  };
-  await render();
-  expect(heading()).toBe('Bereit');
-  await click(button("Los geht's"));
-  expect(container.querySelector('[role="alert"]').textContent).toContain('Der Provider hat nicht geantwortet.');
-  expect(container.textContent).toContain('Deine Eingaben und bisher Erstelltes bleiben gespeichert.');
-  // After the failure the dialog may close; the inputs stay saved for later.
-  expect(container.querySelector('.onboarding-close').disabled).toBe(false);
-  expect(button('Später erneut versuchen')).toBeTruthy();
-  await click(button('Erneut versuchen'));
-  expect(writes('/api/coach/plan/create').map(r => r.body)).toEqual([{}, {}]);
-  expect(created).toHaveBeenCalled();
-});
-
-test('the ready step saves for later and a failed creation closes without losing anything', async () => {
-  server.profile.onboarding.completed = ['sports', 'sources', 'thresholds', 'provider', 'background', 'goal', 'planSports', 'period', 'availability'];
-  server.provider.configured = true;
   server.settings = { startDate: '2026-10-19', endDate: '2027-01-10', replanMode: 'manual' };
   await render();
   expect(container.textContent).toContain('Deine Eingaben sind gespeichert.');
@@ -311,39 +256,11 @@ test('the ready step saves for later and a failed creation closes without losing
   expect(server.profile.onboarding.completed).toContain('ready');
   expect(closed).toHaveBeenCalledTimes(1);
   expect(writes('/api/coach/plan/create')).toEqual([]);
-  responses['POST /api/coach/plan/create'] = async () => ({ ok: false, status: 502, json: async () => ({ error: 'Der AI-Provider hat nicht rechtzeitig geantwortet.' }) });
-  await click(button("Los geht's"));
-  await click(button('Später erneut versuchen'));
-  expect(closed).toHaveBeenCalledTimes(2);
-});
-
-test('a creation that already runs is followed instead of failing', async () => {
-  server.profile.onboarding.completed = ['sports', 'sources', 'thresholds', 'provider', 'background', 'goal', 'planSports', 'period', 'availability', 'ready'];
-  server.provider.configured = true;
-  server.settings = { startDate: '2026-10-19', endDate: '2027-01-10', replanMode: 'afterReview' };
-  responses['POST /api/coach/plan/create'] = async () => ({ ok: false, status: 409, json: async () => ({ error: 'Der Coach plant gerade.', job: { id: 'job-1', status: 'running', steps: [] } }) });
-  await render();
-  await click(button("Los geht's"));
-  expect(container.querySelector('[role="alert"]')).toBeNull();
-  await tick(1500); await tick(1500);
-  expect(created).toHaveBeenCalled();
-});
-
-test('a server without plan creation says so', async () => {
-  server.profile.onboarding.completed = ['sports', 'sources', 'thresholds', 'provider', 'background', 'goal', 'planSports', 'period', 'availability', 'ready'];
-  server.provider.configured = true;
-  server.settings = { startDate: '2026-10-19', endDate: '2027-01-10', replanMode: 'afterReview' };
-  responses['POST /api/coach/plan/create'] = async () => ({ ok: false, status: 404, json: async () => ({}) });
-  await render();
-  await click(button("Los geht's"));
-  expect(container.textContent).toContain('Die Planerstellung ist auf diesem Server noch nicht verfügbar.');
-  await click(button('Zurück'));
-  expect(heading()).toBe('Bereit');
+  expect(prepared).not.toHaveBeenCalled();
 });
 
 test('events can be edited and deleted, plausibility only warns, closing keeps the draft', async () => {
   server.profile.onboarding.completed = ['sports', 'sources', 'thresholds', 'provider', 'background'];
-  server.provider.configured = true;
   await render();
   expect(heading()).toBe('Dein Ziel');
   await click(button('+ Event hinzufügen'));
@@ -381,7 +298,6 @@ test('a known 10 km pace is stored as such, not as threshold pace', async () => 
 
 test('the event title stays while other fields change and across steps; the example fits', async () => {
   server.profile.onboarding.completed = ['sports', 'sources', 'thresholds', 'provider', 'background'];
-  server.provider.configured = true;
   await render();
   await click(button('+ Event hinzufügen'));
   expect(inputFor('Titel').getAttribute('placeholder')).toBe('z. B. Frankfurt Marathon oder Ötztaler Radmarathon');

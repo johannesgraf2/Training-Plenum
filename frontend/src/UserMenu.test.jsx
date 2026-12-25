@@ -82,7 +82,7 @@ test('system theme follows the operating system preference', () => {
   expect(document.documentElement.dataset.theme).toBe('light');
 });
 
-test('closes with Escape and links to goals in the AI Coach', async () => {
+test('closes with Escape and links to goals in the Coach', async () => {
   await render();
   await open();
   await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));

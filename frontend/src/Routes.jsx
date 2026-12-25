@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { request } from './CoachChat';
+import { request } from './request';
 import RouteList from './RouteList';
 import RoutePlanner from './RoutePlanner';
 

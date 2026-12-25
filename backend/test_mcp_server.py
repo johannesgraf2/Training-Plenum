@@ -120,6 +120,8 @@ class McpTests(unittest.TestCase):
         self.assertIn('kein gültiges JSON', text)
         listed = {t['name']: t for t in self.rpc('tools/list', token=token).get_json()['result']['tools']}
         self.assertNotIn('create_planned_workout', listed)
+        self.assertIn('propose_phase_change', listed)
+        self.assertIn('confirm_plan_change', listed)
         self.assertEqual(listed['next_coach_request']['_meta'], {'anthropic/maxResultSizeChars': 500000})
         self.assertNotIn('_meta', listed['get_today'])
 
@@ -207,6 +209,8 @@ class McpTests(unittest.TestCase):
         names = lambda: [t['name'] for t in self.rpc('tools/list', token=token).get_json()['result']['tools']]  # noqa: E731
         self.assertNotIn('create_planned_workout', names())
         self.assertIn('get_activity', names())
+        self.assertIn('get_training_phases', names())
+        self.assertNotIn('propose_phase_change', names())
         tool = self.rpc('tools/list', token=token).get_json()['result']['tools'][0]
         self.assertEqual(set(tool), {'name', 'title', 'description', 'inputSchema', 'annotations'})
         self.assertTrue(tool['annotations']['readOnlyHint'])

@@ -71,7 +71,7 @@ function TodayPlan({ workout, coach, onOpen }) {
         <h3>{workout.name || 'Workout'}</h3>
         {workout.notes?.trim() && <p className="today-plan-notes">{workout.notes.trim()}</p>}
       </div>
-      {coach && <span className="today-plan-ai" title="Vom AI Coach geplant">KI</span>}
+      {coach && <span className="today-plan-ai" title="Vom Coach geplant">KI</span>}
     </div>
     <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {overview?.segments.length > 0 && <WorkoutProfile overview={overview} />}
@@ -163,7 +163,7 @@ function TrainingPhase({ plan, todayKey, onOpenCoach }) {
   if (!plan) return null;
   if (!plan.frame) return <section className="home-card home-block" aria-labelledby="home-phase">
     <div className="home-block-head"><h2 id="home-phase">Trainingsphase</h2></div>
-    <div className="home-events-empty"><p className="home-muted">Noch kein Trainingsplan. Der AI Coach plant Phasen bis zu deinem Event und arbeitet jede Woche für dich aus.</p>
+    <div className="home-events-empty"><p className="home-muted">Noch kein Trainingsplan. Der Coach plant Phasen bis zu deinem Event und arbeitet jede Woche für dich aus.</p>
       <button type="button" className="home-button" onClick={onOpenCoach}>Plan erstellen</button></div>
   </section>;
   const { phases, weeks } = plan;
@@ -212,7 +212,7 @@ function Schedule({ plan, todayKey, onEditEvents, onOpenCoach }) {
     </li>)}</ol>
     <div className="home-schedule-actions">
       <button type="button" className="home-link" onClick={onEditEvents}>Events bearbeiten</button>
-      <button type="button" className="home-link" onClick={onOpenCoach}>Plan im AI Coach</button>
+      <button type="button" className="home-link" onClick={onOpenCoach}>Plan im Coach</button>
     </div>
   </section>;
 }

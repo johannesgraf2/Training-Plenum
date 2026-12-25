@@ -24,7 +24,7 @@ Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und
 
 > **Hinweis:** Training Plēnum ist aktuell eine lokale Anwendung für eine:n Athlet:in. Für den Betrieb auf einem entfernten oder geteilten Server fehlen noch Authentifizierung und Härtung (siehe [Geplante Features](#geplante-features-v2)). Für den Zugriff von unterwegs gibt es deshalb [Tailscale](CLAUDE-UND-TAILSCALE.md): Die App bleibt in deinem privaten Netz.
 
-**Schnell loslegen:** [Windows-App](#windows-app) · [Start mit Docker](#mit-docker-empfohlen) · [AI Coach einrichten](AI-COACH.md) · [Claude & Fernzugriff](CLAUDE-UND-TAILSCALE.md)
+**Schnell loslegen:** [Windows-App](#windows-app) · [Start mit Docker](#mit-docker-empfohlen) · [Coach einrichten](AI-COACH.md) · [Claude & Fernzugriff](CLAUDE-UND-TAILSCALE.md)
 
 ## So sieht es aus
 
@@ -55,7 +55,7 @@ Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und
     <td><a href="docs/screenshots/import.png"><img src="docs/screenshots/import.png" alt="Importdialog zum Ablegen von Dateien oder ganzen Ordnern"></a><br><b>Import:</b> einzelne Dateien oder einen ganzen Exportordner per Drag &amp; Drop übernehmen.</td>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/ai-coach.png"><img src="docs/screenshots/ai-coach.png" alt="AI Coach mit Phasenleiste bis zum Wettkampf und Stunden je Woche"></a><br><b>AI Coach:</b> der Plan bis zum Wettkampf mit Phasen, Belastungs- und Erholungswochen. Phasen und Umfang lassen sich direkt ändern.</td>
+    <td><a href="docs/screenshots/ai-coach.png"><img src="docs/screenshots/ai-coach.png" alt="Coach mit Phasenleiste bis zum Wettkampf und Stunden je Woche"></a><br><b>Coach:</b> der Plan bis zum Wettkampf mit Phasen, Belastungs- und Erholungswochen. Phasen und Umfang lassen sich direkt ändern.</td>
     <td><a href="docs/screenshots/handy.png"><img src="docs/screenshots/handy.png" alt="Aktivitätenliste und Aktivität mit Karte auf dem Handy"></a><br><b>Auf dem Handy:</b> die Liste und jede Aktivität mit Karte, Intervallen und Verlauf.</td>
   </tr>
 </table>
@@ -188,18 +188,18 @@ Training Plēnum holt neue Aktivitäten selbst aus Garmin Connect, als originale
 - **Das Passwort wird nicht gespeichert.** Nur der Anmelde-Token bleibt, verschlüsselt mit dem lokalen Serverschlüssel (`.run/ai-encryption-key.txt`). **Trennen** löscht die Anmeldung, importierte Aktivitäten bleiben.
 - Braucht **Python 3.12 oder neuer** (im Docker-Image enthalten).
 
-## KI-Coach
+## Coach
 
-Der KI-Coach arbeitet über den [Claude-Connector](CLAUDE-UND-TAILSCALE.md). Wähle unter **Claude & Fernzugriff** die Berechtigung **Coaching**.
+Verbinde [Claude über MCP](CLAUDE-UND-TAILSCALE.md) und wähle unter **Claude & Fernzugriff** die Berechtigung **Coaching**.
 
-1. Öffne ab Sonntag **AI Coach → Wochenreview**. Prüfe, welche Einheiten erledigt, ersetzt oder ausgelassen wurden. Du kannst Aufzeichnungen manuell zuordnen und die Anstrengung angeben.
-2. Sende den vorbereiteten Auftrag in Claude. Der Bericht enthält die Ausführung der Schlüsseleinheiten, die Zielerreichung und die Strategie für die nächste Woche und den nächsten Block.
-3. Prüfe mögliche Planänderungen in Claude oder im Coach-Chat. Der Bericht selbst ändert keine Einheiten. Die App prüft die Trainingsregeln vor der Übernahme.
-4. Über **Gedächtnis** kannst du die gesammelten Erkenntnisse in `coach-memory.md` korrigieren. Sichere die Datei zusammen mit der Trainingsdatenbank.
+1. **Übersicht** zeigt den aktuellen Block, den Stand zum Wettkampfziel und offene Planänderungen. Prüfe Vorschläge und übernimm oder verwirf sie hier.
+2. **Trainingsplan** zeigt die Phasen, Wochenstunden und Einheiten. Zum Erstellen und Ergänzen des Plans schickst du den vorbereiteten Auftrag in Claude ab.
+3. **Wochenreview** vergleicht Soll und Ist. Korrigiere Zuordnungen und prüfe die Ausführung der Schlüsseleinheiten. Du kannst den Bericht direkt in Claude anfordern oder dort die Wochenaufgabe aus der Vorlage einrichten.
+4. **Gedächtnis** öffnet die lokale Datei `coach-memory.md`. Du kannst Erkenntnisse ergänzen oder korrigieren. Sichere die Datei zusammen mit der Trainingsdatenbank.
 
-MCP arbeitet auf Abruf. Die Auswertung startet, wenn du den Auftrag in Claude abschickst. Für Planerstellung und Chat zeigt die App einen eigenen Auftrag an. Originaldateien und GPS-Tracks bleiben lokal. Claude kann über den Connector Trainingsdaten, berechnete Werte, Feedback und das Gedächtnis lesen.
+Originaldateien und GPS-Tracks bleiben lokal. Claude kann über den Connector Trainingsdaten, berechnete Werte, Feedback und das Gedächtnis lesen.
 
-**Lieber ohne KI?** Im Menü oben rechts (dein Name) schaltet **AI-Features** alles auf einmal aus: AI Coach, Check-ins, Vorschläge auf der Startseite und den Zugang für Claude. Danach geht keine Anfrage mehr an einen KI-Anbieter. Kalender, Workout-Vorlagen, Wettkämpfe und Export bleiben, du planst selbst. Pläne, Einstellungen und Verbindungen sind beim Einschalten wieder da.
+**Lieber ohne KI?** Im Menü oben rechts (dein Name) schaltet **AI-Features** alles auf einmal aus: Coach, Check-ins, Vorschläge auf der Startseite und den Zugang für Claude. Danach geht keine Anfrage mehr an einen KI-Anbieter. Kalender, Workout-Vorlagen, Wettkämpfe und Export bleiben, du planst selbst. Pläne, Einstellungen und Verbindungen sind beim Einschalten wieder da.
 
 Alle Details zur Einrichtung: [AI-COACH.md](AI-COACH.md)
 

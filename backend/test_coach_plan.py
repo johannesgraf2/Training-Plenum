@@ -425,6 +425,10 @@ class PhaseEditTests(unittest.TestCase):
         today = date(2026, 11, 11)  # Week 4 of the plan runs.
         with self.assertRaisesRegex(CoachError, 'Vergangene Wochen'):
             self.edit(self.items(grundlage=2, vo2max=7), today=today)
+        altered = self.items()
+        altered[0] = (self.ids[0], 'schwelle', 6)
+        with self.assertRaisesRegex(CoachError, 'Vergangene Wochen'):
+            self.edit(altered, today=today)
         blocks, _, _ = self.edit(self.items(grundlage=4, vo2max=5), today=today)
         self.assertEqual(blocks[0]['weeks'][:3], self.plan['blocks'][0]['weeks'][:3])
 

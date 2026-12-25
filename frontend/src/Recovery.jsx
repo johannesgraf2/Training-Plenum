@@ -118,7 +118,7 @@ export function RecoveryHint({ hint, onOpenWorkout, onOpenCoach }) {
     <div><strong>{hint.title}</strong><p>{hint.text}</p></div>
     <div className="recovery-hint-actions">
       {hint.workout && <button type="button" className="home-link" onClick={() => onOpenWorkout(hint.workout)}>Workout öffnen</button>}
-      {onOpenCoach && <button type="button" className="home-link" onClick={onOpenCoach}>Im AI Coach anpassen</button>}
+      {onOpenCoach && <button type="button" className="home-link" onClick={onOpenCoach}>Im Coach anpassen</button>}
     </div>
   </div>;
 }

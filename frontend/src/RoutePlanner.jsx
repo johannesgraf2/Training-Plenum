@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { fixed, hours, number, speedStyle } from './activityFormat';
-import { request } from './CoachChat';
+import { request } from './request';
 import ElevationProfile from './ElevationProfile';
 import { Icon } from './icons';
 import PlannerMap from './PlannerMap';
