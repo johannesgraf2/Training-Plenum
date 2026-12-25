@@ -15,7 +15,8 @@ beforeEach(() => {
   global.fetch = jest.fn(async url => {
     const path = url.replace('http://localhost:5000', '');
     if (path === '/api/activities') return { ok: true, json: async () => activities };
-    if (path === '/api/workouts') return { ok: true, json: async () => [] };
+    if (path === '/api/workouts' || path === '/api/routes') return { ok: true, json: async () => [] };
+    if (path === '/api/routes/start') return { ok: true, json: async () => ({}) };
     if (path === '/api/whoop') return { ok: true, json: async () => ({ connected: false }) };
     throw new Error(`Unexpected request ${path}`);
   });
@@ -40,6 +41,46 @@ test('the sidebar marks the open area and lists the three latest activities', as
   expect(sidebar().querySelector('.leiste-zuletzt small').textContent).toContain('2:00 h'); // not 1:60 h
   click(nav('Zuletzt'));
   expect(sidebar().querySelector('.leiste-zuletzt')).toBeNull();
+});
+
+test.each(['Routen', 'Aktivitäten', 'Kalender', 'Dashboard'])('a reload restores %s in the same history entry', async area => {
+  await act(async () => root.render(<App />));
+  await act(async () => nav(area).click());
+  act(() => root.unmount()); root = createRoot(container);
+  await act(async () => root.render(<App />));
+  expect(nav(area).getAttribute('aria-current')).toBe('page');
+  expect(container.querySelector('.pfad strong').textContent).toBe(area);
+  if (area === 'Routen') expect(container.querySelector('.routes-empty')).not.toBeNull();
+  if (area === 'Aktivitäten') expect(container.querySelector('.activity-list-page')).not.toBeNull();
+});
+
+test('a fresh app entry still opens home after visiting another section', async () => {
+  await act(async () => root.render(<App />));
+  click(nav('Kalender'));
+  act(() => root.unmount()); root = createRoot(container);
+  window.history.pushState(null, '', '/');
+  await act(async () => root.render(<App />));
+  expect(nav('Startseite').getAttribute('aria-current')).toBe('page');
+});
+
+test('the setup prompt does not redirect a restored section', async () => {
+  await act(async () => root.render(<App />));
+  await act(async () => nav('Aktivitäten').click());
+  act(() => root.unmount()); root = createRoot(container);
+  const respond = global.fetch;
+  global.fetch = jest.fn(async url => url.includes('/api/coach/today')
+    ? { ok: true, json: async () => ({ onboarded: false }) }
+    : respond(url));
+  await act(async () => root.render(<App />));
+  expect(nav('Aktivitäten').getAttribute('aria-current')).toBe('page');
+});
+
+test('an unknown saved section falls back to home without losing other history state', async () => {
+  window.history.replaceState({ plenumPage: 'unknown', other: 42 }, '');
+  await act(async () => root.render(<App />));
+  expect(nav('Startseite').getAttribute('aria-current')).toBe('page');
+  click(nav('Kalender'));
+  expect(window.history.state.other).toBe(42);
 });
 
 test('a collapsed sidebar stays collapsed after a reload', async () => {

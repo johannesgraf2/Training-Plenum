@@ -93,3 +93,17 @@ test('the last known choice applies before the profile has loaded', async () => 
   expect(paths).not.toContain('/api/coach/today');
   expect(paths).not.toContain('/api/coach/plan/weeks');
 });
+
+test('the coach survives reloads only while AI features are enabled', async () => {
+  await render();
+  await act(async () => button('Später').click());
+  await act(async () => button('Coach').click());
+  act(() => root.unmount()); root = createRoot(container);
+  await render();
+  expect(container.querySelector('.fake-coach')).not.toBeNull();
+  act(() => root.unmount()); root = createRoot(container);
+  user.aiEnabled = false;
+  await render();
+  expect(container.querySelector('.fake-coach')).toBeNull();
+  expect(container.querySelector('.pfad strong').textContent).toBe('Startseite');
+});

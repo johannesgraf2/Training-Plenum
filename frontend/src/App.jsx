@@ -75,13 +75,26 @@ const dateFull = date => date.toLocaleDateString('de-DE', { weekday: 'long', day
 const NARROW_KEY = 'trainhub-sidebar-narrow';
 const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', activities: 'Aktivitäten', routes: 'Routen', dashboard: 'Dashboard', coach: 'Coach' };
 
+// The history entry survives reloads without changing the start page in a new tab.
+function initialPage() {
+  const page = window.history.state?.plenumPage;
+  if (page === 'coach' && !storedAi()) return 'home';
+  return Object.keys(PAGE_TITLES).includes(page) ? page : 'home';
+}
+
 // ─── MAIN APP ───
 export default function App() {
   const [activities, setActivities] = useState([]);
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState('home');
+  const [page, setPage] = useState(initialPage);
   const [selected, setSelected] = useState(null);
+  useEffect(() => {
+    // Opening or closing #activity/<id> creates a new entry. Keep its parent section, too.
+    const { history } = window;
+    if (history.state?.plenumPage === page) return;
+    history.replaceState({ ...history.state, plenumPage: page }, '');
+  }, [page, selected?.id]);
   // The data dialog: { view, selection } while open (see DataHub for the views).
   const [hub, setHub] = useState(null);
   const [garmin, setGarmin] = useState(null);
@@ -140,7 +153,8 @@ export default function App() {
   const [coachAdjust, setCoachAdjust] = useState(0);
   // A new athlete starts with the onboarding (once per visit); the morning check-in waits until it is done.
   const [onboardingVersion, setOnboardingVersion] = useState(0);
-  const onboardingShown = useRef(false);
+  // Automatic setup should not redirect someone returning to a section or activity.
+  const onboardingShown = useRef(page !== 'home' || window.location.hash.startsWith('#activity/'));
   // The coach stays mounted once opened, so a running proposal or week planning goes on while the athlete
   // looks at other pages. The nav shows that it is working, and that a result waits once it is done.
   const [coachOpened, setCoachOpened] = useState(false);
@@ -225,6 +239,14 @@ export default function App() {
     return () => { clearInterval(timer); window.removeEventListener('focus', loadWhoop); };
   }, [loadWhoop]);
 
+  const openCoachPlan = useCallback((tab = 'plan') => {
+    setCoachTab(t => ({ tab, version: t.version + 1 }));
+    setPage('coach'); setSelected(null); window.location.hash = '';
+  }, []);
+  const startOnboarding = useCallback(() => {
+    setOnboardingVersion(v => v + 1);
+    openCoachPlan('overview');
+  }, [openCoachPlan]);
   const refreshToday = useCallback(async ask => {
     try {
       const view = await loadToday(API);
@@ -233,10 +255,10 @@ export default function App() {
       if (view.onboarded === false && !onboardingShown.current) { onboardingShown.current = true; startOnboarding(); }
       else if (ask && shouldAskCheckIn(view)) setCheckInOpen(true);
     } catch { /* the coach is optional; without it the app works as before */ }
-  }, []);
+  }, [startOnboarding]);
   const switchedOff = useRef(false);
+  useEffect(() => { if (user) storeAi(ai); }, [user, ai]);
   useEffect(() => {
-    if (user) storeAi(ai);
     if (!userAsked) return undefined;
     if (!ai) {
       switchedOff.current = true; onboardingShown.current = true;
@@ -298,15 +320,15 @@ export default function App() {
   useEffect(() => { if (routesVisible) setRoutesOpened(true); }, [routesVisible]);
   const position = selected ? activities.findIndex(activity => activity.id === selected.id) : -1;
   const step = offset => { const next = position < 0 ? null : activities[position + offset]; return next ? () => openActivity(next) : null; };
-  useEffect(() => { if (coachVisible) { setCoachOpened(true); setCoachDone(false); } }, [coachVisible]);
+  useEffect(() => {
+    if (coachVisible && userAsked && ai) { setCoachOpened(true); setCoachDone(false); }
+  }, [coachVisible, userAsked, ai]);
   const coachVisibleRef = useRef(coachVisible);
   coachVisibleRef.current = coachVisible;
   const coachBusyChanged = label => {
     setCoachBusy(label);
     if (!label && !coachVisibleRef.current) setCoachDone(true);
   };
-  const openCoachPlan = (tab = 'plan') => { setCoachTab(t => ({ tab, version: t.version + 1 })); setPage('coach'); setSelected(null); window.location.hash = ''; };
-  function startOnboarding() { setOnboardingVersion(v => v + 1); openCoachPlan('overview'); }
   const adjustAfterCheckIn = () => { setCheckInOpen(false); setCoachAdjust(v => v + 1); openCoachPlan('overview'); };
   // Goal, events and availability live in the coach settings; without AI features the events have their own dialog.
   const openCoachSettings = section => {

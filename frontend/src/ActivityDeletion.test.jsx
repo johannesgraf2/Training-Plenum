@@ -31,6 +31,7 @@ beforeEach(() => {
     if (path === '/api/activities') return { ok: true, json: async () => [...saved] };
     if (path === '/api/whoop') return { ok: true, json: async () => ({ connected: false }) };
     if (path === '/api/workouts') return { ok: true, json: async () => [plan] };
+    if (path === '/api/activities/ride-to-delete' && !options.method) return { ok: true, json: async () => activity };
     if (path === '/api/activities/ride-to-delete' && options.method === 'DELETE') {
       const response = await deleteResponse();
       if (response.ok) saved = saved.filter(a => a.id !== activity.id);
@@ -124,4 +125,18 @@ test('going back from an activity finds the list as it was left', async () => {
   expect(container.querySelector('.activity-detail')).toBeNull();
   expect(container.querySelector('.list-sports [aria-pressed="true"]').textContent).toBe('Radfahren');
   expect(container.querySelectorAll('.list-row')).toHaveLength(1);
+});
+
+test('reloading an activity preserves its detail link and the page that opened it', async () => {
+  await act(async () => root.render(<App />));
+  await click(button('Aktivitäten'));
+  await openActivity();
+  expect(window.location.hash).toBe('#activity/ride-to-delete');
+  act(() => root.unmount()); root = createRoot(container);
+  await act(async () => root.render(<App />));
+  expect(container.querySelector('.activity-detail')).not.toBeNull();
+  await click(container.querySelector('.pfad button'));
+  expect(container.querySelector('.pfad strong').textContent).toBe('Aktivitäten');
+  expect(container.querySelector('.activity-list-page').closest('[hidden]')).toBeNull();
+  expect(window.location.hash).toBe('');
 });
