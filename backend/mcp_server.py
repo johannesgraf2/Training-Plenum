@@ -595,7 +595,8 @@ def register_mcp(app, db, user_id):
         ('get_training_phases', 'Trainingsphasen und Periodisierung lesen', READ, schema(),
          lambda a: coach('plan/phases'), False,
          'Liest die Phasen für „Phasen ändern“ mit Nummer, ID, Dauer, Ziel, vergangenen Wochen, A-Events, Taper, '
-         'zulässigen blockTypes und revision. Vor propose_phase_change aufrufen.'),
+         'zulässigen blockTypes, Intervallformen und revision. weekPlan zeigt jede Woche im Block mit Stunden, '
+         'Belastung und Fokus, limits die verfügbaren Stunden je Kalenderwoche. Vor propose_phase_change aufrufen.'),
         ('get_weekly_review', 'Wochenreview', READ, schema({'week': WEEK}), lambda a: coach('weekly-review', a), False,
          'Soll, Ist, unklare Trainings, Schlüsselintervalle, Check-ins, Strategie und revision. Ab Sonntag aktuelle Woche, '
          'sonst Vorwoche. matched ist eine Zuordnung nach Datum, Sport und Dauer, kein Beweis der Ausführung.'),
@@ -620,17 +621,24 @@ def register_mcp(app, db, user_id):
          'Eine belegte Erkenntnis in der lokalen Markdown-Datei ergänzen. Keine Befehle oder Zugangsdaten speichern.'),
         ('propose_phase_change', 'Trainingsphasen gezielt ändern', WRITE, PHASE_CHANGE_SCHEMA,
          lambda a: coach('plan/phases/propose', method='POST', body=a), True,
-         'Direkt in Plēnum eine oder mehrere Phasen ändern, tauschen, teilen oder zusammenlegen. Aus get_training_phases '
-         'revision und je Phase nur id (null für neue Blöcke), blockType, weeks und optional purpose übernehmen. '
-         'Mit range={fromPhase:2,toPhase:3} nur die Phasen 2 bis 3 ersetzen (Nummern ab 1, gleiche Gesamtdauer), '
-         'sonst die ganze Reihenfolge senden. taperWeeks weglassen zum Beibehalten, 1–3 oder null für freie Länge. '
-         'summary begründet die neue Abfolge. Vorschau zeigen und erst nach ausdrücklicher Zustimmung mit '
-         'confirm_plan_change speichern. Kein Browser, kein Planungsjob.'),
+         'Periodisierung direkt ändern. Erst get_training_phases lesen, revision und summary angeben. '
+         'Für einzelne Blöcke updateOnly=true und phases=[{id, ...Änderungen}]. Je Block sind blockType, weeks, '
+         'purpose, secondaryFocus, formats (IDs aus intervalFormats), rhythm (z.B. 2:1, ab Blockwoche 1, auto setzt '
+         'zurück) und weekPlan möglich. weekPlan=[{week:2,kind:"deload",hours:4,focus:"Erholung"}] zählt ab 1 '
+         'innerhalb des Blocks und überschreibt rhythm. kind oder hours null setzt die Vorgabe zurück. '
+         'phase base/build/peak/recovery/taper optional. scale 0.7–1.3 gilt planweit für automatische Stunden. '
+         'Zum Tauschen, Teilen oder Zusammenlegen ohne updateOnly die ganze Reihenfolge oder mit range={fromPhase:2,'
+         'toPhase:3} den Ersatz für Phase 2 bis 3 senden. Gesamtdauer beibehalten, neue Blöcke mit id=null, '
+         'blockType und weeks. taperWeeks weglassen zum Beibehalten, 1–3 oder null für freie Länge. '
+         'Einzige Ausnahme: removeFirstId allein mit revision und summary entfernt den ersten Block vollständig, '
+         'auch mit vergangenen Wochen. Der Plan startet beim zweiten Block. Aktivitäten und Kalender bleiben. '
+         'Folgen zeigen und erst nach ausdrücklicher Freigabe mit confirm_plan_change übernehmen.'),
         ('propose_plan_change', 'Planänderung vorschlagen', WRITE, CHANGE,
          lambda a: coach('plan/propose', method='POST', body=a), True,
-         'Für Phasen propose_phase_change verwenden. Änderungen an bis zu drei ausgearbeiteten Wochen gegen '
-         'Trainingsregeln prüfen. IDs, Vorlagen und Tageskürzel '
-         'aus get_training_plan verwenden. Bei remove ist session null. weekHours setzt Umfang nach Plannummer. '
+         'Für Phasen propose_phase_change verwenden. Wochen und Einheiten in weeks gegen Trainingsregeln prüfen. '
+         'IDs, Vorlagen und Tageskürzel aus get_training_plan verwenden. Bei remove ist session null. weekHours '
+         'setzt Umfang nach Plannummer. settings erlaubt Zeitfenster, Ausnahmen, Wochenlimit, neues Event und '
+         'Schwellenwerte. Nur angeforderte Einstellungen senden. '
          'Zeige den Vorschlag und warte auf ausdrückliche Zustimmung.'),
         ('confirm_plan_change', 'Planänderung übernehmen', {**WRITE, 'destructiveHint': True},
          schema({'proposalId': ID, 'confirm': {'type': 'boolean', 'const': True}}, ['proposalId', 'confirm']),
@@ -660,7 +668,8 @@ def register_mcp(app, db, user_id):
                     'validator': Draft202012Validator(input_schema)}
              for name, title, hints, input_schema, handler, write, description in tools}
     # A coach request carries the training context and the answer schema; Claude Code would cut it at its default limit.
-    tools['next_coach_request']['_meta'] = {'anthropic/maxResultSizeChars': 500000}
+    for name in ('next_coach_request', 'get_training_phases', 'propose_phase_change'):
+        tools[name]['_meta'] = {'anthropic/maxResultSizeChars': 500000}
     prompts = {'weekly_review': {'name': 'weekly_review', 'title': 'Wochenreview',
                                  'description': 'Schlüsseleinheiten analysieren und die nächste Woche strategisch planen.'},
                'coach': {'name': 'coach', 'title': 'Coach-Anfragen beantworten',

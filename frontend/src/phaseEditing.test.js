@@ -65,4 +65,8 @@ test('past blocks stay and the running block keeps its elapsed weeks', () => {
   expect(state.items[1].minWeeks).toBe(1);
   expect(grow(state, 0).message).toContain('Vergangene Blöcke');
   expect(remove(state, 0).conflict).toBe(true);
+  expect(remove(state, 1).conflict).toBe(true);
+  expect(move(state, 1, 1).conflict).toBe(true);
+  expect(move(state, 2, -1).conflict).toBe(true);
+  expect(shrink(state, 1).items[1].weeks).toBe(2);
 });

@@ -112,7 +112,7 @@
 .plan-editor-taper .onboarding-segments { margin: 0; }
 .plan-editor-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 .plan-editor-item { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--bd-e2e8f0); border-radius: var(--r-innen); background: var(--bg-ffffff); }
-.plan-editor-item.locked { opacity: .6; background: var(--bg-f8fafc); }
+.plan-editor-item.locked { background: var(--bg-f8fafc); }
 .plan-editor-item .coach-season-dot { width: 12px; height: 12px; border-radius: var(--r-innen); background: var(--muted-2); }
 .plan-editor-item .coach-season-dot.taper, .plan-editor-item .coach-season-dot.wiedereinstieg { background: var(--line-strong); }
 .plan-editor-name { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
@@ -194,3 +194,9 @@
 .phase-proposal-list li > span, .phase-proposal-list li > small { display: block; font-size: 12px; margin-top: 3px; }
 .phase-proposal .chat-compare li { margin-bottom: 5px; }
 .plan-phase-detail .coach-actions { margin-top: 10px; }
+
+.plan-block-weeks { margin-top: 10px; }
+.plan-block-weeks summary { cursor: pointer; font-weight: 600; }
+.plan-block-weeks ol { padding: 0; margin: 6px 0 0; list-style: none; }
+.plan-block-weeks li { padding: 6px 0; border-top: 1px solid var(--bd-e2e8f0); }
+.plan-block-weeks li > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; }

@@ -122,6 +122,8 @@ Du kannst Claude auch direkt bitten, eine Phase zu ändern. Mit der Berechtigung
 
 > Tausche in Training Plēnum die nächste VO₂max-Phase mit der darauffolgenden Schwellenphase. Zeig mir vorher, welche Wochen sich ändern, und warte auf meine Freigabe.
 
+> Passe nur meinen nächsten VO₂max-Block an. Plane zwei Belastungswochen und eine Entlastungswoche im Wechsel. Gib jeder Woche ein Ziel und zeig mir, was sich bei den Stunden und Intervallen ändert.
+
 Claude kann den Vorschlag über MCP anlegen und nach deiner Freigabe übernehmen. Dazu muss kein Browser geöffnet sein. Die Einheiten im Kalender bleiben erhalten, bis du ihre Anpassung separat beauftragst.
 
 **Gut zu wissen**
@@ -149,7 +151,7 @@ Claude kann den Vorschlag über MCP anlegen und nach deiner Freigabe übernehmen
 | `get_coach_memory` | Lokales Markdown-Gedächtnis |
 | `save_session_feedback`, `save_weekly_review`, `save_coach_observation` | Feedback, Bericht und belegte Erkenntnisse |
 | `propose_plan_change`, `confirm_plan_change` | Planänderung prüfen und nach Freigabe übernehmen |
-| `get_training_phases`, `propose_phase_change` | Phasen lesen und Änderungen an Reihenfolge, Länge, Schwerpunkt oder Taper vorschlagen |
+| `get_training_phases`, `propose_phase_change` | Reihenfolge, Dauer, Schwerpunkte, Intervallformen, Belastungsrhythmus, Wochenstunden und Taper prüfen und Änderungen vorschlagen |
 | `create_training_plan`, `adapt_training_plan`, `advance_training_plan` | Auf ausdrücklichen Auftrag Plan erstellen, anpassen oder ergänzen |
 | `next_coach_request`, `answer_coach_request` | Offene Anfragen der App abholen und beantworten |
 | `get_planned_workout` | Einzelne Einheit mit Intervallen, Zielbereichen und Sperrstatus |

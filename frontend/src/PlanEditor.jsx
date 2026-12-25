@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Select from './Select';
 import { request } from './request';
 import { Icon } from './icons';
-import { SCALE_STEPS, add, body, editorState, grow, layout, move, remove, setTaper, shrink, volumeBody, weekChoice } from './phaseEditing';
+import { SCALE_STEPS, add, body, editorState, grow, layout, movable, move, remove, setTaper, shrink, volumeBody, weekChoice } from './phaseEditing';
 
 const fmt = value => value == null ? '—' : Number(value).toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const shortDate = date => new Date(`${date}T12:00:00`).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
@@ -13,7 +13,9 @@ const tzQuery = () => `timezone=${encodeURIComponent(Intl.DateTimeFormat().resol
 /** "Ändern" on the phase overview: move, lengthen, shorten, add and remove blocks and pick the taper, applied with fixed
  * rules by the server (PUT /api/coach/plan/phases), no AI. */
 export function PhaseEditor({ apiBase, overview, onSaved, onCancel }) {
-  const [state, setState] = useState(() => editorState(overview));
+  const [initial] = useState(() => editorState(overview));
+  const [state, setState] = useState(initial);
+  const [removingFirst, setRemovingFirst] = useState(false);
   const [adding, setAdding] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -22,11 +24,26 @@ export function PhaseEditor({ apiBase, overview, onSaved, onCancel }) {
   const first = overview.weeks[0]?.startDate;
   const { starts, gaps, free, over } = layout(state.items, state.total);
   const apply = change => { setError(''); setState(change); };
-  const payload = body(state);
+  const payload = removingFirst
+    ? { removeFirstId: overview.phases[0].id, revision: overview.revision, confirm: true }
+    : body(state);
   const save = async () => {
     setBusy(true); setError('');
     try { onSaved(await request(apiBase, `/api/coach/plan/phases?${tzQuery()}`, 'PUT', payload)); } catch (e) { setError(e.message); setBusy(false); }
   };
+  if (removingFirst) {
+    const [block, next] = overview.phases;
+    return <section className="plan-editor" aria-label="Ersten Block entfernen">
+      <h3>{name(block.blockType)} vom {shortDate(block.startDate)} bis {shortDate(block.endDate)} entfernen?</h3>
+      <p>Der Plan beginnt dann am {shortDate(next.startDate)} mit „{name(next.blockType)}“. Alle folgenden Blöcke behalten ihre Termine.
+        Aktivitäten, Kalendereinheiten und Wochenrückblicke bleiben erhalten.</p>
+      {error && <div role="alert" className="coach-message error">{error}</div>}
+      <div className="coach-actions">
+        <button type="button" className="coach-danger" disabled={busy} onClick={save}>Ersten Block entfernen</button>
+        <button type="button" disabled={busy} onClick={() => { setRemovingFirst(false); setError(''); }}>Abbrechen</button>
+      </div>
+    </section>;
+  }
   const gapRow = gap => gap.weeks !== 0 && <li key={`gap-${gap.before}`} className={`plan-editor-gap${gap.weeks < 0 ? ' over' : ''}`}>
     {gap.weeks > 0 ? `${weeksText(gap.weeks)} ohne Block` : `${weeksText(-gap.weeks)} doppelt belegt`}</li>;
   return <section className="plan-editor" aria-label="Blöcke ändern">
@@ -34,26 +51,38 @@ export function PhaseEditor({ apiBase, overview, onSaved, onCancel }) {
     {state.events.length > 0 && <div className="plan-editor-taper"><span>Taper vor dem A-Event</span>
       <div className="onboarding-segments" role="radiogroup" aria-label="Taperwochen">{[1, 2, 3].map(n =>
         <button key={n} type="button" role="radio" aria-checked={state.taperWeeks === n} onClick={() => apply(setTaper(state, n))}>{weeksText(n)}</button>)}</div>
-      <small>Der Taper endet direkt vor dem Event; der Plan davor wird von dort rückwärts aufgebaut, mit drei Belastungswochen und einer Entlastungswoche.</small></div>}
+      <small>Der Taper endet in der Wettkampfwoche. Standardmäßig plant Plēnum davor drei Belastungswochen und eine Entlastungswoche. Eigene Wochenvorgaben haben Vorrang.</small></div>}
     <ol className="plan-editor-list">{state.items.map((item, i) => {
       const start = addWeeks(first, starts[i]);
       const end = addWeeks(first, starts[i] + item.weeks) ;
       const sunday = new Date(Date.parse(`${end}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
-      const fixed = item.locked || item.anchor != null;
+      const fixed = !movable(item);
+      const firstWithHistory = i === 0 && item.pastWeeks > 0 && item.id === overview.phases[0].id && overview.phases.length > 1;
+      const removeBlock = () => {
+        if (!firstWithHistory) return apply(remove(state, i));
+        if (state.items !== initial.items) {
+          setError('Speichere oder verwirf deine anderen Änderungen, bevor du den Planstart verschiebst.');
+          return;
+        }
+        setError(''); setRemovingFirst(true);
+      };
       return <React.Fragment key={item.key}>{gaps.filter(g => g.before === i).map(gapRow)}
         <li className={`plan-editor-item ${item.blockType}${item.locked ? ' locked' : ''}`}>
           <span className={`coach-season-dot ${item.blockType}`} aria-hidden="true" />
           <div className="plan-editor-name"><strong>{name(item.blockType)}</strong>
-            <small>{shortDate(start)} – {shortDate(sunday)}{item.event ? ` · bis „${item.event}“` : ''}{item.locked ? ' · vorbei' : ''}{!item.id ? ' · neu' : ''}</small></div>
+            <small>{shortDate(start)} – {shortDate(sunday)}{item.event ? ` · bis „${item.event}“` : ''}{item.locked ? ' · vorbei' : ''}{!item.id ? ' · neu' : ''}</small>
+            {firstWithHistory ? <small>Entfernen verschiebt den Planstart auf den {shortDate(overview.phases[1].startDate)}</small>
+              : !!item.pastWeeks && !item.locked && <small>Bereits vergangene Wochen bleiben erhalten.</small>}
+          </div>
           <div className="plan-editor-weeks" role="group" aria-label={`Dauer ${name(item.blockType)}`}>
             <button type="button" aria-label={`${name(item.blockType)} kürzer`} disabled={item.locked || (item.anchor != null && item.blockType === 'taper')} onClick={() => apply(shrink(state, i))}>−</button>
             <span>{weeksText(item.weeks)}</span>
             <button type="button" aria-label={`${name(item.blockType)} länger`} disabled={item.locked || (item.anchor != null && item.blockType === 'taper')} onClick={() => apply(grow(state, i))}>+</button>
           </div>
           <div className="plan-editor-actions">
-            <button type="button" aria-label={`${name(item.blockType)} früher`} disabled={fixed || i === 0} onClick={() => apply(move(state, i, -1))}><Icon name="up" size={14} /></button>
-            <button type="button" aria-label={`${name(item.blockType)} später`} disabled={fixed || i === state.items.length - 1} onClick={() => apply(move(state, i, 1))}><Icon name="down" size={14} /></button>
-            <button type="button" className="coach-danger" aria-label={`${name(item.blockType)} entfernen`} disabled={fixed || item.minWeeks > 1} onClick={() => apply(remove(state, i))}><Icon name="trash" size={14} /></button>
+            <button type="button" aria-label={`${name(item.blockType)} früher`} disabled={fixed || !movable(state.items[i - 1])} onClick={() => apply(move(state, i, -1))}><Icon name="up" size={14} /></button>
+            <button type="button" aria-label={`${name(item.blockType)} später`} disabled={fixed || !movable(state.items[i + 1])} onClick={() => apply(move(state, i, 1))}><Icon name="down" size={14} /></button>
+            <button type="button" className="coach-danger" aria-label={`${name(item.blockType)} entfernen`} disabled={fixed && !firstWithHistory} onClick={removeBlock}><Icon name="trash" size={14} /></button>
           </div>
         </li></React.Fragment>;
     })}{gaps.filter(g => g.before === state.items.length).map(gapRow)}</ol>

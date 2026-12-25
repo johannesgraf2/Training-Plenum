@@ -85,6 +85,7 @@ function PhaseBar({ overview, today, onAsk }) {
   const first = weeks[0].startDate;
   const position = date => `${Math.min(100, Math.max(0, daysBetween(first, date) / (total * 7) * 100))}%`;
   const phase = phases.find(p => p.id === selected);
+  const outline = phase ? weeks.filter(w => w.blockId === phase.id) : [];
   return <>
     <div className="coach-season-strip plan-phases" role="group" aria-label="Phasen bis zum Planende">
       {phases.map(p => <button key={p.id} type="button" className={`coach-season-segment ${p.blockType}${p.endDate < today ? ' past' : ''}`} style={{ flexGrow: p.weeks }}
@@ -102,6 +103,14 @@ function PhaseBar({ overview, today, onAsk }) {
     </div>
     {phase && <div className="plan-phase-detail"><strong>{phase.typeName}{phase.secondaryName ? ` + ${phase.secondaryName}` : ''}</strong> · {shortDay(phase.startDate)} – {shortDay(phase.endDate)} · {phase.weeks} {phase.weeks === 1 ? 'Woche' : 'Wochen'}
       {phase.purpose && <p>{phase.purpose}</p>}
+      {!!phase.formatNames?.length && <p>Intervallformen · {phase.formatNames.join(' · ')}</p>}
+      {!!outline.length && <details className="plan-block-weeks" key={phase.id}>
+        <summary>Belastung und Fokus je Woche</summary>
+        <ol>{outline.map(w => <li key={w.week}>
+          <div><strong>Ab {shortDay(w.startDate)}</strong><span>{w.phase === 'taper' ? 'Taper' : w.deload ? 'Entlastung' : 'Belastung'} · {fmt(w.targetHours)} h</span></div>
+          {w.focus && <span>{w.focus}</span>}
+        </li>)}</ol>
+      </details>}
       {onAsk && phase.endDate >= today && <div className="coach-actions">
         <button type="button" onClick={() => onAsk({ kind: 'phase', phaseId: phase.id })}>Phase mit Claude ändern</button>
       </div>}

@@ -38,11 +38,15 @@ function PhaseList({ title, snapshot, other }) {
     <strong>{title}</strong>
     <ol>{snapshot.phases.map(p => {
       const match = other.phases.find(item => item.id === p.id);
-      const changed = !match || ['blockType', 'weeks', 'startDate', 'endDate', 'purpose'].some(k => p[k] !== match[k]);
+      const changed = !match || ['blockType', 'weeks', 'startDate', 'endDate', 'purpose', 'secondaryFocus'].some(k => p[k] !== match[k])
+        || (p.formats || []).join() !== (match.formats || []).join()
+        || JSON.stringify(p.weekPlan) !== JSON.stringify(match.weekPlan);
       return <li key={p.id} className={changed ? 'changed' : ''}>
         <div><strong>{p.name}</strong><span>{p.weeks} Wo.</span></div>
         <small>{dateLabel(p.startDate, true)} – {dateLabel(p.endDate, true)}</small>
         {changed && p.purpose && <span>{p.purpose}</span>}
+        {changed && p.secondaryName && <span>Nebenschwerpunkt · {p.secondaryName}</span>}
+        {changed && !!p.formatNames?.length && <span>{p.formatNames.join(' · ')}</span>}
       </li>;
     })}</ol>
     {snapshot.taperWeeks !== other.taperWeeks && <div>Taper · {snapshot.taperWeeks ? snapshot.taperWeeks + ' Wo.' : 'flexibel'}</div>}
@@ -51,14 +55,22 @@ function PhaseList({ title, snapshot, other }) {
 
 function PhaseComparison({ change }) {
   const { before, after, loadChanges, staleWeeks } = change;
-  const load = item => item ? fmt(item.hours) + ' h' + (item.deload ? ' Entlastung' : ' Belastung') : 'offen';
+  const load = item => {
+    if (!item) return 'offen';
+    const phase = { base: 'Basis', build: 'Aufbau', peak: 'Spitze', taper: 'Taper' }[item.phase];
+    return [fmt(item.hours) + ' h' + (item.deload ? ' Entlastung' : ' Belastung'), phase, item.focus,
+      item.fixedKind && 'Rhythmus festgelegt', item.fixedHours != null && 'Stunden festgelegt'].filter(Boolean).join(' · ');
+  };
   return <div className="phase-proposal">
+    {before.startDate && before.startDate !== after.startDate && <p><strong>Ersten Block entfernen</strong> · Planstart {dateLabel(before.startDate, true)} → {dateLabel(after.startDate, true)}.
+      Aktivitäten und spätere Termine bleiben erhalten.</p>}
+    {before.scale !== after.scale && <p>Wochenumfang · {fmt(before.scale * 100)} % → {fmt(after.scale * 100)} %</p>}
     <div className="chat-compare-grid">
       <PhaseList title="Bisherige Phasen" snapshot={before} other={after} />
       <PhaseList title="Vorgeschlagene Phasen" snapshot={after} other={before} />
     </div>
     {!!loadChanges.length && <details className="chat-compare">
-      <summary>Änderungen an Wochenstunden und Belastung ({loadChanges.length})</summary>
+      <summary>Änderungen an Wochenstunden, Belastung und Fokus ({loadChanges.length})</summary>
       <ul>{loadChanges.map(item => <li key={item.week}>{item.week} · {load(item.before)} → {load(item.after)}</li>)}</ul>
     </details>}
     <p>Bestehende Einheiten bleiben im Kalender.

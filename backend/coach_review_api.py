@@ -6,7 +6,7 @@ import json
 from flask import request, jsonify
 from sqlalchemy.orm import defer
 
-from coach_chat import WEEK_HOURS_SCHEMA
+from coach_chat import SETTINGS_SCHEMA, WEEK_HOURS_SCHEMA
 from coach_templates import SESSION_SCHEMA
 from coach_domain import CoachError, response_schemas, iso_week, week_start, text, num, obj, validate
 from coach_memory import read_memory, write_memory, append_observations, revision, LOCK
@@ -37,9 +37,10 @@ REPORT['properties']['raceAssessment'] = obj({
     'gap': NONEMPTY(500), 'nextTest': NONEMPTY(400)})
 SHORT_SESSION = deepcopy(SESSION_SCHEMA)
 SHORT_SESSION['properties']['params']['required'] = []
-CHANGE = obj({'summary': NONEMPTY(200), 'weeks': {'type': 'array', 'maxItems': 3,
-              'items': response_schemas(SHORT_SESSION)['patch']}, 'weekHours': WEEK_HOURS_SCHEMA})
-CHANGE['required'] = ['summary', 'weeks']
+CHANGE = obj({'summary': NONEMPTY(200), 'weeks': {'type': 'array', 'maxItems': 520,
+              'items': response_schemas(SHORT_SESSION)['patch']}, 'weekHours': WEEK_HOURS_SCHEMA,
+              'settings': {**SETTINGS_SCHEMA, 'required': []}})
+CHANGE['required'] = ['summary']
 REVIEW_PROMPT = (
     'Mach mein Wochenreview in Training Plēnum. Hole get_weekly_review, get_training_plan, get_training_progress und '
     'get_coach_memory. Kläre offene Zuordnungen mit mir und aktualisiere danach die Daten. Prüfe jede Schlüsseleinheit '
@@ -54,6 +55,7 @@ REVIEW_PROMPT = (
     'Kennzeichne Erkenntnisse nach Möglichkeit mit der passenden category (Stärke, Schwäche, Belastungsreaktion '
     'oder Erkenntnis). Lege kein eigenes Langzeitgedächtnis an. Nutze für Änderungen '
     'an Einheiten propose_plan_change, für die Periodisierung get_training_phases und propose_phase_change. '
+    'Prüfe für jeden Block Rhythmus, Erholung, Wochenstunden, Schwerpunkt und Intervallformen. '
     'Zeige mir die Folgen und warte auf meine ausdrückliche Bestätigung.'
 )
 

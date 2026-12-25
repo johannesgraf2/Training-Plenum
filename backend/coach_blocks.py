@@ -329,18 +329,22 @@ def check_options(decision, mode, choice=None):
             raise CoachError('Ein Trainingsblock muss alle Wochen lückenlos enthalten.')
 
 
-def check_block(identity, secondary, weeks, *, start, profile, max_streak=MAX_LOAD_STREAK, rhythm_rules=True):
-    """Outline rules: length, rhythm, taper and volume caps. Raises CoachError.
-
-    Without rhythm_rules the load/deload rhythm stays unchecked: the phases of a plan get it over block boundaries
-    from the server, and the athlete may choose their own."""
-    spec = block_type(identity)
+def check_secondary(secondary, profile):
     if secondary is not None and secondary not in SECONDARY_FOCUS:
         raise CoachError('Unbekannter Nebenschwerpunkt.')
     if secondary == 'kraft' and not profile['preferences']['gymAvailability']:
         raise CoachError('Kraft als Nebenschwerpunkt benötigt die hinterlegte Krafttraining-Verfügbarkeit.')
     if secondary == 'laufen' and 'run' not in profile['goal']['sports']:
         raise CoachError('Laufen als Nebenschwerpunkt braucht Laufen bei deinen Sportarten im Profil.')
+
+
+def check_block(identity, secondary, weeks, *, start, profile, max_streak=MAX_LOAD_STREAK, rhythm_rules=True):
+    """Outline rules: length, rhythm, taper and volume caps. Raises CoachError.
+
+    Without rhythm_rules the load/deload rhythm stays unchecked: the phases of a plan get it over block boundaries
+    from the server, and the athlete may choose their own."""
+    spec = block_type(identity)
+    check_secondary(secondary, profile)
     name, low = spec['name'], min_weeks(identity, profile['goal']['sports'])
     if not low <= len(weeks) <= spec['maxWeeks']:
         raise CoachError(f"Ein Block „{name}“ dauert {low}–{spec['maxWeeks']} Wochen.")

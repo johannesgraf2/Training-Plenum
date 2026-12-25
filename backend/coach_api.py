@@ -20,7 +20,7 @@ from coach_review_api import register_reviews, CHANGE
 from coach_memory import read_memory
 from coach_race import next_race, race_progress, race_records
 from athlete_context import build_snapshot, run_threshold_pace, session_pattern, summarize_period, training_background
-from coach_blocks import (BLOCK_RESPONSE_SCHEMA, BLOCK_TYPES, DELOAD_PHASES, GROUPS, SECONDARY_FOCUS, SELECTABLE, SITUATIONS, block_for_week,
+from coach_blocks import (BLOCK_RESPONSE_SCHEMA, BLOCK_TYPES, DELOAD_PHASES, GROUPS, INTERVAL_FORMATS, SECONDARY_FOCUS, SELECTABLE, SITUATIONS, block_for_week,
                           LONG_RUNS, block_guidance, block_status, easy_runs_too_long, runs_over_long_run, block_type, catalog as block_catalog, check_block, check_choice, check_event_rules, check_formats,
                           check_options, check_week_rules,
                           interval_formats, migrate_plan, new_block, place_block, public_blocks, rule_texts, run_focus)
@@ -31,10 +31,10 @@ from coach_domain import (AI_OFF, CoachError, DAYS, DAY_NAMES, DEFAULT_PROFILE, 
 from coach_chat import (MAX_HISTORY, MESSAGE_SCHEMA, apply_settings, check_ref, compact_session,
                         response_schema as chat_response_schema, week_lines)
 from coach_plan import (ADAPT_AREAS, ADAPT_SCHEMA, ATHLETE_HOURS_TOLERANCE, FRAME_RESPONSE_SCHEMA, MAX_WEEKLY_RISE, PHASE_CHANGE_SCHEMA, PHASE_EDIT_SCHEMA,
-                        REFRAME_AREAS, REVIEW_SCHEMA, VOLUME_SCHEMA, adapt_response_schema, adopt_blocks, align_frame, check_frame,
+                        REFRAME_AREAS, REMOVE_FIRST_SCHEMA, REVIEW_SCHEMA, VOLUME_SCHEMA, adapt_response_schema, adopt_blocks, align_frame, check_frame,
                         a_events, anchored_events, check_tests, check_volume, cut_frame, deload_share, deviation, due_weeks, edit_phases,
                         frame_blocks, frame_cycles,
-                        frame_hint, group_sessions, horizon, horizon_weeks, outline_changes, phase_load_changes, phase_request, phase_snapshot,
+                        frame_hint, group_sessions, horizon, horizon_weeks, outline_changes, periodized_volume, phase_request, phase_snapshot, phase_week_changes,
                         plan_span, plan_volume, plan_weeks,
                         reference_monday, replan_date, required_tests, shape_volume)
 from coach_volume import (base_hours, input_key,
@@ -1153,7 +1153,7 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         spec = BLOCK_TYPES[block['blockType']]
         today = datetime.now(zone()).date()
         context = dict(week=week, block={'type': block['blockType'], 'name': spec['name'], 'secondaryFocus': block.get('secondaryFocus'),
-                                         'weekNumber': number, 'totalWeeks': len(block['weeks']),
+                                         'weekNumber': number, 'totalWeeks': len(block['weeks']), 'purpose': block.get('purpose'),
                                          'guidance': block_guidance(block['blockType'], current_profile['goal']['sports']),
                                          'rules': rule_texts(block['blockType'], current_profile['goal']['sports']),
                                          'intervalFormats': interval_formats(block.get('formats', []))},
@@ -2232,14 +2232,48 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
     def edit_plan_phases():
         """The athlete's own phases (move, lengthen, shorten, add or remove blocks, the taper before an A event), applied
         with fixed rules and without AI. Worked-out weeks whose phase changed are noted for "Plan anpassen"."""
-        data = validate(request.get_json(silent=True), PHASE_EDIT_SCHEMA)
+        raw = request.get_json(silent=True)
+        removing = isinstance(raw, dict) and 'removeFirstId' in raw
+        data = validate(raw, REMOVE_FIRST_SCHEMA if removing else PHASE_EDIT_SCHEMA)
         if running_job():
             return jsonify(error='Der Coach plant gerade. Bitte warten, bis er fertig ist.'), 409
         plan = current_plan()
-        changed, stale = apply_phase_edit(plan, data, datetime.now(zone()).date())
+        today = datetime.now(zone()).date()
+        if removing:
+            if data['revision'] != plan['revision']:
+                return jsonify(error='Der Plan hat sich geändert. Bitte neu laden.'), 409
+            remove_first_phase(plan, data['removeFirstId'], today)
+            changed, stale = [], []
+        else:
+            changed = apply_phase_edit(plan, data, today)
+            stale = note_stale(plan, changed, today)
         save_plan(plan)
         db.session.commit()
         return jsonify({**public_plan(), 'changedWeeks': changed, 'staleWeeks': stale})
+
+    def remove_first_phase(plan, identity, today):
+        """Move the plan boundary only. Keep worked weeks for reviews and never touch calendar rows."""
+        blocks = frame_phases(plan)
+        if not blocks or len(blocks) < 2 or blocks[0]['id'] != identity:
+            raise CoachError('Nur der erste Block kann so entfernt werden. Mindestens ein Block muss bleiben.')
+        start = blocks[1]['startDate']
+        if any(today.isoformat() <= event['startDate'] < start for event, _ in anchored_events(plan['settings'], profile())):
+            raise CoachError('Der erste Block enthält ein bevorstehendes A-Event. Es muss im Plan bleiben.')
+        plan['blocks'] = [b for b in plan['blocks'] if b['id'] != identity]
+        plan['frame'].update(startDate=start, blockIds=[b['id'] for b in blocks[1:]], source='athlete',
+                             rationale='', hinweise=[], updatedAt=datetime.now(timezone.utc).isoformat(timespec='seconds'))
+        plan['settings']['startDate'] = start
+        keys = set(plan_weeks(plan['settings']))
+        volume = plan.get('volume')
+        if volume:
+            volume['weeks'] = {k: v for k, v in volume.get('weeks', {}).items() if k in keys}
+        pending = plan.get('adapt')
+        if pending and 'weeks' in pending:
+            pending['weeks'] = [k for k in pending['weeks'] if k in keys]
+            if not pending['weeks']:
+                pending['changes'] = [area for area in pending['changes'] if area != 'phases']
+                if not pending['changes']:
+                    plan.pop('adapt')
 
     def apply_phase_edit(plan, data, today):
         # The editor, MCP preview and confirmation all run the same deterministic rules.
@@ -2257,23 +2291,33 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         week_cap, preferred = week_caps(current_profile, settings)
         levels = volume_levels(plan, current_profile, today)
         plan['volume'] = {'scale': 1, 'weeks': {}, **(plan.get('volume') or {}), 'baseHours': levels[0], 'peakHours': levels[1]}
-        shape = lambda blocks, keep: shape_volume(blocks, settings, current_profile, week_cap, preferred, *levels, plan['volume'], keep)
+
+        def shape(blocks, keep):
+            if 'scale' in data:
+                plan['volume'] = periodized_volume(data, plan['volume'], settings, current_profile, keep, week_cap)
+            return shape_volume(blocks, settings, current_profile, week_cap, preferred, *levels, plan['volume'], keep)
+
         blocks, identities, changed = edit_phases(plan, current_profile, data, today, caps, base, shape)
         plan['blocks'] = blocks
         plan['frame'] = {**plan['frame'], 'blockIds': identities, 'source': 'athlete', 'rationale': '',
                          'updatedAt': datetime.now(timezone.utc).isoformat(timespec='seconds')}
         plan['settings'] = {**plan['settings'], 'taperWeeks': data['taperWeeks']}
-        return changed, note_stale(plan, changed, today)
+        return changed
 
     def phase_preview(plan, edit, today, summary):
+        if not frame_phases(plan):
+            raise CoachError('Der Planzeitraum und die Phasen müssen zuerst übereinstimmen.')
         before = phase_snapshot(plan, today)
-        old = plan['blocks']
-        changed, stale = apply_phase_edit(plan, edit, today)
+        if 'removeFirstId' in edit:
+            remove_first_phase(plan, edit['removeFirstId'], today)
+        else:
+            apply_phase_edit(plan, edit, today)
         after = phase_snapshot(plan, today)
         if before == after:
-            raise CoachError('Der Vorschlag ändert keine Phase und keinen Taper.')
+            raise CoachError('Der Vorschlag ändert keine Phase und keine Wochenvorgabe.')
         plan['frame'].update(source='aiRecommendation', rationale=summary)
-        load = phase_load_changes(old, plan['blocks'], changed)
+        changed, load = phase_week_changes(before, after)
+        stale = note_stale(plan, changed, today)
         return {'before': before, 'after': after, 'changedWeeks': changed, 'staleWeeks': stale, 'loadChanges': load}
 
     @app.get('/api/coach/plan/phases')
@@ -2284,14 +2328,22 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         settings = plan['settings']
         first, total = plan_span(settings)
         snapshot = phase_snapshot(plan, today)
+        current_profile = profile()
+        view = volume_view(plan, current_profile, today)
         return jsonify(**snapshot, revision=plan['revision'], today=today.isoformat(), firstMonday=first.isoformat(),
                        totalWeeks=total, endDate=settings['endDate'],
                        rationale='' if plan['frame'].get('source') == 'athlete' else plan['frame'].get('rationale'),
                        blockTypes={key: BLOCK_TYPES[key]['name'] for key in SELECTABLE},
+                       secondaryFocus={k: v['name'] for k, v in SECONDARY_FOCUS.items()},
+                       intervalFormats={k: {'name': v['name'], 'blockTypes': v['blockTypes']} for k, v in INTERVAL_FORMATS.items()},
+                       limits={k: {field: w[field] for field in ('maxHours', 'defaultKind', 'suggestedHours')}
+                               for k, w in zip(plan_weeks(settings), view['weeks'] if view else [])},
                        aEvents=[{'title': event['title'], 'date': event['startDate'], 'planWeek': week + 1}
                                 for event, week in anchored_events(settings, profile())],
                        workedWeeks=worked_out_weeks(plan, today), adapt=plan.get('adapt'),
-                       rules='Vergangene Wochen und ihre Typen bleiben gleich. Jede Planwoche braucht eine Phase. '
+                       rules='weekPlan.week zählt ab 1 im Block. pastWeeks bleiben unverändert. Für einen neuen '
+                             'Schwerpunkt laufende Blöcke teilen. removeFirstId verschiebt nur den Planstart. '
+                             'Jede Planwoche braucht eine Phase. '
                              'In jeder A-Event-Woche endet wettkampfspezifisch oder taper. Bei festem taperWeeks '
                              'muss dort ein taper dieser Länge enden. Bereits geplante Einheiten bleiben erhalten.')
 
@@ -2447,13 +2499,17 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         view = volume_view(plan, current_profile, today)
         for week, item in zip(weeks, view['weeks'] if view else []):
             week.update(item)
+            # A new plan boundary can change the default rhythm. The editor must show the actual saved week.
+            if week['kind'] in ('load', 'deload'):
+                week['kind'] = 'deload' if week['deload'] else 'load'
         db.session.commit()  # Activity summaries may have been cached.
         first, total = plan_span(settings)
         busy = running_job()
         return jsonify({
-            'frame': frame, 'settings': settings, 'today': today.isoformat(),
+            'frame': frame, 'settings': settings, 'today': today.isoformat(), 'revision': plan['revision'],
             'phases': [{key: b.get(key) for key in ('id', 'blockType', 'typeName', 'secondaryName', 'purpose', 'startDate', 'endDate', 'status')}
-                       | {'weeks': len(b['weeks'])} for b in blocks],
+                       | {'weeks': len(b['weeks']), 'formatNames': [f['name'] for f in interval_formats(b.get('formats', []))]}
+                       for b in blocks],
             'events': [{**e, 'planWeek': (day_date(e['startDate']) - first).days // 7 + 1} for e in current_profile['events']
                        if first.isoformat() <= e['startDate'] <= (first + timedelta(weeks=total, days=-1)).isoformat()],
             'weeks': weeks, 'nextManualWeek': advance_state(plan, 'manual'), 'job': job_view(busy) if busy else None,
@@ -2527,6 +2583,9 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         if block:
             item['block'] = {'type': block['blockType'], 'name': BLOCK_TYPES[block['blockType']]['name'], 'weekNumber': number,
                              'phase': block['weeks'][number - 1]['phase'] if number <= len(block['weeks']) else None}
+            item['block'].update(purpose=block.get('purpose'), secondaryFocus=block.get('secondaryFocus'),
+                                 intervalFormats=interval_formats(block.get('formats', [])),
+                                 outline=block['weeks'][number - 1] if number <= len(block['weeks']) else None)
             item['block']['guidance'] = block_guidance(block['blockType'], current_profile['goal']['sports'])
             item['blockRules'] = rule_texts(block['blockType'], current_profile['goal']['sports'])
         if monday <= first_day <= monday + timedelta(days=6):
@@ -2547,7 +2606,8 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
         return {
             'plan': {'frame': {key: frame[key] for key in ('startDate', 'endDate', 'rationale')} if frame else None,
                      'replanMode': (plan.get('settings') or {}).get('replanMode'),
-                     'phases': [{'blockType': b['blockType'], 'name': BLOCK_TYPES[b['blockType']]['name'], 'purpose': b.get('purpose'),
+                     'phases': [{'id': b['id'], 'blockType': b['blockType'], 'name': BLOCK_TYPES[b['blockType']]['name'], 'purpose': b.get('purpose'),
+                                 'secondaryFocus': b.get('secondaryFocus'), 'formats': b.get('formats', []),
                                  'startDate': b['startDate'], 'endDate': b['endDate'],
                                  'weeks': [{k: w[k] for k in ('week', 'phase', 'targetHours', 'focus')} for w in b['weeks']]}
                                 for b in blocks]},
@@ -2788,13 +2848,13 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
     def propose_change():
         data = validate(request.get_json(silent=True), CHANGE)
         base = fingerprint()
-        for patch in data['weeks']:
+        for patch in data.get('weeks', []):
             for operation in patch['operations']:
                 session = operation['session']
                 if session:
                     for key in SESSION_SCHEMA['properties']['params']['required']:
                         session['params'].setdefault(key, None)
-        change = chat_change({**data, 'settings': None}, datetime.now(zone()).date())
+        change = chat_change({'weeks': [], 'settings': None, **data}, datetime.now(zone()).date())
         if change is None:
             raise CoachError('Der Vorschlag enthält keine Änderung.')
         proposal = CoachProposal(user_id=user_id, kind='chat', fingerprint=base, definition=packed(

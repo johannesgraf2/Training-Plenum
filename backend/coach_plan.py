@@ -12,7 +12,8 @@ import copy
 import uuid
 from datetime import timedelta
 
-from coach_blocks import (BLOCK_TYPES, DELOAD_PHASES, SECONDARY_FOCUS, SELECTABLE, check_block, min_weeks, new_block,
+from coach_blocks import (BLOCK_TYPES, DELOAD_PHASES, INTERVAL_FORMATS, SECONDARY_FOCUS, SELECTABLE, check_block,
+                          check_formats, check_secondary, min_weeks, new_block,
                           run_focus, suggested_rhythm)
 from coach_domain import (BLOCK_WEEKS_SCHEMA, DAYS, HINWEISE_SCHEMA, CoachError, day_date, effective_availability, iso_week,
                           minutes_of, num, obj, preferred_hours, text, week_start)
@@ -618,15 +619,28 @@ PHASE_EDIT_SCHEMA = obj({
     'phases': {'type': 'array', 'minItems': 1, 'maxItems': 520, 'items': obj({
         'id': text(80, True), 'blockType': {'type': 'string', 'enum': SELECTABLE}, 'weeks': num(1, 520, integer=True)})},
     'taperWeeks': num(1, 3, True, True)})
-# A connector may replace one contiguous range. Expand it into the exact list the editor validates.
+# The connector can edit the structure, the periodization, or both in a single checked proposal.
+PERIOD_WEEK = obj({'week': num(1, 520, integer=True), 'kind': {'enum': [*VOLUME_KINDS, None]},
+                   'phase': BLOCK_WEEKS_SCHEMA['items']['properties']['phase'],
+                   'hours': num(0, 80, True), 'focus': text(160)})
+PERIOD_WEEK['required'] = ['week']
+BLOCK_EDIT = obj({
+    **PHASE_EDIT_SCHEMA['properties']['phases']['items']['properties'],
+    'purpose': text(200), 'secondaryFocus': {'enum': [*SECONDARY_FOCUS, None]},
+    'formats': {'type': 'array', 'uniqueItems': True, 'items': {'enum': list(INTERVAL_FORMATS)}},
+    'rhythm': {'enum': ['auto', '1:1', '2:1', '3:1', '4:1']},
+    'weekPlan': {'type': 'array', 'maxItems': 520, 'items': PERIOD_WEEK}})
+BLOCK_EDIT['required'] = ['id']
 PHASE_CHANGE_SCHEMA = obj({
     'revision': {'type': 'integer', 'minimum': 0},
     'summary': {**text(400), 'pattern': r'\S'},
-    'phases': copy.deepcopy(PHASE_EDIT_SCHEMA['properties']['phases']),
+    'phases': {'type': 'array', 'minItems': 1, 'maxItems': 520, 'items': BLOCK_EDIT},
     'range': obj({'fromPhase': num(1, 520, integer=True), 'toPhase': num(1, 520, integer=True)}),
+    'updateOnly': {'type': 'boolean'}, 'scale': num(*VOLUME_SCALE), 'removeFirstId': text(80),
     'taperWeeks': PHASE_EDIT_SCHEMA['properties']['taperWeeks']})
-PHASE_CHANGE_SCHEMA['required'] = ['revision', 'summary', 'phases']
-PHASE_CHANGE_SCHEMA['properties']['phases']['items']['properties']['purpose'] = text(200)
+PHASE_CHANGE_SCHEMA['required'] = ['revision', 'summary']
+REMOVE_FIRST_SCHEMA = obj({'revision': {'type': 'integer', 'minimum': 0}, 'removeFirstId': text(80),
+                           'confirm': {'const': True}})
 
 # Volume of the load weeks in a cycle relative to the block's level, the deload week and the taper weeks before the event.
 LOAD_STEPS = (1, 1.05, 1.1)
@@ -677,39 +691,134 @@ def anchored_events(settings, profile):
 def phase_snapshot(plan, today):
     blocks = sorted((b for b in plan['blocks'] if b['id'] in plan['frame']['blockIds']), key=lambda b: b['startDate'])
     phases = []
+    volume = plan.get('volume') or {}
     for number, block in enumerate(blocks, 1):
         weeks = len(block['weeks'])
-        elapsed = (today - day_date(block['startDate'])).days // 7
+        start = day_date(block['startDate'])
+        elapsed = (today - start).days // 7
+        spec = BLOCK_TYPES[block['blockType']]
+        outline = []
+        for i, week in enumerate(block['weeks']):
+            key = iso_week(start + timedelta(weeks=i))
+            own = (volume.get('weeks') or {}).get(key) or {}
+            kind = 'deload' if week['phase'] in DELOAD_PHASES else 'load'
+            outline.append({'week': i + 1, 'calendarWeek': key, 'phase': week['phase'], 'kind': kind,
+                            'hours': week['targetHours'], 'focus': week.get('focus', ''),
+                            **({'fixedKind': own['kind']} if own.get('kind') else {}),
+                            **({'fixedHours': own['hours']} if own.get('hours') is not None else {})})
+        formats = block.get('formats') or []
+        secondary = block.get('secondaryFocus')
         phases.append({'number': number, 'id': block['id'], 'blockType': block['blockType'],
-                       'name': BLOCK_TYPES[block['blockType']]['name'], 'weeks': weeks,
+                       'name': spec['name'], 'weeks': weeks, 'weekPlan': outline,
                        'startDate': block['startDate'], 'endDate': block['endDate'],
+                       'secondaryFocus': secondary, 'secondaryName': SECONDARY_FOCUS.get(secondary, {}).get('name'),
+                       'formats': formats, 'formatNames': [INTERVAL_FORMATS.get(f, {}).get('name', f) for f in formats],
                        'purpose': block.get('purpose') or '', 'pastWeeks': max(0, min(weeks, elapsed))})
-    return {'phases': phases, 'taperWeeks': plan['settings'].get('taperWeeks')}
+    return {'phases': phases, 'taperWeeks': plan['settings'].get('taperWeeks'), 'scale': volume.get('scale', 1),
+            'startDate': plan['settings']['startDate']}
 
 
 def phase_request(snapshot, change):
+    """Expand targeted edits while keeping every unspecified block and week."""
+    if 'removeFirstId' in change:
+        if set(change) != {'summary', 'revision', 'removeFirstId'}:
+            raise CoachError('Den ersten Block separat entfernen, ohne weitere Änderungen.')
+        return {'removeFirstId': change['removeFirstId']}
     phases = snapshot['phases']
-    window = change.get('range')
-    start, stop = (int(window['fromPhase']) - 1, int(window['toPhase'])) if window else (0, len(phases))
-    if not 0 <= start < stop <= len(phases):
-        raise CoachError(f'Bitte einen zusammenhängenden Bereich der Phasen 1 bis {len(phases)} angeben.')
-    replacement = change['phases']
-    if window and sum(p['weeks'] for p in replacement) != sum(p['weeks'] for p in phases[start:stop]):
-        raise CoachError('Die Gesamtdauer der ausgewählten Phasen muss gleich bleiben. Zum Verschieben der Grenze '
-                         'auch die benachbarte Phase einbeziehen.')
+    if not change.get('phases') and ('scale' not in change or 'range' in change or 'updateOnly' in change):
+        raise CoachError('Bitte die zu ändernden Blöcke angeben.')
     original = {p['id']: p for p in phases}
     items = [{key: phase[key] for key in ('id', 'blockType', 'weeks')} for phase in phases]
-    items[start:stop] = [dict(phase, weeks=int(phase['weeks'])) for phase in replacement]
-    for item in items:
-        if 'purpose' not in item:
-            continue
-        old = original.get(item['id'])
-        item['purpose'] = item['purpose'].strip()
+    window = change.get('range')
+    if change.get('updateOnly') and window:
+        raise CoachError('Entweder updateOnly für einzelne Blöcke oder range für einen Austausch verwenden.')
+    replacements = []
+    for patch in change.get('phases', items):
+        old = original.get(patch['id'])
+        if patch['id'] is not None and not old:
+            raise CoachError('Diese Block-ID gehört nicht zum aktuellen Plan.')
+        if change.get('updateOnly') and not old:
+            raise CoachError('Für updateOnly braucht jeder Block eine vorhandene ID.')
+        if not old and not {'blockType', 'weeks'} <= patch.keys():
+            raise CoachError('Für einen neuen Block sind blockType und weeks erforderlich.')
+        item = {**(items[old['number'] - 1] if old else {}), **patch}
+        item['weeks'] = int(item['weeks'])
+        if 'purpose' in item:
+            item['purpose'] = item['purpose'].strip()
         if old and old['pastWeeks']:
-            if item['purpose'] != old['purpose'].strip():
-                raise CoachError('Das Ziel einer bereits begonnenen Phase bleibt für vergangene Wochen erhalten.')
-            del item['purpose']  # Preserve the original wording, including whitespace.
-    return {'phases': items, 'taperWeeks': change.get('taperWeeks', snapshot['taperWeeks'])}
+            for field in ('purpose', 'secondaryFocus', 'formats'):
+                if field in item and item[field] != old[field]:
+                    raise CoachError('Der Block enthält vergangene Wochen. Für einen neuen Schwerpunkt den '
+                                     'vergangenen Teil behalten und ab der laufenden Woche einen neuen Block anlegen.')
+        replacements.append(item)
+
+    if change.get('updateOnly'):
+        if len({item['id'] for item in replacements}) != len(replacements):
+            raise CoachError('Jeden Block nur einmal angeben.')
+        for item in replacements:
+            items[original[item['id']]['number'] - 1] = item
+    else:
+        start, stop = (int(window['fromPhase']) - 1, int(window['toPhase'])) if window else (0, len(phases))
+        if not 0 <= start < stop <= len(phases):
+            raise CoachError(f'Bitte einen zusammenhängenden Bereich der Phasen 1 bis {len(phases)} angeben.')
+        if window and sum(p['weeks'] for p in replacements) != sum(p['weeks'] for p in phases[start:stop]):
+            raise CoachError('Die Gesamtdauer der ausgewählten Phasen muss gleich bleiben. Zum Verschieben der Grenze '
+                             'auch die benachbarte Phase einbeziehen.')
+        items[start:stop] = replacements
+    return {'phases': items, 'taperWeeks': change.get('taperWeeks', snapshot['taperWeeks']),
+            'scale': change.get('scale', snapshot['scale'])}
+
+
+def periodized_volume(data, stored, settings, profile, keep, caps):
+    """Turn block-relative rhythms and week overrides into the weekly editor's calendar-based choices."""
+    keys = plan_weeks(settings)
+    types = [item['blockType'] for item in data['phases'] for _ in range(item['weeks'])]
+    defaults = week_kinds(types, settings, profile)
+    own = dict(stored.get('weeks') or {})
+    updates = {}
+    start = 0
+    for block in data['phases']:
+        rhythm = block.get('rhythm')
+        length = block['weeks']
+        if rhythm and start + length <= keep:
+            raise CoachError('Der gesamte Block liegt in der Vergangenheit.')
+        patches = {}
+        for patch in block.get('weekPlan', []):
+            i = int(patch['week']) - 1
+            if i in patches or not 0 <= i < length:
+                raise CoachError(f'Jede Blockwoche von 1 bis {length} darf nur einmal vorkommen.')
+            if start + i < keep:
+                raise CoachError('Vergangene Wochen bleiben unverändert.')
+            patches[i] = patch
+        for offset in range(max(0, keep - start), length):
+            index = start + offset
+            key, default = keys[index], defaults[index]
+            patch = patches.get(offset, {})
+            old = own.get(key) or {}
+            kind = old.get('kind') if default in VOLUME_KINDS else None
+            if rhythm:
+                if default not in VOLUME_KINDS and rhythm != 'auto':
+                    raise CoachError('Taper und Übergang haben keinen Belastungsrhythmus.')
+                kind = None if rhythm == 'auto' else ('deload' if (offset + 1) % (int(rhythm[0]) + 1) == 0 else 'load')
+            kind = patch.get('kind', kind)
+            if 'phase' in patch:
+                phase = patch['phase']
+                if default not in VOLUME_KINDS or phase == 'taper':
+                    expected = {'taper': 'taper', 'transition': 'recovery'}.get(default)
+                    if phase != expected:
+                        raise CoachError('Die Wochenphase passt nicht zu Taper, Übergang oder Belastungsblock.')
+                else:
+                    required = 'deload' if phase == 'recovery' else 'load'
+                    if 'kind' in patch and kind != required:
+                        raise CoachError('Wochenphase und Belastung passen nicht zusammen.')
+                    kind = required
+            hours = patch.get('hours', old.get('hours'))
+            if kind != old.get('kind') or hours != old.get('hours') or 'hours' in patch:
+                updates[key] = {'week': key, 'kind': kind, 'hours': hours}
+                own.pop(key, None)
+        start += length
+    checked = check_volume({'scale': data['scale'], 'weeks': list(updates.values())}, stored, settings, keep, defaults, caps)
+    return {**checked, 'weeks': {**own, **checked['weeks']}}
 
 
 def edit_phases(plan, profile, data, today, caps, base_hours, shape=None):
@@ -793,16 +902,38 @@ def edit_phases(plan, profile, data, today, caps, base_hours, shape=None):
             weeks_out[:elapsed] = [dict(w) for w in previous['weeks'][:elapsed]]
         identity = phase['id'] or str(uuid.uuid5(uuid.NAMESPACE_URL, f"trainhub-phase:{frame['id']}:{monday.isoformat()}:"
                                                                      f"{phase['blockType']}:{phase['weeks']}"))
-        block = new_block(phase['blockType'], previous.get('secondaryFocus') if same else None, monday.isoformat(), weeks_out,
-                          source='athlete', key=identity, formats=previous.get('formats', ()) if same else ())
+        secondary = phase.get('secondaryFocus', previous.get('secondaryFocus') if same else None)
+        formats = phase.get('formats', previous.get('formats', ()) if same else ())
+        if 'secondaryFocus' in phase:
+            check_secondary(secondary, profile)
+        if 'formats' in phase:
+            check_formats(phase['blockType'], formats)
+        block = new_block(phase['blockType'], secondary, monday.isoformat(), weeks_out,
+                          source='athlete', key=identity, formats=formats)
         block.update(purpose=phase.get('purpose', previous.get('purpose', '') if same else ''),
                      review=previous.get('review') if same else None)
         blocks.append(block)
     if len({b['id'] for b in blocks}) != len(blocks):
         raise CoachError('Eine Phase kommt doppelt vor. Bitte die vorhandene ID nur einmal verwenden.')
+    # A targeted change must not reapply today's default curve to unrelated weeks, e.g. after a new plan start.
+    same_scale = data.get('scale') == (plan.get('volume') or {}).get('scale', 1)
     shaped = shape(blocks, current) if shape else blocks
     for block, phase in zip(shaped, phases):
         previous = old.get(phase['id'])
+        if same_scale and previous and 'rhythm' not in phase and all(
+                previous[k] == block[k] for k in ('blockType', 'startDate', 'endDate')):
+            patches = {patch['week']: patch for patch in phase.get('weekPlan', [])}
+            for i, original in enumerate(previous['weeks']):
+                patch = patches.get(i + 1, {})
+                if 'kind' not in patch and 'phase' not in patch:
+                    hours = block['weeks'][i]['targetHours'] if 'hours' in patch else original['targetHours']
+                    block['weeks'][i] = {**original, 'targetHours': hours}
+        for patch in phase.get('weekPlan', []):
+            week = block['weeks'][int(patch['week']) - 1]
+            if 'phase' in patch and patch['phase'] != week['phase']:
+                week.update(phase=patch['phase'], focus='')
+            if 'focus' in patch:
+                week['focus'] = patch['focus'].strip()
         if previous and previous['blockType'] == block['blockType'] and previous['weeks'] == block['weeks'] \
                 and previous['startDate'] == block['startDate']:
             block['source'] = previous['source']
@@ -812,19 +943,24 @@ def edit_phases(plan, profile, data, today, caps, base_hours, shape=None):
     return others + blocks, [b['id'] for b in blocks], changed
 
 
-def phase_load_changes(before, after, changed):
-    """Only changes to hours or recovery visible in the weekly chart, alongside the phase comparison."""
-    def load(blocks, monday):
-        item = _outline_at(blocks, monday)
-        return {'hours': item[2], 'deload': item[1] in DELOAD_PHASES} if item else None
+def phase_week_changes(before, after):
+    """Compare by calendar week even after a block moves, splits or merges."""
+    def weeks(snapshot):
+        return {week['calendarWeek']: (phase, week) for phase in snapshot['phases'] for week in phase['weekPlan']}
 
-    result = []
-    for key in changed:
-        monday = week_start(key)
-        old, new = load(before, monday), load(after, monday)
-        if old != new:
-            result.append({'week': key, 'before': old, 'after': new})
-    return result
+    def detail(week):
+        return {**{k: v for k, v in week.items() if k not in ('week', 'calendarWeek')}, 'deload': week['kind'] == 'deload'}
+
+    original = weeks(before)
+    changed, load = [], []
+    for key, (block, week) in weeks(after).items():
+        old_block, old_week = original[key]
+        previous, current = detail(old_week), detail(week)
+        if previous != current:
+            load.append({'week': key, 'before': previous, 'after': current})
+        if previous != current or any(block[k] != old_block[k] for k in ('blockType', 'purpose', 'secondaryFocus', 'formats')):
+            changed.append(key)
+    return changed, load
 
 
 def outline_changes(before, after, settings):

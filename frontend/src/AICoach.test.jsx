@@ -168,7 +168,7 @@ test('proposals survive navigation, require confirmation and refresh the calenda
 
 test('the selected phase opens a targeted Claude handoff and a phase proposal is reviewed in Plēnum', async () => {
   const phase = { id: 'phase1', name: 'Grundlage', blockType: 'grundlage', weeks: 4, startDate: '2026-09-21', endDate: '2026-10-18' };
-  const after = { ...phase, name: 'Schwelle', blockType: 'schwelle', purpose: 'Mehr Schwellenzeit.' };
+  const after = { ...phase, name: 'Schwelle', blockType: 'schwelle', purpose: 'Mehr Schwellenzeit.', secondaryName: 'Laufen' };
   responses['GET /api/coach/plan/weeks'] = ok({ ...overview(), phases: [{ ...phase, typeName: phase.name }] });
   await render({ initialTab: 'plan' });
   await click(container.querySelector('.plan-phases button'));
@@ -180,13 +180,15 @@ test('the selected phase opens a targeted Claude handoff and a phase proposal is
   expect(requests.every(r => r.method === 'GET')).toBe(true);
   server.overview.proposals = [{ proposalId: 'p2', kind: 'phases', status: 'pending', summary: 'Früher zur Schwelle.',
     before: { phases: [phase], taperWeeks: null }, after: { phases: [after], taperWeeks: null }, staleWeeks: ['2026-W39'],
-    loadChanges: [{ week: '2026-W39', before: { hours: 6, deload: false }, after: { hours: 5, deload: true } }] }];
+    loadChanges: [{ week: '2026-W39', before: { hours: 6, deload: false }, after: { hours: 5, deload: true, focus: 'Erholung nach dem Rennen' } }] }];
   await act(async () => window.dispatchEvent(new Event('focus')));
   expect(container.querySelector('.coach-handoff')).toBeNull();
   expect(container.querySelector('[aria-label="Bisherige Phasen"]').textContent).toContain('Grundlage');
   expect(container.querySelector('[aria-label="Vorgeschlagene Phasen"]').textContent).toContain('Mehr Schwellenzeit.');
   expect(container.querySelector('.phase-proposal').textContent).toContain('6 h Belastung → 5 h Entlastung');
   expect(container.querySelector('.phase-proposal p').textContent).toContain('2026-W39');
+  expect(container.querySelector('.phase-proposal').textContent).toContain('Nebenschwerpunkt · Laufen');
+  expect(container.querySelector('.phase-proposal').textContent).toContain('Erholung nach dem Rennen');
   responses['POST /api/coach/proposals/p2/confirm'] = () => { server.overview.proposals = []; return ok({})(); };
   await click(button('Phasen übernehmen'));
   expect(writes('/api/coach/proposals/p2/confirm')[0].body).toEqual({ confirm: true });

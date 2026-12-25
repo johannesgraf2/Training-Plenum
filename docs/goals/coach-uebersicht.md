@@ -15,3 +15,5 @@ Training Plēnum bündelt Plan, Wochenentscheidungen und lokales Gedächtnis. Ge
 - AK-8 Claude liest Phasen, zulässige Typen, vergangene Wochen und A-Events über MCP. Es kann einen Teilbereich oder den ganzen Plan zur Änderung vorlegen.
 - AK-9 Erst die Freigabe über Claude oder Plēnum wendet die geprüfte Änderung an. Die Vorschau zeigt beide Phasenfolgen, Änderungen der Belastung und betroffene ausgearbeitete Wochen.
 - AK-10 Vergangene Wochen, Eventtermine und bestehende Einheiten bleiben geschützt. Veraltete Vorschläge werden abgewiesen. Die Bearbeitung benötigt keinen Browserzugriff.
+- AK-11 Per MCP lassen sich mehrere Blöcke gemeinsam oder einzelne Wochen mit Rhythmus, Belastung, Zielstunden, Fokus und passenden Intervallformen ändern. Die Vorschau zeigt auch die Folgen für ausgearbeitete Wochen.
+- AK-12 Der erste Block lässt sich ausdrücklich und vollständig entfernen. Der Plan startet dann am bisherigen Anfang des zweiten Blocks. Die nachfolgenden Wochen, Kalendereinträge und Trainingshistorie bleiben erhalten.

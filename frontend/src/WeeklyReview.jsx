@@ -126,7 +126,7 @@ const WEEKLY_TASK = 'Erstelle eine wiederkehrende Aufgabe für Sonntag um 20 Uhr
   'Lass unsichere Zuordnungen offen. Prüfe jede Schlüsseleinheit, besonders VO₂max und Schwelle, nach Wiederholungen, Dauer, Zielbereich, Verlauf und Datenqualität. ' +
   'Bewerte für das nächste Event mit raceAssessment den Stand relativ zur Phase und zum Renntag, die belegte Lücke und einen messbaren nächsten Test. Bei fehlenden Daten bleibt der Stand offen. ' +
   'Begründe die Strategie für nächste Woche und nächsten Block. Speichere Bericht und belegte Erkenntnisse mit Kategorie nur in Plēnum über save_weekly_review. ' +
-  'Nutze für Einheiten propose_plan_change und für die Periodisierung get_training_phases und propose_phase_change. ' +
+  'Prüfe für jeden Block Rhythmus, Erholung, Wochenstunden, Schwerpunkt und Intervallformen. Nutze für Einheiten propose_plan_change und für die Periodisierung get_training_phases und propose_phase_change. ' +
   'Bestätige nichts und ändere den Kalender nicht.';
 
 export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onChanged, onOverview, onSettings, connected }) {

@@ -248,6 +248,32 @@ test('blocks change by hand with fixed rules: no room means a conflict, freed we
   expect(container.querySelector('.plan-editor')).toBeNull();
 });
 
+test('the chosen phase shows its weekly targets and interval formats', async () => {
+  data = { ...full, phases: [full.phases[0], { ...full.phases[1], blockType: 'vo2max', typeName: 'VO2max', formatNames: ['VO2max 4 min'] }] };
+  await render();
+  await click(container.querySelectorAll('.plan-phases button')[1]);
+  expect(container.querySelector('.plan-phase-detail').textContent).toContain('VO2max 4 min');
+  const weeks = container.querySelectorAll('.plan-block-weeks li');
+  expect(weeks).toHaveLength(4);
+  expect(weeks[0].textContent).toContain('Belastung · 8 h');
+  expect(weeks[3].textContent).toContain('Entlastung · 4 h');
+});
+
+test('the first block with past weeks can be removed entirely after a separate confirmation', async () => {
+  data = { ...full, revision: 42, weeks: full.weeks.map((week, i) => ({ ...week, state: i < 7 ? 'past' : i === 7 ? 'current' : 'future' })) };
+  await render();
+  await click(button('Phasen ändern'));
+  const remove = () => container.querySelector('[aria-label="Grundlage entfernen"]');
+  expect(remove().disabled).toBe(false);
+  await click(remove());
+  expect(container.querySelector('.plan-editor').textContent).toContain('Der Plan beginnt dann am 14.12.');
+  await click(button('Abbrechen'));
+  expect(requests.some(r => r.method === 'PUT')).toBe(false);
+  await click(remove());
+  await click(button('Ersten Block entfernen'));
+  expect(requests.find(r => r.path === '/api/coach/plan/phases').body).toEqual({ revision: 42, removeFirstId: 'b1', confirm: true });
+});
+
 test('the number of weeks to work out defaults to three and can go higher', async () => {
   data = full;
   const horizon = jest.fn();

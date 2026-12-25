@@ -6,7 +6,7 @@ from coach_blocks import new_block, suggested_rhythm
 from coach_domain import DAYS, CoachError, complete_profile, DEFAULT_PROFILE, complete_event, iso_week
 from coach_plan import (adopt_blocks, align_frame, check_frame, check_volume, cycle_lengths, frame_cycles, check_tests, cut_frame,
                         deviation, due_week, due_weeks, edit_phases, frame_blocks, frame_hint, group_sessions, horizon, outline_weeks,
-                        plan_span, plan_weeks, reference_monday, replan_date, required_tests, shape_volume, week_kinds)
+                        periodized_volume, phase_request, phase_snapshot, plan_span, plan_weeks, reference_monday, replan_date, required_tests, shape_volume, week_kinds)
 
 
 def phase(block_type, weeks, hours=6.0, secondary=None):
@@ -354,6 +354,29 @@ class PhaseEditTests(unittest.TestCase):
     def edit(self, items, taper=None, today=date(2026, 10, 16), shape=None):
         data = {'phases': [{'id': i, 'blockType': t, 'weeks': w} for i, t, w in items], 'taperWeeks': taper}
         return edit_phases(self.plan, self.profile, data, today, lambda monday: 10, 5.0, shape)
+
+    def test_block_periodization_does_not_change_past_weeks_or_unrelated_targets(self):
+        today = date(2026, 11, 3)  # Week 3 of the first phase.
+        view = phase_snapshot(self.plan, today)
+        settings = self.plan['settings']
+        def edit(**fields):
+            return phase_request(view, {'updateOnly': True, 'phases': [{'id': self.ids[0], **fields}]})
+        def volume(data):
+            return periodized_volume(data, {}, settings, self.profile, 2, [10] * 15)
+        self.assertEqual(view['phases'][0]['pastWeeks'], 2)
+        with self.assertRaisesRegex(CoachError, 'vergangene Wochen'):
+            edit(purpose='Retroaktiv')
+        with self.assertRaisesRegex(CoachError, 'Vergangene Wochen'):
+            volume(edit(weekPlan=[{'week': 2, 'hours': 3}]))
+        data = edit(rhythm='2:1', weekPlan=[{'week': 3, 'focus': 'Locker'}])
+        own = volume(data)
+        self.assertEqual(len(own['weeks']), 4)
+        self.assertEqual(own['weeks'][iso_week(today)]['kind'], 'deload')
+        shape = lambda blocks, keep: shape_volume(blocks, settings, self.profile, [10] * 15, [None] * 15, 5, 7, own, keep)
+        blocks, _, _ = edit_phases(self.plan, self.profile, data, today, lambda monday: 10, 5, shape)
+        self.assertEqual(blocks[0]['weeks'][:2], self.plan['blocks'][0]['weeks'][:2])
+        self.assertEqual(blocks[0]['weeks'][2]['focus'], 'Locker')
+        self.assertEqual(blocks[1:], self.plan['blocks'][1:])
 
     def test_an_added_block_keeps_the_rhythm_running_over_the_blocks(self):
         # Regression: an added block used to restart the rhythm per block (2:1 in a 6-week block).

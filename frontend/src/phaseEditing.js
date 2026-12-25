@@ -22,7 +22,8 @@ export function editorState(overview) {
     const end = start + phase.weeks - 1;
     const event = events.find(e => e.week === end && FINAL.includes(phase.blockType));
     return { key: nextKey(), id: phase.id, blockType: phase.blockType, weeks: phase.weeks, anchor: event ? event.week : null,
-      event: event?.title || null, locked: end < current, minWeeks: Math.max(1, current - start) };
+      event: event?.title || null, locked: end < current, pastWeeks: Math.max(0, Math.min(phase.weeks, current - start)),
+      minWeeks: Math.max(1, current - start) };
   });
   return { items, total, current, events, taperWeeks: overview.taperWeeks ?? null };
 }
@@ -76,7 +77,7 @@ export function shrink(state, i) {
   return replace(state, state.items.map((other, k) => k === i ? { ...other, weeks: other.weeks - 1 } : other));
 }
 
-const movable = item => item && !item.locked && item.anchor == null && item.minWeeks <= 1;
+export const movable = item => !!item && !item.pastWeeks && item.anchor == null;
 
 /** Swaps a block with its neighbour; both must be ahead and free of an event. */
 export function move(state, i, direction) {
