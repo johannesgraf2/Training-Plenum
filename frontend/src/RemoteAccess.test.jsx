@@ -14,7 +14,14 @@ const remote = {
 let host, root, originalFetch, current, network, onClose;
 const response = (payload, ok = true) => ({ ok, json: async () => payload });
 
+const configuredUrl = process.env.REACT_APP_CLAUDE_MCP_URL;
+afterEach(() => {
+  if (configuredUrl === undefined) delete process.env.REACT_APP_CLAUDE_MCP_URL;
+  else process.env.REACT_APP_CLAUDE_MCP_URL = configuredUrl;
+});
+
 beforeEach(() => {
+  delete process.env.REACT_APP_CLAUDE_MCP_URL;
   global.IS_REACT_ACT_ENVIRONMENT = true;
   current = { ...mcp }; network = { ...remote }; onClose = jest.fn();
   originalFetch = global.fetch;
@@ -122,4 +129,25 @@ test('without AI features only the remote access is left', async () => {
   expect(host.textContent).toContain('Von unterwegs öffnen');
   expect(host.textContent).not.toContain('Claude');
   expect(global.fetch.mock.calls.some(([url]) => url.includes('/api/mcp'))).toBe(false);
+});
+
+test('shows only the separate connector URL without commands that change the host', async () => {
+  const url = 'https://training-plenum.tail1234.ts.net/mcp';
+  process.env.REACT_APP_CLAUDE_MCP_URL = url;
+  network = { ...remote, tailscale: { installed: false, running: false } };
+  await render();
+  expect(codes()).toEqual([url]);
+  expect(host.textContent).toContain('Automatisch registrieren');
+  expect(host.textContent).not.toContain('aktiv (Funnel)');
+  await click('Freigabecode erzeugen');
+  expect(host.querySelector('.remote-code strong').textContent).toBe('ABCD-EFGH');
+});
+
+test.each(['pending', 'active'])('shows authenticator mode %s without fallback credentials', async mode => {
+  process.env.REACT_APP_CLAUDE_MCP_URL = 'https://training-plenum.tail1234.ts.net/mcp';
+  current = { ...mcp, twoFactor: mode };
+  await render();
+  expect(host.textContent).toContain(mode === 'pending' ? '127.0.0.1:5187' : 'sechsstelligen Code');
+  expect(button('Freigabecode erzeugen')).toBeUndefined();
+  expect(button('Token erzeugen')).toBeUndefined();
 });

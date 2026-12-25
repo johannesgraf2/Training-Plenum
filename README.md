@@ -213,7 +213,7 @@ In der Seitenleiste unter **Claude & Fernzugriff** steht alles, was dafür nöti
 
 - **Von unterwegs:** Tailscale auf Rechner und Handy installieren, einmal `tailscale serve --bg 5000` (Windows-App) oder `tailscale serve --bg 80` (Docker) ausführen und auf dem Handy `https://<rechner>.<tailnet>.ts.net` öffnen. Die App ist nur in deinem Tailnet sichtbar.
 - **Claude Code und Claude Desktop** verbinden sich mit einem Token, das im Dialog erzeugt wird. Der Dialog zeigt dazu den fertigen Befehl bzw. die Konfiguration.
-- **claude.ai und die Claude-App auf dem Handy** verbinden sich aus der Cloud von Anthropic. Dafür kommt per `tailscale funnel --bg --https=8443 5001` nur der Claude-Port ins Internet, der ausschließlich MCP und die Anmeldung beantwortet. Die Verbindung bestätigst du mit einem Freigabecode aus der App.
+- **claude.ai und die Claude-App auf dem Handy** erreichen Training Plēnum über einen [eigenen Tailscale Funnel auf Port 443](CLAUDE-UND-TAILSCALE.md#separater-funnel-mit-docker). Nur MCP und die Anmeldung sind öffentlich erreichbar. Für den Connector „Training Plēnum“ kannst du ein eigenes Passwort und eine Authenticator-App einrichten.
 - Claude darf standardmäßig **nur lesen**. „Lesen und Einheiten planen“ erlaubt zusätzlich, Workouts anzulegen, zu ändern und zu löschen. GPS-Positionen gehen nie an Claude.
 - **Als KI-Coach:** Mit Claude als AI-Provider beantwortet Claude auch die Anfragen des KI-Coachs, dafür reicht „Nur lesen“.
 

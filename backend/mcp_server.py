@@ -16,7 +16,7 @@ Two kinds of bearer token open /mcp:
 - OAuth 2.1 for Claude's hosted apps (claude.ai, desktop connectors, mobile). They register themselves (RFC 7591),
   sign in with PKCE (S256) and refresh with rotating refresh tokens. Those apps connect from Anthropic's cloud, so the
   sign-in page is on the internet once the Claude port is published with Tailscale Funnel (remote_access.py); it
-  therefore asks for a one-time approval code that only the app itself shows.
+  requires a password and TOTP when configured, otherwise a short-lived pairing code from the app.
 """
 import base64
 import hashlib
@@ -40,8 +40,9 @@ from analytics import HR_LIMITS, POWER_LIMITS, activity_summary, zones
 from claude_bridge import BRIDGE, COACH_PROMPT, BridgeError
 from coach_domain import AI_OFF
 from remote_access import allowed_origins
+from mcp_auth import register_auth
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 PROTOCOL_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26')
 ACCESS_SECONDS = 3600
 REFRESH_DAYS = 60
@@ -63,7 +64,11 @@ INSTRUCTIONS = (
     'Minuten, Distanz in km, Leistung in Watt, Puls in bpm, Pace in Sekunden pro km. Fitness ist die CTL (42 Tage), '
     'Zonen beziehen sich auf die gespeicherte FTP und HFmax. Werte sind eigene Berechnungen der Plattform; WHOOP-Werte '
     'sind Näherungen, kein Medizinprodukt. Plane Einheiten nur, wenn der Athlet darum bittet, und nenne Datum und '
-    'Inhalt, bevor du sie anlegst oder änderst. Gesperrte Einheiten lassen sich nicht ändern. Bittet der Athlet dich, die '
+    'Inhalt, bevor du sie anlegst oder änderst. Bei „Training anpassen“ den Kalender mit list_planned_workouts prüfen, '
+    'bei schlechtem Schlaf auch get_recovery. Bestehende Einheiten anhand ihrer ID ändern, für eine Verschiebung nur '
+    'date angeben. Gesperrte Einheiten bleiben unverändert. Training ohne Datum als eigene Vorlage speichern, wenn '
+    'der Athlet eine Vorlage möchte. Bei unklarer Zuordnung nachfragen. Nur auf ausdrücklichen Wunsch löschen. '
+    'Vor einer Wiederholung nach einem Fehler den Kalender prüfen. Bittet der Athlet dich, die '
     'Anfragen des AI Coachs zu beantworten, nimm next_coach_request und answer_coach_request im Wechsel, bis keine mehr offen ist.')
 COACH_WAIT_SECONDS = 20  # The next step of a plan follows seconds after an answer; below the 60 s of common proxies.
 COACH_HOW_TO = (
@@ -148,6 +153,14 @@ WORKOUT = {'type': 'object', 'required': ['name', 'sport', 'date', 'steps'], 'pr
     'steps': {'type': 'array', 'minItems': 1, 'maxItems': 50, 'items': {'anyOf': [STEP, REPEAT]},
               'description': 'Höchstens 50 Schritte einschließlich der Wiederholungsblöcke'}}}
 
+TEMPLATE = {'type': 'object', 'required': ['name', 'sport', 'steps'], 'additionalProperties': False,
+            'properties': {key: value for key, value in WORKOUT['properties'].items() if key != 'date'}}
+
+
+def changes(definition):
+    return {'type': 'object', 'properties': definition['properties'], 'minProperties': 1, 'additionalProperties': False}
+
+
 READ = {'readOnlyHint': True, 'openWorldHint': False}
 WRITE = {'readOnlyHint': False, 'destructiveHint': False, 'idempotentHint': False, 'openWorldHint': False}
 
@@ -193,6 +206,7 @@ def register_mcp(app, db, user_id):
         used_at = db.Column(db.DateTime, nullable=True)
 
     app.extensions['mcp_models'] = (McpAccess, McpClient, McpGrant)
+    auth_state, verify_factors = register_auth(app, db, user_id)
 
     def access(create=False):
         row = db.session.get(McpAccess, user_id)
@@ -369,8 +383,40 @@ def register_mcp(app, db, user_id):
     def create_workout(arguments):
         return internal('POST', '/api/workouts', body=arguments['workout'])
 
+    def get_workout(arguments):
+        return internal('GET', f'/api/workouts/{arguments["id"]}')
+
     def update_workout(arguments):
-        return internal('PUT', f'/api/workouts/{arguments["id"]}', body=arguments['workout'])
+        return internal('PATCH', f'/api/workouts/{arguments["id"]}', body=arguments['workout'])
+
+    def copy_to_calendar(source, target_date):
+        # Copy only the workout definition, never its identity or lock.
+        workout = {key: source[key] for key in TEMPLATE['properties'] if key in source}
+        return create_workout({'workout': {**workout, 'date': target_date}})
+
+    def copy_workout(arguments):
+        return copy_to_calendar(get_workout(arguments), arguments['date'])
+
+    def list_templates(arguments):
+        templates = internal('GET', '/api/workout-templates')
+        return {'templates': [{key: item[key] for key in ('id', 'name', 'sport')} for item in templates
+                              if not arguments.get('sport') or item['sport'] == arguments['sport']]}
+
+    def get_template(arguments):
+        return internal('GET', f'/api/workout-templates/{arguments["id"]}')
+
+    def create_template(arguments):
+        return internal('POST', '/api/workout-templates', body=arguments['workout'])
+
+    def update_template(arguments):
+        return internal('PATCH', f'/api/workout-templates/{arguments["id"]}', body=arguments['workout'])
+
+    def delete_template(arguments):
+        internal('DELETE', f'/api/workout-templates/{arguments["id"]}')
+        return {'deleted': arguments['id']}
+
+    def schedule_template(arguments):
+        return copy_to_calendar(get_template(arguments), arguments['date'])
 
     def delete_workout(arguments):
         internal('DELETE', f'/api/workouts/{arguments["id"]}')
@@ -438,6 +484,12 @@ def register_mcp(app, db, user_id):
         ('list_planned_workouts', 'Geplante Einheiten', READ, schema({'from': DATE, 'to': DATE}), planned_workouts, False,
          'Geplante Workouts im Kalender mit allen Schritten und Zielen; ohne Angaben die nächsten 14 Tage. locked heißt, '
          'die Einheit ist fixiert und darf nicht geändert werden.'),
+        ('get_planned_workout', 'Workout ansehen', READ, schema({'id': ID}, ['id']), get_workout, False,
+         'Liest eine Kalendereinheit mit Datum, Sperre und allen Intervallen über ihre ID aus list_planned_workouts.'),
+        ('list_workout_templates', 'Eigene Vorlagen', READ, schema({'sport': WORKOUT['properties']['sport']}), list_templates, False,
+         'Meine Vorlagen ohne Datum mit ID, Sportart und Name. Details mit get_workout_template abrufen.'),
+        ('get_workout_template', 'Vorlage ansehen', READ, schema({'id': ID}, ['id']), get_template, False,
+         'Liest eine eigene Vorlage mit allen Intervallen über ihre ID aus list_workout_templates.'),
         ('get_today', 'Heute', READ, schema({'date': DATE}), today, False,
          'Der Tag aus Sicht des AI Coachs: geplante Einheiten, Check-in, Ampel für die Tagesform, aktive Beschwerden, '
          'WHOOP-Erholung, Hinweise und die Einheiten der nächsten drei Tage.'),
@@ -447,12 +499,26 @@ def register_mcp(app, db, user_id):
         ('create_planned_workout', 'Einheit planen', WRITE, schema({'workout': WORKOUT}, ['workout']), create_workout, True,
          'Legt ein strukturiertes Workout im Kalender an. Ist Garmin Connect verbunden und das Senden aktiv, landet es auch '
          'im Garmin-Kalender. Watt- und Pulsziele aus FTP und HFmax von get_training_overview ableiten.'),
-        ('update_planned_workout', 'Einheit ändern', WRITE,
-         schema({'id': ID, 'workout': WORKOUT}, ['id', 'workout']), update_workout, True,
-         'Ersetzt ein geplantes Workout vollständig (auch zum Verschieben: neues date). Gesperrte Einheiten sind ausgenommen.'),
+        ('update_planned_workout', 'Einheit ändern oder verschieben', {**WRITE, 'destructiveHint': True},
+         schema({'id': ID, 'workout': changes(WORKOUT)}, ['id', 'workout']), update_workout, True,
+         'Training anpassen mit ID aus list_planned_workouts. In workout nur die Änderungen senden, zum Verschieben '
+         'nur date. steps ersetzt alle Schritte. Leere notes entfernt den Hinweis. Gesperrte Einheiten bleiben fix.'),
+        ('copy_planned_workout', 'Einheit kopieren', WRITE, schema({'id': ID, 'date': DATE}, ['id', 'date']), copy_workout, True,
+         'Kopiert ein geplantes Workout als neue, unabhängige Einheit auf das Zieldatum. Das Original bleibt erhalten.'),
         ('delete_planned_workout', 'Einheit löschen', {**WRITE, 'destructiveHint': True, 'idempotentHint': True},
          schema({'id': ID}, ['id']), delete_workout, True,
          'Löscht ein geplantes Workout aus dem Kalender. Gesperrte Einheiten sind ausgenommen.'),
+        ('create_workout_template', 'Vorlage erstellen', WRITE, schema({'workout': TEMPLATE}, ['workout']), create_template, True,
+         'Speichert ein wiederverwendbares strukturiertes Workout ohne Datum unter Meine Vorlagen. Kein Kalendereintrag.'),
+        ('update_workout_template', 'Vorlage ändern', {**WRITE, 'destructiveHint': True},
+         schema({'id': ID, 'workout': changes(TEMPLATE)}, ['id', 'workout']), update_template, True,
+         'Ändert nur die übergebenen Felder der Vorlage. steps ersetzt alle Schritte. Bereits geplante Einheiten bleiben gleich.'),
+        ('schedule_workout_template', 'Vorlage einplanen', WRITE,
+         schema({'id': ID, 'date': DATE}, ['id', 'date']), schedule_template, True,
+         'Plant eine eigene Vorlage als neue Kalendereinheit für date. ID aus list_workout_templates verwenden.'),
+        ('delete_workout_template', 'Vorlage löschen', {**WRITE, 'destructiveHint': True, 'idempotentHint': True},
+         schema({'id': ID}, ['id']), delete_template, True,
+         'Entfernt nur die angegebene eigene Vorlage. Die Einheiten im Kalender bleiben erhalten.'),
         ('next_coach_request', 'Coach-Anfrage abholen', READ,
          schema({'waitSeconds': {'type': 'integer', 'minimum': 0, 'maximum': 50, 'default': COACH_WAIT_SECONDS,
                                  'description': 'So lange auf eine neue Anfrage warten'}}),
@@ -550,12 +616,12 @@ def register_mcp(app, db, user_id):
     def caller():
         """('token', access row) or ('oauth', grant) for a valid bearer token, else None."""
         header = request.headers.get('Authorization', '')
-        if not header.startswith('Bearer ') or not header[7:].strip():
+        if not header.startswith('Bearer ') or not header[7:].strip() or auth_state() == 'pending':
             return None
         hashed = digest(header[7:].strip())
         now = datetime.utcnow()
         row = access()
-        if row and row.token_hash and hmac.compare_digest(hashed, row.token_hash):
+        if row and row.token_hash and auth_state() == 'off' and hmac.compare_digest(hashed, row.token_hash):
             if not row.token_used_at or now - row.token_used_at > USED_EVERY:
                 row.token_used_at = now
                 db.session.commit()
@@ -569,7 +635,7 @@ def register_mcp(app, db, user_id):
         return None
 
     def unauthorized(error=None):
-        response = jsonify(error='Anmeldung erforderlich: Token aus Training Plēnum unter „Claude & Fernzugriff“.')
+        response = jsonify(error='Anmeldung erforderlich. Bitte Training Plēnum über den Connector verbinden.')
         response.status_code = 401
         metadata = f'{base_url()}/.well-known/oauth-protected-resource/mcp'
         response.headers['WWW-Authenticate'] = (f'Bearer error="{error}", resource_metadata="{metadata}"' if error
@@ -683,7 +749,7 @@ def register_mcp(app, db, user_id):
                        redirect_uris=uris, grant_types=['authorization_code', 'refresh_token'], response_types=['code'],
                        token_endpoint_auth_method='none'), 201
 
-    # ─── OAuth: consent with the approval code ───
+    # ─── OAuth: consent with password and TOTP or a pairing code ───
 
     def pairing_check(row, entered):
         """Whether `entered` is the pending approval code; wrong attempts use it up after PAIRING_ATTEMPTS."""
@@ -709,6 +775,8 @@ def register_mcp(app, db, user_id):
             return None, consent_page(None, {}, 'Diese App ist nicht registriert. Bitte die Verbindung in Claude neu hinzufügen.', 400)
         registered = json.loads(client.redirect_uris)
         uri = values.get('redirect_uri') or (registered[0] if len(registered) == 1 else '')
+        if auth_state() != 'off' and uri not in ('https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback'):
+            return None, consent_page(None, {}, 'Diese Freigabe ist nur für den Claude-Connector bestimmt.', 400)
         if not redirect_matches(registered, uri):
             return None, consent_page(None, {}, 'Die Weiterleitungsadresse passt nicht zu dieser App.', 400)
         params = {key: values.get(key, '') for key in ('client_id', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource')}
@@ -726,21 +794,34 @@ def register_mcp(app, db, user_id):
 
     def consent_page(client, params, error=None, status=200):
         row = access()
-        level = 'lesen und geplante Einheiten anlegen, ändern und löschen' if row and row.allow_write else 'nur lesen'
+        level = 'lesen und geplante Einheiten sowie eigene Workout-Vorlagen anlegen, ändern und löschen' if row and row.allow_write else 'nur lesen'
         target = urlparse(params.get('redirect_uri', '')).hostname or ''
         hidden = ''.join(f'<input type="hidden" name="{key}" value="{html.escape(value)}">' for key, value in params.items())
         hidden += '<input type="hidden" name="response_type" value="code">'
-        body = (f'<h1>{html.escape(client.name)} möchte auf Training Plēnum zugreifen</h1>'
-                f'<p>Die App darf deine Trainingsdaten <strong>{level}</strong>. Danach geht es zurück zu '
-                f'<strong>{html.escape(target)}</strong>.</p>'
-                '<p>Wählst du Claude als Provider des AI Coachs, beantwortet sie auch dessen Anfragen.</p>'
-                '<form method="post" action="/oauth/authorize">' + hidden +
+        mode = auth_state()
+        if mode == 'pending' and client:
+            client, error, status = None, 'Bitte zuerst die Zwei-Faktor-Anmeldung über den privaten Einrichtungslink abschließen.', 403
+        if mode == 'active':
+            fields = ('<label for="password">Training-Plēnum-Passwort</label>'
+                      '<input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required autofocus>'
+                      '<label for="code">Code aus der Authenticator-App</label>'
+                      '<input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" '
+                      'autocomplete="one-time-code" placeholder="000000" required>'
+                      '<p class="hint">Nur bestätigen, wenn du die Verbindung gerade selbst in Claude gestartet hast.</p>')
+        else:
+            fields = (
                 '<label for="code">Freigabecode</label>'
                 '<input id="code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" '
                 'maxlength="12" placeholder="ABCD-EFGH" required autofocus>'
                 '<p class="hint">Den Code zeigt Training Plēnum im Menü unter deinem Namen → <em>Claude &amp; Fernzugriff</em> '
                 '→ <em>Freigabecode erzeugen</em>. Er gilt 10 Minuten und nur einmal.</p>'
-                + (f'<p class="error" role="alert">{html.escape(error)}</p>' if error else '') +
+            )
+        body = (f'<h1>{html.escape(client.name)} möchte auf Training Plēnum zugreifen</h1>'
+                f'<p>Die App darf deine Trainingsdaten <strong>{level}</strong>. Danach geht es zurück zu '
+                f'<strong>{html.escape(target)}</strong>.</p>'
+                '<p>Wählst du Claude als Provider des AI Coachs, beantwortet sie auch dessen Anfragen.</p>'
+                '<form method="post" action="/oauth/authorize">' + hidden + fields +
+                (f'<p class="error" role="alert">{html.escape(error)}</p>' if error else '') +
                 '<div class="actions"><button type="submit" name="action" value="allow">Erlauben</button>'
                 '<button type="submit" name="action" value="deny" formnovalidate class="secondary">Ablehnen</button></div>'
                 '</form>') if client else f'<h1>Verbindung nicht möglich</h1><p class="error" role="alert">{html.escape(error or "")}</p>'
@@ -751,8 +832,9 @@ def register_mcp(app, db, user_id):
                 'body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}'
                 'main{max-width:440px;margin:8vh auto;padding:28px 24px;background:var(--card);border:1px solid var(--line);border-radius:4px}'
                 '.brand{font-size:13px;letter-spacing:.04em;color:var(--muted);margin:0 0 14px}h1{font-size:20px;line-height:1.3;margin:0 0 10px}'
-                'label{display:block;font-weight:600;margin:18px 0 6px}input[name=code]{box-sizing:border-box;width:100%;font:600 22px/1.2 ui-monospace,monospace;'
+                'label{display:block;font-weight:600;margin:18px 0 6px}input[name=code],input[name=password]{box-sizing:border-box;width:100%;font:600 22px/1.2 ui-monospace,monospace;'
                 'letter-spacing:.12em;text-transform:uppercase;padding:10px 12px;border:1px solid var(--line);border-radius:3px;background:var(--bg);color:var(--fg)}'
+                'input[name=password]{text-transform:none;letter-spacing:normal;font-size:17px}'
                 '.hint{font-size:13px;color:var(--muted)}.error{color:var(--danger);font-weight:600}.actions{display:flex;gap:10px;margin-top:18px}'
                 'button{flex:1;font:600 15px system-ui,sans-serif;padding:11px;border-radius:3px;border:1px solid var(--accent);background:var(--accent);color:var(--on);cursor:pointer}'
                 'button.secondary{background:transparent;color:var(--fg);border-color:var(--line)}@media (max-width:480px){main{margin:0;min-height:100vh;border:0;border-radius:0}}</style>'
@@ -777,11 +859,17 @@ def register_mcp(app, db, user_id):
             return consent_page(None, {}, 'Diese Freigabe kam nicht von dieser Seite.', 403)
         if values.get('action') == 'deny':
             return back(params['redirect_uri'], params['state'], error='access_denied')
-        row = access(create=True)
-        approved, error = pairing_check(row, values.get('code'))
-        db.session.commit()
-        if not approved:
-            return consent_page(client, params, error, 400)
+        if auth_state() != 'off':
+            if values.get('action') != 'allow':
+                return consent_page(client, params, 'Bitte die Anmeldung bestätigen.', 400)
+            error, status = verify_factors(values.get('password', ''), values.get('code', ''))
+            if error:
+                return consent_page(client, params, error, status)
+        else:
+            approved, error = pairing_check(access(create=True), values.get('code'))
+            db.session.commit()
+            if not approved:
+                return consent_page(client, params, error, 400)
         code = secrets.token_urlsafe(32)
         now = datetime.utcnow()
         db.session.add(McpGrant(id=digest(code), kind='code', client_id=client.id, family=str(uuid.uuid4()),
@@ -811,6 +899,8 @@ def register_mcp(app, db, user_id):
 
     @app.route('/oauth/token', methods=['POST'])
     def token():
+        if auth_state() == 'pending':
+            return oauth_error('invalid_grant', 'Bitte zuerst die Zwei-Faktor-Anmeldung einrichten.')
         values = request.form if request.form else (request.get_json(silent=True) or {})
         kind = values.get('grant_type')
         if kind not in ('authorization_code', 'refresh_token'):
@@ -863,7 +953,7 @@ def register_mcp(app, db, user_id):
     def status_body():
         row = access()
         pairing = row and row.pairing_hash and row.pairing_expires_at and row.pairing_expires_at > datetime.utcnow()
-        return {'token': {'createdAt': utc(row.token_created_at), 'lastUsedAt': utc(row.token_used_at),
+        return {'twoFactor': auth_state(), 'token': {'createdAt': utc(row.token_created_at), 'lastUsedAt': utc(row.token_used_at),
                           'lastClient': row.last_client} if row and row.token_hash else None,
                 'allowWrite': bool(row and row.allow_write),
                 'pairingExpiresAt': utc(row.pairing_expires_at) if pairing else None,
@@ -875,6 +965,8 @@ def register_mcp(app, db, user_id):
 
     @app.route('/api/mcp/token', methods=['POST', 'DELETE'])
     def mcp_token():
+        if request.method == 'POST' and auth_state() != 'off':
+            return jsonify(error='Bei Zwei-Faktor-Anmeldung sind persönliche Tokens deaktiviert.'), 403
         row = access(create=True)
         if request.method == 'DELETE':
             row.token_hash = row.token_created_at = row.token_used_at = row.last_client = None
@@ -897,6 +989,8 @@ def register_mcp(app, db, user_id):
 
     @app.route('/api/mcp/pairing', methods=['POST'])
     def mcp_pairing():
+        if auth_state() != 'off':
+            return jsonify(error='Bitte die Authenticator-App verwenden.'), 403
         row = access(create=True)
         code = ''.join(secrets.choice(PAIRING_ALPHABET) for _ in range(8))
         row.pairing_hash, row.pairing_attempts = digest(code), 0

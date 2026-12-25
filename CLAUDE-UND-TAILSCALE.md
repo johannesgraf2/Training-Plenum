@@ -29,15 +29,42 @@ Mit `start-local.ps1` oder `npm start` liefern Seite und API zwei verschiedene P
 Zuerst im Dialog wählen, was Claude darf:
 
 - **Nur lesen** (Standard): Überblick, Aktivitäten, Wochenumfang & Fitness, Bestwerte, geplante Einheiten, der heutige Tag aus Sicht des AI Coachs, WHOOP-Erholung.
-- **Lesen und Einheiten planen**: zusätzlich Workouts anlegen, ändern und löschen. Sie landen im Kalender und, wenn Garmin Connect verbunden ist, im Garmin-Kalender. Gesperrte Einheiten bleiben unangetastet.
+- **Lesen und Einheiten planen**: zusätzlich Workouts und eigene Vorlagen anlegen, ändern und löschen. Geplante Einheiten können mit Garmin synchronisiert werden. Vorlagen haben kein Datum, bis du sie einplanst. Gesperrte Einheiten bleiben unangetastet.
 
-Je nach Claude-Programm gibt es zwei Wege:
+### Zwei-Faktor-Anmeldung für den Claude-Connector
+
+In dieser Docker-Installation verlangt der Connector ein eigenes Training-Plēnum-Passwort und einen sechsstelligen zeitbasierten Code (TOTP). Exo behält seinen eigenen Eintrag. Der Schutz gilt für die OAuth-Anmeldung des Connectors. Die Web-App im Heimnetz behält ihren bisherigen Zugriff.
+
+1. Im lokalen Compose-Override unter `backend.environment` den Wert `TRAINHUB_MCP_REQUIRE_2FA=1` setzen und das Backend mit `docker compose up -d --build backend` starten. Bis zur Einrichtung ist die Anmeldung gesperrt.
+2. Zur Ersteinrichtung **eine** der beiden Varianten auf dem Mac im Projektverzeichnis starten.
+
+   **Direkt auf dem iPhone** mit dem separaten Plēnum-Knoten aus diesem Projekt und der lokalen Docker-Datenbank
+
+   ```bash
+   ./deploy/claude/start-mobile-setup.sh
+   ```
+
+   Auf dem iPhone Tailscale mit dem Konto des Plēnum-Knotens verbinden. Den ausgegebenen privaten HTTPS-Link in Safari öffnen. „In Authenticator öffnen“ wählen. Falls eine andere App startet, unter „Schlüssel von Hand eingeben“ den Schlüssel kopieren und in der gewünschten App als zeitbasierten Eintrag hinzufügen. Der Assistent lauscht nur auf Loopback im Plēnum-Knoten. Nur das zugehörige Tailscale-Konto kann ihn über Serve auf Port 8443 erreichen. Der öffentliche Funnel bleibt auf Port 443. Zum Abbrechen `docker stop plenum-authenticator-mobile` ausführen.
+
+   **Am Mac mit QR-Code**
+
+   ```bash
+   docker compose run -d --rm --no-deps --name plenum-authenticator-setup -p 127.0.0.1:5187:5187 backend python mcp_setup.py --docker
+   ```
+
+   [Lokale Einrichtung](http://127.0.0.1:5187/) direkt auf dem Mac öffnen. In der Authenticator-App am Handy den QR-Code scannen oder den zeitbasierten Schlüssel eingeben.
+
+3. Ein eigenes Passwort mit mindestens zwölf Zeichen festlegen und den aktuellen Code bestätigen. Sind die AI-Features aus, fragt der Assistent vor dem Einschalten nach. Der Einrichtungsschlüssel bleibt beim Neuladen 15 Minuten lang gleich. Nach Ablauf die Seite neu öffnen und den neuen Schlüssel übernehmen.
+4. Die Aktivierung widerruft frühere Plēnum-Tokens und Freigaben. Der Assistent beendet sich danach. Für die Anmeldung in Claude den nächsten Code verwenden. Ein Code kann nur einmal genutzt werden. Nach fünf Fehlversuchen pausiert die Anmeldung fünf Minuten.
+5. Beim Wechsel oder Verlust des Handys den Assistenten mit der Mac-Variante erneut starten und am Ende des Befehls `--replace` ergänzen. Erst die bestätigte Neueinrichtung ersetzt die bisherigen Zugangsdaten. Das Passwort ist als Argon2id-Hash gespeichert, der TOTP-Schlüssel verschlüsselt. Den Server-Schlüssel getrennt von der Datenbank sichern.
+
+Die folgenden persönlichen Tokens und Freigabecodes sind nur für Installationen ohne Zwei-Faktor-Anmeldung verfügbar.
 
 | Programm | Verbindet sich von | Anmeldung | Erreicht |
 |---|---|---|---|
 | Claude Code | deinem Gerät | persönliches Token | lokal oder über das Tailnet |
 | Claude Desktop mit Konfigurationsdatei | deinem Gerät | persönliches Token | lokal oder über das Tailnet |
-| claude.ai, Claude-App (Handy), Connectors in Claude Desktop | der Cloud von Anthropic | Freigabe mit Code (OAuth) | nur über Tailscale Funnel |
+| claude.ai, Claude-App (Handy), Connectors in Claude Desktop | der Cloud von Anthropic | Passwort und Authenticator-Code oder Freigabecode (OAuth) | nur über Tailscale Funnel |
 
 ### Claude Code und Claude Desktop (Token)
 
@@ -69,15 +96,17 @@ Danach Claude Desktop neu starten. Ein neues Token macht das alte ungültig; **T
 
 Diese Apps verbinden sich aus der Cloud von Anthropic und erreichen dein Tailnet nicht. Dafür gibt es einen eigenen **Claude-Port (5001)**: Er beantwortet ausschließlich `/mcp` und die OAuth-Anmeldung, alles andere gibt es dort nicht. Nur er kommt per Tailscale Funnel ins Internet.
 
-1. Einmalig im Terminal:
+[Claude benötigt für Remote-Connectoren HTTPS auf Port 443](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Ein eigener Tailscale-Knoten für Training Plēnum erlaubt den Parallelbetrieb mit anderen Diensten wie Exo auf demselben Rechner. Die Namen, OAuth-Anmeldungen und Freigaben bleiben getrennt.
 
-   ```bash
-   tailscale funnel --bg --https=8443 5001
-   ```
+#### Separater Funnel mit Docker
 
-   Ist Funnel in deinem Tailnet noch aus, zeigt Tailscale einen Link zum Einschalten. Abschalten: `tailscale funnel --https=8443 off`.
-2. In Claude unter **Einstellungen → Connectors → Eigenen Connector hinzufügen** die Adresse `https://<rechner>.<tailnet>.ts.net:8443/mcp` eintragen. Weitere Felder bleiben leer.
-3. Beim Verbinden öffnet Claude die Freigabeseite von Training Plēnum. Sie fragt nach einem **Freigabecode**: im Dialog **Freigabecode erzeugen**, den Code eintippen und **Erlauben**. Der Code gilt 10 Minuten und nur einmal; nach 5 falschen Versuchen ist er verbraucht.
+1. Training Plēnum wie gewohnt mit Docker starten. Im Projektverzeichnis zusätzlich `docker compose -f deploy/claude/compose.yaml up -d` ausführen. Die Konfiguration verwendet das Docker-Netz `training-plenum_default`.
+2. Über `docker compose -f deploy/claude/compose.yaml exec tailscale tailscale status` die Anmeldeadresse aufrufen und das Gerät **training-plenum** im eigenen Tailnet bestätigen. Falls erforderlich, in Tailscale Funnel für dieses Gerät erlauben. Die Anmeldung bleibt im Docker-Volume `plenum-claude_identity` erhalten.
+3. Mit `docker compose -f deploy/claude/compose.yaml exec tailscale tailscale funnel status` die tatsächliche HTTPS-Adresse prüfen. Sie gehört zum neuen Gerät. Die Tailscale-Befehle direkt auf dem Mac verwalten einen anderen Knoten. Dort keine bestehenden Freigaben ändern.
+4. In Claude unter **Connectors → Eigenen Connector hinzufügen** den Namen **Training Plēnum** und die URL `https://training-plenum.<tailnet>.ts.net/mcp` eintragen. Bei abweichendem Gerätenamen die Adresse aus Schritt 3 mit angehängtem `/mcp` verwenden. **OAuth** und **Automatisch registrieren (DCR)** wählen.
+5. In Training Plēnum unter **Claude & Fernzugriff** die Rechte prüfen. Auf der Freigabeseite das Plēnum-Passwort und den aktuellen Authenticator-Code eingeben und **Erlauben** wählen. Nur bei Installationen ohne Zwei-Faktor-Anmeldung den zehn Minuten gültigen Freigabecode aus der App erzeugen.
+
+Der lokale Proxy lässt nur MCP, die Anmeldung und die OAuth-Metadaten an den separaten Backend-Port 5001 durch. Die App selbst bleibt außerhalb des Funnels. Mit `docker compose -f deploy/claude/compose.yaml stop` lässt sich nur dieser Zugang abschalten. Die übrigen Dienste laufen weiter.
 
 Der Connector gilt dann für claude.ai, die Desktop-App und das Handy. Verbundene Apps stehen im Dialog und lassen sich dort einzeln **trennen**. Die Anmeldung erneuert sich selbst: Zugriffstokens gelten eine Stunde, das Erneuerungstoken 60 Tage und wird bei jeder Erneuerung ersetzt.
 
@@ -115,7 +144,10 @@ Der AI Coach braucht für Pläne und Chat eine KI. Statt eines OpenAI-API-Keys k
 | `list_planned_workouts`, `get_today` | Kalender, Tagesform-Ampel, Hinweise des AI Coachs |
 | `get_recovery` | WHOOP: Schlaf, HRV, Ruhepuls, Readiness, Strain |
 | `next_coach_request`, `answer_coach_request` | nur mit Claude als AI-Provider: offene Anfragen des AI Coachs mit Anweisungen, verdichtetem Trainingskontext und Antwortschema, und die Antwort darauf |
-| `create_planned_workout`, `update_planned_workout`, `delete_planned_workout` | nur mit „Lesen und Einheiten planen“ |
+| `get_planned_workout` | Einzelne Einheit mit Intervallen, Zielbereichen und Sperrstatus |
+| `create_planned_workout`, `update_planned_workout`, `copy_planned_workout`, `delete_planned_workout` | Kalender bearbeiten. Zum Verschieben reichen ID und neues Datum. Eine Kopie erhält eine neue ID. |
+| `list_workout_templates`, `get_workout_template` | Eigene Vorlagen durchsuchen und den vollständigen Ablauf lesen |
+| `create_workout_template`, `update_workout_template`, `delete_workout_template`, `schedule_workout_template` | Eigene Vorlagen verwalten und für ein Datum einplanen. Vorlagenänderungen lassen bereits geplante Einheiten unverändert. |
 
 **GPS-Positionen gehen nie an Claude**, auch nicht im Verlauf einer Aktivität. Originaldateien werden nicht übertragen. Was Claude abruft, verarbeitet Anthropic nach seinen Datenschutzbedingungen. Wer das nicht möchte, verbindet Claude nicht oder bleibt bei „Nur lesen“ und fragt gezielt.
 
@@ -129,19 +161,16 @@ Der AI Coach braucht für Pläne und Chat eine KI. Statt eines OpenAI-API-Keys k
 
 ## Docker
 
-Der Container hat keine Tailscale-CLI und kann die Tailnet-Adresse deshalb nicht selbst erkennen. In `docker-compose.yml` beim Backend eintragen:
+Der separate Claude-Knoten braucht keine Freigabe als App-Ursprung. Optional lässt sich im lokalen Compose-Override unter `frontend.environment` mit `REACT_APP_CLAUDE_MCP_URL=https://training-plenum.<tailnet>.ts.net/mcp` die eigene Connector-Adresse für den Dialog hinterlegen. Das Frontend zeigt die konfigurierte Adresse an und prüft keine externe Erreichbarkeit.
 
-```yaml
-- TRAINHUB_REMOTE_URL=https://<rechner>.<tailnet>.ts.net,https://<rechner>.<tailnet>.ts.net:8443
-```
-
-Tailscale läuft auf dem Host: `tailscale serve --bg 80` (nginx) und für Claudes Apps `tailscale funnel --bg --https=8443 5001`. Den Port 5001 bindet `docker-compose.yml` nur an `127.0.0.1` des Hosts.
+Für die **private Web-App** kann das Backend eine eigene erlaubte Adresse über `TRAINHUB_REMOTE_URL` erhalten. Nur die tatsächlich im Tailnet genutzte App-Adresse eintragen. Bei bestehenden Diensten zuerst `tailscale serve status` auf dem Host prüfen und belegte Ports unverändert lassen.
 
 ## Einstellungen
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `TRAINHUB_REMOTE_URL` | – | Zusätzliche erlaubte Adressen, kommagetrennt (z. B. die Tailnet-Adresse im Docker-Betrieb). `TRAINHUB_COACH_ORIGINS` gilt weiterhin. |
+| `TRAINHUB_MCP_REQUIRE_2FA` | `0` | `1` sperrt den Connector bereits vor der Ersteinrichtung. Eine eingerichtete Zwei-Faktor-Anmeldung bleibt auch ohne diese Variable aktiv. |
 | `TRAINHUB_CLAUDE_PORT` | `5001` | Port nur für MCP und OAuth; `0` schaltet ihn ab. |
 | `TRAINHUB_CLAUDE_HOST` | `127.0.0.1` | Adresse des Claude-Ports (im Container `0.0.0.0`). |
 | `TRAINHUB_APP_PORT` | Windows-App `5000` | Port, der Seite und API gemeinsam liefert; nur für den Befehlsvorschlag im Dialog. |
@@ -152,7 +181,7 @@ Tailscale läuft auf dem Host: `tailscale serve --bg 80` (nginx) und für Claude
 | Meldung | Ursache und Lösung |
 |---|---|
 | „Diese Adresse ist hier nicht freigegeben“ über die Tailnet-Adresse | Tailscale wurde nicht erkannt (Docker, ungewöhnlicher Installationsort). Im Dialog **Erneut prüfen** oder die Adresse in `TRAINHUB_REMOTE_URL` eintragen. |
-| Claude: „Couldn't reach the MCP server“ | Funnel läuft nicht oder zeigt nicht auf Port 5001: `tailscale funnel status`. Die Adresse muss auf `:8443/mcp` enden. |
+| Claude: „Couldn't reach the MCP server“ | Im separaten Container `tailscale funnel status` prüfen. Die HTTPS-Adresse muss auf `/mcp` enden und Port 443 verwenden. |
 | „Der Claude-Port 5001 läuft nicht“ | Ein anderes Programm nutzt den Port. `TRAINHUB_CLAUDE_PORT` auf einen freien Port setzen und den Funnel-Befehl anpassen. |
 | `tailscale serve` meldet „Access denied“ | Windows: PowerShell als Administrator starten. Linux: `sudo` voranstellen oder einmalig `sudo tailscale set --operator=$USER`. |
 | Die Freigabeseite sagt „keinen gültigen Freigabecode“ | Der Code ist abgelaufen, verbraucht oder wurde 5-mal falsch eingegeben: einen neuen erzeugen. |

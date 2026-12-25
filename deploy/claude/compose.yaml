@@ -1,0 +1,30 @@
+name: plenum-claude
+services:
+  tailscale:
+    image: tailscale/tailscale:stable@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    hostname: training-plenum
+    restart: unless-stopped
+    environment:
+      TS_HOSTNAME: training-plenum
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+      TS_ACCEPT_DNS: "false"
+      TS_BOOT_TIMEOUT: 30m
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - identity:/var/lib/tailscale
+      - ./tailscale:/config:ro
+    networks: [plenum]
+  gateway:
+    image: nginx:alpine
+    restart: unless-stopped
+    network_mode: service:tailscale
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+networks:
+  plenum:
+    external: true
+    name: training-plenum_default
+volumes:
+  identity:

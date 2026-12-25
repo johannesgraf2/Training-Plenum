@@ -24,7 +24,9 @@ class CoachAPITests(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
         root = Path(cls.temp.name)
-        cls.environment = patch.dict(os.environ, {'DATABASE_URL': 'sqlite:///' + (root / 'coach.db').as_posix(),
+        # This fixture uses the personal-token flow. OAuth with an authenticator is covered in test_mcp_server.
+        cls.environment = patch.dict(os.environ, {'TRAINHUB_MCP_REQUIRE_2FA': '0',
+                                                 'DATABASE_URL': 'sqlite:///' + (root / 'coach.db').as_posix(),
                                                  'UPLOAD_FOLDER': str(root / 'uploads'),
                                                  'TRAINHUB_AI_ENCRYPTION_KEY': Fernet.generate_key().decode()})
         cls.environment.start()
