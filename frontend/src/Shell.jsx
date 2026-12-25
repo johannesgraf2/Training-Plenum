@@ -50,10 +50,11 @@ export function Sidebar({ page, selectedId, activities, garminChip, whoop, coach
   </>;
 }
 
-export function Topbar({ title, parent, onParent, onMenu, children }) {
+export function Topbar({ title, parent, onParent, onMenu, navigation, children }) {
   return <header className="kopfleiste">
     <button type="button" className="icon-knopf kopf-menue" aria-label="Menü öffnen" onClick={onMenu}><Icon name="menu" size={18} /></button>
     <nav aria-label="Pfad" className="pfad">{parent && <><button type="button" onClick={onParent}>{parent}</button><Icon name="chevron" size={14} /></>}<strong>{title}</strong></nav>
+    {navigation}
     <div className="kopf-ende">{children}</div>
   </header>;
 }

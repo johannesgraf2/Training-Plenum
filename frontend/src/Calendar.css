@@ -1,58 +1,258 @@
-.calendar-day { min-width: 0; }
-.calendar-day-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; min-height: 34px; }
-.calendar-add-workout { width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: transparent; color: var(--ink); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .12s, background .12s; }
+/* The month sits beside the page title. Month and year remain separate pickers. */
+@media (min-width: 701px) {
+  .app-calendar { --leiste: 230px; --kopf: 50px; }
+  .app-calendar .pfad { flex: 0 0 auto; font-size: 16px; }
+  .app-calendar .kopf-ende { min-width: 0; }
+  .app-calendar .pfad strong { font-weight: 600; }
+  .app-calendar .leiste-gruppe { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .app-calendar .leiste-zuletzt li > button { padding-block: 4px; min-height: 28px; }
+  .app-calendar .leiste-zuletzt small { display: none; }
+  .app-calendar .user-menu-name { max-width: 16vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .kopfleiste .calendar-toolbar { display: flex; align-items: center; gap: 6px; margin: 0 auto 0 12px; }
+  .kopfleiste .calendar-toolbar h2 { display: flex; align-items: center; gap: 5px; font-size: 16px; font-weight: 500; }
+  .app .kopfleiste .calendar-toolbar .auswahl { font: inherit; background: none; border: 0; padding: 0; min-width: 0; }
+  .kopfleiste .calendar-toolbar .auswahl svg { display: none; }
+  .app .kopfleiste .calendar-toolbar .auswahl:is(:hover, [aria-expanded="true"]) { text-decoration: underline; text-underline-offset: 4px; }
+  .calendar-today { border: 0; background: transparent; padding: 6px; color: var(--muted); font-size: 13px; cursor: pointer; }
+  .calendar-today:hover { color: var(--ink); }
+}
+@media (min-width: 701px) and (max-width: 1120px) {
+  .app-calendar .user-menu-name { display: none; }
+  .app-calendar .kopfleiste { gap: 6px; padding-inline: 12px; }
+  .kopfleiste .calendar-toolbar { margin-left: 0; gap: 2px; }
+}
+
+/* Adapt to the space left by month navigation, sidebar and account name. */
+.calendar-profiles {
+  container: profiles / inline-size; width: 368px; min-width: 48px;
+  display: flex; justify-content: flex-end; align-items: center; gap: 10px; white-space: nowrap;
+}
+.calendar-profiles-label { color: var(--muted); font-size: 13px; }
+.calendar-profiles .analysis-toggle button { padding-inline: 9px; cursor: pointer; }
+.calendar-profiles-picker { display: none; position: relative; }
+.calendar-profiles-picker > svg { position: absolute; left: 9px; pointer-events: none; color: var(--ink-2); }
+.app .calendar-profiles-picker .auswahl { min-height: var(--h-control); min-width: 48px; padding: 0 6px 0 33px; font-size: 13px; }
+@container profiles (max-width: 350px) {
+  .calendar-profiles .analysis-toggle { display: none; }
+  .calendar-profiles-picker { display: flex; align-items: center; }
+}
+@container profiles (max-width: 270px) {
+  .calendar-profiles-label { display: none; }
+}
+@container profiles (max-width: 170px) {
+  .calendar-profiles-picker .auswahl > span { display: none; }
+  .app .calendar-profiles-picker .auswahl { padding-left: 26px; }
+}
+@media (max-width: 700px) {
+  .calendar-profiles { width: 48px; }
+}
+
+/* Calendar grid */
+.calendar { background: var(--surface); --grid-line: var(--line); --day-inset: 12px; }
+[data-theme="dark"] .calendar { background: var(--paper); --grid-line: var(--line-strong); }
+.calendar-error { padding: 12px 24px; font-size: 14px; color: var(--danger); }
+.calendar-error button { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.calendar-head, .calendar-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(164px, 1.12fr); border-bottom: 1px solid var(--grid-line); }
+.calendar-head > div { padding: 0 var(--day-inset); line-height: 34px; font-size: 14px; color: var(--ink-2); }
+.calendar-day, .calendar-day-empty { min-width: 0; min-height: 0; border-right: 1px solid var(--grid-line); }
+.calendar-day { padding: 3px var(--day-inset) 7px; }
+.calendar-day-header { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 24px; }
+.calendar-day-number { font-size: 16px; font-weight: 500; line-height: 24px; }
+.calendar-day.today .calendar-day-number { padding-inline: 6px; border-radius: var(--r-innen); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.calendar-day .calendar-readiness { margin: 0 auto 0 2px; font-weight: 500; }
+.calendar-add-workout { width: 24px; height: 24px; flex-shrink: 0; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-innen); background: var(--surface); color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer; opacity: 0; }
 .calendar-day:hover .calendar-add-workout, .calendar-day:focus-within .calendar-add-workout { opacity: 1; }
-.calendar-add-workout:hover { background: var(--btn-bg); color: var(--btn-fg); border-color: var(--btn-bg); }
-.calendar-add-workout:focus-visible, .calendar-planned-workout:focus-visible, .calendar-activity:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* Planned = dashed rule in the sport color, done = solid rule (see .calendar-activity in App.css). */
-.calendar-planned-workout { display: block; width: 100%; margin: 0; padding: 7px 2px 4px; border: 0; border-top: 2px dashed var(--calendar-sport-color); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.calendar-planned-workout:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.calendar-plan-heading { display: block; margin-bottom: 2px; font-size: 12px; color: var(--muted); }
-.calendar-plan-status { color: var(--muted); }
-.calendar-planned-workout strong { display: block; font-family: var(--font-body); font-size: 14px; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
-.calendar-planned-workout small { display: block; margin-top: 3px; color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+.calendar-add-workout:hover { background: var(--hover); }
 @media (hover: none), (pointer: coarse) { .calendar-add-workout { opacity: 1; } }
-/* Drag & drop: planned workouts can be dragged to another day; fixed (locked) ones cannot. */
+.calendar :is(button, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.calendar-week-label, .calendar-day-weekday, .calendar-strip { display: none; }
+
+/* Recordings first. A plan below a recording is a single, quieter line. */
+.calendar-activity, .calendar-planned-workout { display: flex; width: 100%; padding: 0; background: none; border: 0; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.calendar-recording { display: contents; }
+.calendar-activity { flex-direction: column; font-size: 13px; line-height: 19px; }
+.calendar-activity + .calendar-activity { border-top: 1px solid var(--grid-line); padding-top: 6px; margin-top: 6px; }
+.calendar-activity-sport { color: var(--calendar-sport-color); font-weight: 500; overflow-wrap: anywhere; }
+.calendar-activity strong { font-size: 20px; font-weight: 600; line-height: 24px; }
+.calendar-distance { font-size: 16px; line-height: 22px; }
+.calendar-profile { display: block; width: 100%; height: 36px; margin: 1px 0 4px; fill: var(--calendar-sport-color); opacity: .84; }
+.calendar-profile-off { display: none; }
+@container recording (height > 104px) {
+  .calendar-profile-off { display: block; width: 34px; height: 36px; margin: 1px 0 4px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 2px no-repeat; }
+}
+.calendar-activity small { font-size: inherit; }
+.calendar-activity:hover strong, .calendar-planned-workout:hover .calendar-plan-name { text-decoration: underline; text-underline-offset: 3px; }
+.calendar-planned-workout { display: block; border-top: 1px solid var(--grid-line); margin-top: 5px; padding-top: 4px; color: var(--muted); font-size: 13px; line-height: 18px; }
+.calendar-plan-heading { display: block; font-size: 12px; }
+.calendar-plan-name { overflow-wrap: anywhere; hyphens: auto; }
+.calendar-plan-heading ~ .calendar-plan-duration { display: block; }
 .calendar-planned-workout[draggable="true"] { cursor: grab; }
 .calendar-planned-workout[draggable="true"]:active { cursor: grabbing; }
 .calendar-planned-workout.dragging { opacity: .4; }
 .calendar-day.calendar-drop-target { background: var(--accent-bg); }
 
-/* Month and year pickers; week label and weekday names only show in the phone layout. */
-.calendar-pickers { display: flex; gap: 6px; }
-.calendar-week-label, .calendar-day-weekday { display: none; }
-.calendar-strip { display: none; }
+/* Weekly totals and optional detail, independent of the planned workouts. */
+.calendar-summary { display: flex; flex-direction: column; gap: 12px; padding: 20px 16px 12px; min-width: 0; font-size: 13px; }
+.calendar-summary summary { list-style: none; cursor: pointer; font-size: 14px; }
+.calendar-summary summary::-webkit-details-marker { display: none; }
+.calendar-summary summary:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.calendar-summary-trained summary { display: flex; flex-direction: column; gap: 2px; font-weight: 600; }
+.calendar-summary-trained strong { font-size: 24px; line-height: 32px; }
+.calendar-summary-stats { font-weight: 400; }
+.calendar-summary dl { margin-top: 6px; font-size: 12px; }
+.calendar-summary dl div { display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+.calendar-summary dt, .calendar-summary-empty { color: var(--muted); }
+.calendar-summary dd { margin-left: auto; text-align: right; }
+.calendar-summary-planned { border-top: 1px solid var(--grid-line); padding-top: 8px; color: var(--muted); }
+.calendar-summary-trained + .calendar-summary-planned { margin-top: 13px; }
+.calendar-summary-planned summary { display: flex; flex-wrap: wrap; column-gap: 4px; }
+.calendar-summary .calendar-summary-recovery { flex-wrap: wrap; font-size: 12px; border: 0; padding: 0; }
 
-/* Phone: a list of weeks. Each week starts with its label and totals, then the days one below the other. */
+@container month (max-width: 1140px) {
+  .calendar-head, .calendar-week { --day-inset: 7px; }
+  .calendar-summary { padding-inline: 10px; }
+  .calendar-planned-workout { font-size: 12px; }
+}
+@container month (max-width: 1000px) {
+  .calendar-head, .calendar-week { --day-inset: 5px; grid-template-columns: repeat(7, minmax(0, 1fr)) 16%; }
+  .calendar-activity strong { font-size: 18px; }
+  .calendar-distance { font-size: 14px; }
+  .calendar-activity, .calendar-summary summary { font-size: 12px; }
+  .calendar-summary { padding-inline: 7px; }
+  .calendar-summary-trained strong { font-size: 21px; }
+  .calendar-separator { display: none; }
+  .calendar-summary-stats span:last-child, .calendar-plan-duration { display: block; }
+  .calendar-day-header { gap: 2px; }
+}
+
+/* Each month shares the remaining screen space between its four to six weeks.
+   Notices and the weekday headings keep their natural height. */
+@media (min-width: 701px) {
+  .app-calendar, .app-calendar .leiste { height: 100dvh; min-height: 0; }
+  .app-calendar .app-rahmen, .app-calendar .calendar { display: flex; flex-direction: column; }
+  .app-calendar .kopfleiste, .calendar-head, .calendar-error { flex: none; }
+  .app-calendar .app-main { flex: 1; min-height: 0; width: 100%; }
+  .calendar { height: 100%; container: month / inline-size; overflow: visible; }
+  .calendar-week { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); container: week / size; }
+  .calendar-day { display: flex; flex-direction: column; padding-block: 3px 4px; }
+  .calendar-day-header { flex: none; }
+  .calendar-entries { flex: 1; min-height: 0; display: flex; flex-direction: column; container: entries / size; }
+  .calendar-entries > .calendar-activity { flex: 1 1 0; min-height: 0; max-height: 125px; container: recording / size; }
+  .calendar-entries > .calendar-activity + .calendar-activity { padding-top: 2px; margin-top: 2px; }
+  .calendar-entries > .calendar-activity > .calendar-recording { display: flex; flex-direction: column; height: 100%; width: 100%; }
+  .calendar-entries .calendar-profile { min-height: 0; flex-shrink: 1; }
+  .calendar-activity-sport { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .calendar-entries > .calendar-planned-workout { flex: none; margin-top: 0; padding-block: 2px; }
+  .calendar-entries > .calendar-planned-workout:not(:only-child), .calendar-more { height: 24px; }
+  .calendar-entries > .calendar-planned-workout:not(:only-child) { display: flex; align-items: center; gap: 4px; }
+  .calendar-entries > .calendar-planned-workout:not(:only-child) .calendar-plan-heading { display: none; }
+  .calendar-entries > .calendar-planned-workout span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .calendar-entries > .calendar-planned-workout .calendar-plan-name { display: block; min-width: 0; }
+  .calendar-entries > .calendar-planned-workout:not(:only-child) .calendar-plan-duration { flex-shrink: 0; max-width: max(52px, 56%); }
+  .calendar-more { flex: 0 0 auto; border: 0; background: none; text-align: left; color: var(--ink-2); cursor: pointer; font-size: 12px; }
+  .calendar-more:hover { text-decoration: underline; }
+  .calendar-overflow { inset: 0; margin: auto; width: 300px; max-height: 85dvh; padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface); color: var(--ink); }
+  .calendar-overflow::backdrop { background: rgb(0 0 0 / 25%); }
+  .calendar-overflow-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+
+  /* Opening weekly details does not resize the row, including in the last week. */
+  .calendar-summary { position: relative; padding-block: 6px 2px; gap: 4px; }
+  .calendar-summary-trained + .calendar-summary-planned { margin-top: 0; }
+  .calendar-summary:not(:has(.calendar-summary-recovery)) { padding-top: clamp(4px, 100cqh - 136px, 20px); gap: clamp(4px, 100cqh - 148px, 22px); }
+  .calendar-summary .calendar-summary-recovery { display: grid; grid-template-columns: 1fr auto; gap: 0; line-height: 16px; }
+  .calendar-summary-recovery > div { display: contents; }
+  .calendar-summary-recovery small { grid-column: 1 / -1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .calendar-week:has(details[open]) { z-index: 1; }
+  .calendar-summary details[open] > :not(summary) { position: absolute; right: 100%; top: 0; width: 240px; max-height: 48dvh; overflow: auto; padding: 12px; margin: 0; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-innen); }
+  .calendar-week:nth-last-child(-n+2) details[open] > :not(summary) { top: auto; bottom: 0; }
+}
+
+@container entries (max-height: 60px) {
+  .calendar-planned-workout:only-child .calendar-plan-heading { display: none; }
+}
+@container entries (max-height: 42px) {
+  .calendar-planned-workout:only-child { display: flex; align-items: center; gap: 4px; }
+}
+
+/* Put duration beside sport and distance beside pulse when the recording is short. */
+@container recording (max-height: 104px) {
+  .calendar-entries > .calendar-activity > .calendar-recording {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 22px 18px minmax(0, 1fr); column-gap: 4px; align-items: center;
+  }
+  .calendar-recording strong { font-size: 17px; line-height: 22px; text-align: right; }
+  .calendar-distance { font-size: 13px; line-height: 18px; }
+  .calendar-recording small { grid-column: 2; grid-row: 2; text-align: right; font-size: 12px; }
+  .calendar-entries .calendar-profile { grid-column: 1 / -1; grid-row: 3; align-self: start; height: min(100%, 36px); margin: 0; }
+}
+@container recording (max-height: 104px) and (max-width: 144px) {
+  .calendar-recording small { display: none; }
+  .calendar-distance { grid-column: 1 / -1; }
+  .calendar-activity-sport { font-size: 12px; }
+}
+@container recording (max-height: 104px) and (max-width: 115px) {
+  .calendar-entries > .calendar-activity > .calendar-recording { grid-template-columns: 1fr; grid-template-rows: 16px 21px 17px minmax(0, 1fr); }
+  .calendar-recording strong { text-align: left; }
+  .calendar-entries .calendar-profile { grid-row: 4; }
+}
+@container recording (max-height: 56px) and (max-width: 115px) {
+  .calendar-entries > .calendar-activity > .calendar-recording { grid-template-rows: 20px 17px; border-left: 3px solid var(--calendar-sport-color); padding-left: 4px; }
+  .calendar-activity-sport, .calendar-profile { display: none; }
+}
+@container recording (max-height: 42px) {
+  .calendar-entries > .calendar-activity > .calendar-recording { grid-template-rows: 1fr; }
+  .calendar-recording small, .calendar-distance, .calendar-profile { display: none; }
+}
+
+@container week (max-height: 172px) {
+  .calendar-summary-trained summary { gap: 0; line-height: 18px; }
+  .calendar-summary-trained strong { line-height: 27px; }
+  .calendar-summary-planned { padding-top: 3px; }
+}
+@container week (max-height: 155px) {
+  .calendar-summary .calendar-summary-recovery small { display: none; }
+  .calendar-summary-stats, .calendar-summary-planned summary { font-size: 12px; }
+}
+@container week (max-height: 140px) {
+  .calendar-week > .calendar-summary { padding-block: 3px 0; gap: 2px; }
+  .calendar-summary-trained strong { line-height: 22px; font-size: 19px; }
+  .calendar-summary-stats { line-height: 16px; }
+}
+@container week (max-height: 126px) {
+  .calendar-summary .calendar-summary-recovery { display: none; }
+  .calendar-day { padding-block: 1px 2px; }
+}
+@container week (max-height: 100px) {
+  .calendar-summary-trained summary > span:first-child { display: none; }
+  .calendar-summary .calendar-summary-stats span:last-child, .calendar-summary .calendar-separator { display: none; }
+}
+@container week (max-height: 72px) {
+  .calendar-summary-stats, .calendar-summary-empty:has(+ .calendar-summary-planned) { display: none; }
+  .calendar-summary-planned { border: 0; padding: 0; }
+  .calendar-summary-planned summary { white-space: nowrap; flex-wrap: nowrap; }
+}
+
+/* Phone: keep the swipeable week and show a compact profile next to each ride. */
 @media (max-width: 700px) {
-  div.calendar { overflow-x: visible; }
-  .calendar .calendar-toolbar { gap: 10px 8px; padding: 14px 16px; }
-  .calendar .calendar-toolbar h2 { flex-basis: 100%; font-size: 20px; }
-  .calendar .calendar-toolbar select { min-height: var(--h-control); font-size: 14px; }
-  .calendar .calendar-nav { margin-left: auto; }
+  .calendar-phone { overflow-x: visible; }
+  .calendar-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .calendar-toolbar h2 { flex-basis: 100%; font-size: 20px; }
+  .calendar-pickers, .calendar-nav { display: flex; gap: 4px; }
+  .calendar-nav { margin-left: auto; }
   .calendar .calendar-nav button { min-width: 40px; padding: 0 10px; }
-  .calendar .calendar-head { display: none; }
-  .calendar .calendar-week { display: flex; flex-direction: column; min-width: 0; border-bottom: 0; }
-  .calendar .calendar-week-label { display: flex; align-items: baseline; gap: 8px; padding: 18px 16px 8px; border-bottom: 1px solid var(--ink); font-family: var(--font-body); font-size: 16px; color: var(--ink); }
-  .calendar .calendar-week-label span { font-family: inherit; font-size: 14px; color: var(--muted); }
-  .calendar .calendar-day-empty { display: none; }
-  .calendar .calendar-day { min-height: 0; padding: 8px 16px 10px; gap: 4px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .calendar .calendar-day-header { align-items: center; min-height: 32px; }
-  .calendar .calendar-day-weekday { display: inline-block; width: 28px; flex-shrink: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
-  .calendar .calendar-day.today .calendar-day-weekday { color: var(--accent-text); }
-  .calendar .calendar-day-number { margin-right: auto; padding: 0; }
-  .calendar .calendar-day .calendar-planned-workout, .calendar .calendar-day .calendar-activity { margin-left: 32px; width: calc(100% - 32px); }
-  .calendar .calendar-planned-workout strong, .calendar .calendar-activity-title { font-size: 16px; }
-  /* Week totals as a compact strip directly under the label. */
-  .calendar .calendar-summary { order: -1; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
-  .calendar .calendar-summary-planned { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0; border: 0; }
-  .calendar .calendar-summary-planned-sport { display: none; }
-  .calendar .calendar-summary-progress { flex-basis: 100%; }
-  .calendar .calendar-summary-sport { min-width: 120px; flex: 1; }
-  .calendar .calendar-summary dl { flex-direction: row; flex-wrap: wrap; gap: 4px 14px; padding-top: 0; border-top: 0; flex-basis: 100%; }
-  .calendar .calendar-summary dl > div { gap: 4px; }
-  .calendar .calendar-week-label { order: -2; }
-
+  .calendar-week { display: flex; flex-direction: column; min-width: 0; border-bottom: 0; }
+  .calendar-day { min-height: 0; padding: 8px 16px 10px; border-right: 0; border-bottom: 1px solid var(--grid-line); }
+  .calendar-day-header { min-height: 32px; }
+  .calendar-day-weekday { width: 28px; display: inline-block; flex-shrink: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .calendar-day.today .calendar-day-weekday { color: var(--accent-text); }
+  .calendar-day .calendar-planned-workout, .calendar-day .calendar-activity { margin-left: 32px; width: calc(100% - 32px); }
+  .calendar-planned-workout { padding-block: 8px; font-size: 14px; }
+  .calendar-activity { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; }
+  .calendar-recording > :not(.calendar-profile) { grid-column: 1; }
+  .calendar-profile { grid-column: 2; grid-row: 1 / span 4; width: 100%; max-width: 200px; align-self: center; justify-self: end; height: 52px; }
+  .calendar-summary { order: -1; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 12px 16px; border-bottom: 1px solid var(--grid-line); }
+  .calendar-summary-trained summary { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .calendar-summary .calendar-summary-planned { padding: 0; margin: 0; border: 0; }
+  .calendar-summary-recovery { flex-basis: 100%; }
   /* One week at a time: a strip of the seven days, then the days one below the other (App: phoneCalendar). */
   .calendar-phone .calendar-toolbar h2 span { margin-left: 6px; font-family: var(--font-body); font-size: 14px; color: var(--muted); }
   .calendar-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 0 12px 12px; }

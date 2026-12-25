@@ -1,16 +1,20 @@
-"""Small pictures of a recording for the activity list: the shape of the route and one curve."""
+"""Small route, effort and elevation previews for the activity list and calendar."""
 import math
 
 from analytics import valid
 
-VERSION = 1
+VERSION = 2
 POINTS = 60
 ROUTE_POINTS = 120
 
 
 def curve(records, sport):
+    return _first_curve(records, ('power', 'speed', 'hr') if sport == 'ride' else ('speed', 'hr'))
+
+
+def _first_curve(records, keys):
     """Averages over equal slices of the active time; pauses and missing readings leave no hole."""
-    for key in ('power', 'speed', 'hr') if sport == 'ride' else ('speed', 'hr'):
+    for key in keys:
         clock, previous, timed = 0, None, []
         for point in records:
             time = point.get('time')
@@ -20,8 +24,14 @@ def curve(records, sport):
                 gap = time - previous
                 clock += gap if 0 <= gap <= 30 else 1
             previous = time
-            if valid(point.get(key)) and not (key == 'hr' and point[key] == 0):
-                timed.append((clock, point[key]))
+            value = point.get(key)
+            # Unlike power or heart rate, altitude can be below sea level.
+            if key == 'elevation':
+                if not isinstance(value, (float, int)) or isinstance(value, bool) or not math.isfinite(value):
+                    continue
+            elif not valid(value) or (key == 'hr' and value == 0):
+                continue
+            timed.append((clock, value))
         if len(timed) < 2 or not clock or not any(value for _, value in timed):
             continue
         slices = [[] for _ in range(min(POINTS, len(timed)))]
@@ -59,4 +69,8 @@ def route_shape(records):
 
 def preview(records, sport):
     records = [point for point in records if isinstance(point, dict)]
-    return {'route': route_shape(records), 'curve': curve(records, sport)}
+    result = {'route': route_shape(records), 'curve': curve(records, sport)}
+    profile = _first_curve(records, ('elevation',))
+    if profile:
+        result['elevationProfile'] = profile['values']
+    return result

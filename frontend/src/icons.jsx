@@ -28,6 +28,7 @@ const PATHS = {
   haken: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   home: <path d="M4 11 12 4l8 7v9h-5v-6H9v6H4Z" />,
   chart: <path d="M4 20V4M4 20h16M8.5 16v-5M13 16V7M17.5 16v-3" />,
+  elevation: <path d="M2 19 8 9l3 4 5-9 6 15Z" />,
   coach: <><path d="M4 5h16v11H11l-4 4v-4H4Z" /><path d="M8 9h8M8 12h5" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   watch: <><circle cx="12" cy="12" r="5.5" /><path d="M9 7 9.700 3h4.600L15 7M9 17l.7 4h4.600l.7-4M12 9.500V12l1.500 1" /></>,

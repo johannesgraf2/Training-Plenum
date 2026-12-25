@@ -15,12 +15,13 @@ import EventsDialog from './EventsDialog';
 import { aiOn, storeAi, storedAi } from './aiFeatures';
 import WhoopSync from './WhoopSync';
 import { garminRequest } from './GarminSync';
-import { ReadinessBadge, WeekRecovery, weekRecovery } from './Recovery';
+import { ReadinessBadge } from './Recovery';
 import WorkoutEditor from './WorkoutEditor';
-import { localDate, summary as workoutSummary, workoutTotals } from './workoutModel';
-import './Calendar.css';
+import { localDate } from './workoutModel';
+import { CalendarActivity, CalendarEntries, CalendarMonthNav, CalendarPlan, CalendarProfileToggle, CalendarSummary, useCalendarProfileMode, weekTotals } from './Calendar';
+import useActivityPreviews from './useActivityPreviews';
 import { collectDroppedFiles } from './importQueue';
-import { sportColor, sportLabels } from './sports';
+import { sportColor } from './sports';
 import RemoteAccess from './RemoteAccess';
 import Routes from './Routes';
 import { resolveApiBase } from './apiBase';
@@ -33,34 +34,6 @@ const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), da
 function calendarCell(date, activities, plannedWorkouts) {
   const key = localDate(date);
   return { date, day: date.getDate(), activities: activities.filter(a => localDate(new Date(a.date)) === key), plans: plannedWorkouts.filter(workout => workout.date === key) };
-}
-// Completed and planned totals of one calendar week (null cells are days outside the month).
-function weekTotals(cells) {
-  const weekActs = cells.filter(Boolean).flatMap(c => c.activities);
-  const summary = {
-    count: weekActs.length,
-    duration: weekActs.reduce((s, a) => s + (a.duration || 0), 0),
-    distance: weekActs.reduce((s, a) => s + (a.distance || 0), 0),
-    elevation: weekActs.reduce((s, a) => s + (a.elevation || 0), 0),
-    calories: weekActs.reduce((s, a) => s + (a.calories || 0), 0),
-    bySport: {},
-  };
-  weekActs.forEach(a => {
-    if (!summary.bySport[a.sport]) summary.bySport[a.sport] = { duration: 0, distance: 0, count: 0 };
-    summary.bySport[a.sport].duration += a.duration || 0;
-    summary.bySport[a.sport].distance += a.distance || 0;
-    summary.bySport[a.sport].count += 1;
-  });
-  // Planned volume: time-based steps count as hours, distance-only steps are listed separately.
-  const planned = { count: 0, duration: 0, distance: 0, bySport: {} };
-  cells.filter(Boolean).flatMap(c => c.plans).forEach(workout => {
-    const totals = workoutTotals(workout);
-    planned.count += 1;
-    planned.duration += totals.time / 60;
-    planned.distance += totals.distance / 1000;
-    planned.bySport[workout.sport] = (planned.bySport[workout.sport] || 0) + totals.time / 60;
-  });
-  return { summary, planned };
 }
 function useMediaQuery(query) {
   const [matches, setMatches] = useState(() => !!window.matchMedia?.(query).matches);
@@ -97,19 +70,7 @@ async function api(path, opts = {}) {
   }
 }
 
-// ─── FORMATTERS ───
-const fmt = {
-  dur: (m) => { if (m == null) return '—'; m = Math.round(m); const h = Math.floor(m / 60); const min = m % 60; return h ? `${h}h ${min}m` : `${min}m`; },
-  durHM: (m) => { if (m == null) return '—'; const s = Math.round(m * 60); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':'); },
-  date: (d) => new Date(d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }),
-  dateFull: (d) => new Date(d).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
-  time: (d) => new Date(d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
-  timeAxis: (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
-  pace: (dist, dur) => dist > 0 ? `${(dur / dist).toFixed(1)}` : '—',
-  num: (n) => n?.toLocaleString('de-DE') ?? '—',
-  hours: (m) => { m = Math.round(m); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`; },
-};
-
+const dateFull = date => date.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 const NARROW_KEY = 'trainhub-sidebar-narrow';
 const PAGE_TITLES = { home: 'Startseite', calendar: 'Kalender', activities: 'Aktivitäten', routes: 'Routen', dashboard: 'Dashboard', coach: 'AI Coach' };
@@ -156,6 +117,7 @@ export default function App() {
   const [narrow, setNarrowState] = useState(() => { try { return window.localStorage.getItem(NARROW_KEY) === '1'; } catch { return false; } });
   const setNarrow = value => { setNarrowState(value); try { window.localStorage.setItem(NARROW_KEY, value ? '1' : '0'); } catch { /* Private mode: applies for this visit only. */ } };
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
+  const [profileMode, setProfileMode] = useCalendarProfileMode();
   // The phone shows one week at a time (a strip of its seven days, then the days one below the other)
   // and activities as a map with a sheet of stats over it.
   const phone = useMediaQuery('(max-width: 700px)');
@@ -360,7 +322,8 @@ export default function App() {
     listPlace.current = 0; setPage(id); setSelected(null); window.location.hash = ''; window.scrollTo(0, 0);
   };
 
-  const todayStr = new Date().toDateString();
+  const now = new Date();
+  const todayStr = now.toDateString();
 
   // Calendar data
   // Build calendar as weekly rows (for TrainingPeaks-style layout with weekly summary sidebar)
@@ -416,7 +379,12 @@ export default function App() {
     const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
     if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) showWeek(addDays(calWeekStart, dx < 0 ? 7 : -7));
   };
-  const maxSportDuration = Math.max(1, ...calWeeks.flatMap(w => Object.values(w.summary.bySport).map(sport => sport.duration)));
+  const calendarVisible = page === 'calendar' && !selected;
+  const visibleWeeks = phone ? [phoneWeek] : calWeeks;
+  const monday = mondayOf(now), nextMonday = addDays(monday, 7);
+  const showProfile = date => profileMode === 'all' || (profileMode === 'week' && date >= monday && date < nextMonday);
+  const calendarPreviews = useActivityPreviews(API, calendarVisible
+    ? visibleWeeks.flatMap(week => week.cells.flatMap(cell => cell && showProfile(cell.date) ? cell.activities : [])) : []);
 
   const renderDay = (cell, ci, key) => {
     const isToday = cell.date.toDateString() === todayStr;
@@ -425,7 +393,7 @@ export default function App() {
     const free = !cell.plans.length && !cell.activities.length;
     return (
       <div key={key} className={`calendar-day${isToday ? ' today' : ''}${dropDate === cellDate ? ' calendar-drop-target' : ''}${phone && calDay === cellDate ? ' selected' : ''}`}
-        data-date={cellDate} role="group" aria-label={`Kalendertag ${fmt.dateFull(cell.date)}`}
+        data-date={cellDate} role="group" aria-label={`Kalendertag ${dateFull(cell.date)}`}
         onDragOver={event => {
           if (!carriesWorkout(event)) return;
           event.preventDefault(); event.dataTransfer.dropEffect = 'move';
@@ -439,7 +407,7 @@ export default function App() {
         }}>
         <div className="calendar-day-header">
           <span className="calendar-day-weekday" aria-hidden="true">{WEEKDAYS[ci]}</span>
-          <span className="calendar-day-number">{cell.day === 1 ? `1. ${cell.date.toLocaleDateString('de-DE', { month: 'short' })}` : cell.day}</span>
+          <span className="calendar-day-number">{phone && cell.day === 1 ? `1. ${cell.date.toLocaleDateString('de-DE', { month: 'short' })}` : cell.day}</span>
           {phone && free && <span className="calendar-day-free">frei</span>}
           <ReadinessBadge day={whoopDays[cellDate]} />
           <button type="button" className="calendar-add-workout"
@@ -448,78 +416,31 @@ export default function App() {
             onClick={() => setWorkoutEditor({ date: localDate(cell.date) })}>+</button>
         </div>
 
-        {cell.plans.map(workout => <button type="button" key={workout.id}
-          className={`calendar-planned-workout${draggedWorkout === workout.id ? ' dragging' : ''}`}
-          style={{ '--calendar-sport-color': sportColor(workout.sport) }}
-          aria-label={`${workout.name} am ${cell.date.toLocaleDateString('de-DE')} bearbeiten`}
-          draggable={!kept(workout)}
-          title={kept(workout) ? 'Wird behalten – im Plan des AI Coach lösen, um die Einheit zu verschieben' : 'Zum Verschieben auf einen anderen Tag ziehen'}
-          onDragStart={event => {
-            event.dataTransfer.setData(WORKOUT_DRAG_TYPE, workout.id);
-            event.dataTransfer.effectAllowed = 'move';
-            setDraggedWorkout(workout.id);
-          }}
-          onDragEnd={() => { setDraggedWorkout(null); setDropDate(null); }}
-          onClick={() => setWorkoutEditor(workout)}>
-          <span className="calendar-plan-heading">{sportLabels[workout.sport] || 'Training'} · <span className="calendar-plan-status">Geplant</span></span>
-          <strong>{workout.name}</strong><small>{workoutSummary(workout)}</small>
-        </button>)}
-
-        {cell.activities.map(a => (
-          <button type="button" key={a.id} className="calendar-activity" style={{ '--calendar-sport-color': sportColor(a.sport) }} onClick={() => openActivity(a)}>
-            <span className="calendar-plan-heading">{sportLabels[a.sport] || a.sport}</span>
-            <span className="calendar-activity-title">{a.title}</span>
-            <span className="calendar-activity-stats">{fmt.durHM(a.duration)} · {a.distance == null ? '—' : a.distance.toLocaleString('de-DE', { maximumFractionDigits: 2 })} km</span>
-            {(a.hrAvg || a.power) && <small>{[a.hrAvg && `Ø ${a.hrAvg} bpm`, a.power && `${a.power} W`].filter(Boolean).join(' · ')}</small>}
-          </button>
-        ))}
+        <CalendarEntries date={dateFull(cell.date)} phone={phone}>
+          {cell.activities.map(activity => (
+            <CalendarActivity key={activity.id} activity={activity} showProfile={showProfile(cell.date)}
+              preview={calendarPreviews[activity.id]} onOpen={openActivity} />
+          ))}
+          {cell.plans.map(workout => <CalendarPlan key={workout.id} workout={workout} compact={cell.activities.some(a => a.sport === workout.sport)}
+            className={`calendar-planned-workout${draggedWorkout === workout.id ? ' dragging' : ''}`}
+            aria-label={`Geplant · ${workout.name} am ${cell.date.toLocaleDateString('de-DE')} bearbeiten`}
+            draggable={!kept(workout)}
+            title={kept(workout) ? 'Wird behalten – im Plan des AI Coach lösen, um die Einheit zu verschieben' : 'Zum Verschieben auf einen anderen Tag ziehen'}
+            onDragStart={event => {
+              event.dataTransfer.setData(WORKOUT_DRAG_TYPE, workout.id);
+              event.dataTransfer.effectAllowed = 'move';
+              setDraggedWorkout(workout.id);
+            }}
+            onDragEnd={() => { setDraggedWorkout(null); setDropDate(null); }}
+            onClick={() => setWorkoutEditor(workout)} />)}
+        </CalendarEntries>
       </div>
     );
   };
-  const renderSummary = (week, maxDuration) => (
-    <div className="calendar-summary">
-      <WeekRecovery summary={weekRecovery(week.cells.filter(Boolean).map(cell => localDate(cell.date)), whoopDays)} />
-      {week.planned.count > 0 && (
-        <div className="calendar-summary-planned" aria-label="Geplante Wochenstunden">
-          <div className="calendar-summary-planned-total"><span>Geplant</span><strong>{fmt.hours(week.planned.duration)}</strong></div>
-          <div className="calendar-summary-planned-meta">
-            {week.planned.count} {week.planned.count === 1 ? 'Einheit' : 'Einheiten'}
-            {week.planned.distance > 0 && ` · + ${week.planned.distance.toLocaleString('de-DE', { maximumFractionDigits: 1 })} km`}
-          </div>
-          {Object.keys(week.planned.bySport).length > 1 && Object.entries(week.planned.bySport).map(([sport, minutes]) => (
-            <div key={sport} className="calendar-summary-planned-sport">
-              <span className="sport-mark"><i aria-hidden="true" style={{ background: sportColor(sport) }} />{sportLabels[sport] || sport}</span><span>{fmt.hours(minutes)}</span>
-            </div>
-          ))}
-          {week.summary.count > 0 && week.planned.duration > 0 && (
-            <div className="calendar-summary-progress" title={`${fmt.hours(week.summary.duration)} von ${fmt.hours(week.planned.duration)} absolviert`}>
-              <i style={{ width: `${Math.min(100, (week.summary.duration / week.planned.duration) * 100)}%` }} />
-            </div>
-          )}
-        </div>
-      )}
-      {week.summary.count > 0 ? (<>
-        {Object.entries(week.summary.bySport).map(([sport, data]) => (
-          <div key={sport} className="calendar-summary-sport">
-            <div><span className="sport-mark"><i aria-hidden="true" style={{ background: sportColor(sport) }} />{sportLabels[sport] || sport}</span><strong>{data.distance.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</strong></div>
-            <div className="calendar-summary-bar"><i style={{ width: `${(data.duration / maxDuration) * 100}%`, background: sportColor(sport) }} /></div>
-          </div>
-        ))}
-        <dl>
-          {[
-            ['Dauer', fmt.durHM(week.summary.duration)],
-            ['Distanz', `${week.summary.distance.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`],
-            ...(week.summary.elevation > 0 ? [['Höhenmeter', `${fmt.num(week.summary.elevation)} m`]] : []),
-            ['Kalorien', `${fmt.num(week.summary.calories)} kcal`],
-          ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-        </dl>
-      </>) : <p className="calendar-summary-empty">Keine Aktivitäten</p>}
-    </div>
-  );
 
   // ─── RENDER ───
   return (
-    <div className="app"
+    <div className={calendarVisible ? 'app app-calendar' : 'app'}
       onDragOver={event => { if (Array.from(event.dataTransfer.types || []).includes('Files')) event.preventDefault(); }}
       onDrop={event => {
         event.preventDefault();
@@ -535,8 +456,10 @@ export default function App() {
         onOpenActivity={openActivity} onOpenHub={openHub} onOpenWhoop={() => setShowWhoop(true)} onOpenRemote={() => setShowRemote(true)} />
       <div className="app-rahmen">
       {!(phone && selected) && <Topbar onMenu={() => setMenuOpen(true)} title={selected ? selected.title : routesVisible && route ? route.name || 'Neue Route' : PAGE_TITLES[page]}
+        navigation={calendarVisible && !phone && <CalendarMonthNav date={calMonth} years={calYears} onChange={setCalMonth} />}
         parent={selected || (routesVisible && route) ? PAGE_TITLES[page] : null}
         onParent={() => { if (selected) { setSelected(null); window.location.hash = ''; } else setRouteLeave(v => v + 1); }}>
+        {calendarVisible && <CalendarProfileToggle value={profileMode} onChange={setProfileMode} />}
         {!selected && (page === 'home' || page === 'calendar') && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
         {routesVisible && !route && <button type="button" className="knopf haupt" aria-label="Route planen" onClick={() => openRoute({})}><Icon name="plus" size={16} /><span>Route planen</span></button>}
         {!selected && page === 'dashboard' && <button type="button" className="knopf" onClick={() => openHub()}><Icon name="activity" size={16} /><span>Daten importieren</span></button>}
@@ -569,7 +492,6 @@ export default function App() {
           const last = addDays(calWeekStart, 6), middle = addDays(calWeekStart, 3);
           const month = date => date.toLocaleDateString('de-DE', { month: 'short' });
           const span = `${calWeekStart.getDate()}. ${calWeekStart.getMonth() === last.getMonth() ? '' : `${month(calWeekStart)} `}– ${last.getDate()}. ${month(last)}`;
-          const weekMax = Math.max(1, ...Object.values(phoneWeek.summary.bySport).map(sport => sport.duration));
           return (
           <div className="calendar calendar-phone"
             onTouchStart={event => { const touch = event.touches?.[0]; calSwipe.current = touch ? { x: touch.clientX, y: touch.clientY } : null; }}
@@ -601,7 +523,7 @@ export default function App() {
                 return (
                   <button type="button" key={cellDate} aria-pressed={calDay === cellDate}
                     className={`calendar-chip${cell.date.toDateString() === todayStr ? ' today' : ''}${calDay === cellDate ? ' selected' : ''}`}
-                    aria-label={`${fmt.dateFull(cell.date)}${sessions.length ? `, ${sessions.length} ${sessions.length === 1 ? 'Einheit' : 'Einheiten'}` : ', frei'}`}
+                    aria-label={`${dateFull(cell.date)}${sessions.length ? `, ${sessions.length} ${sessions.length === 1 ? 'Einheit' : 'Einheiten'}` : ', frei'}`}
                     onClick={() => pickDay(cellDate)}>
                     <span className="calendar-chip-weekday">{WEEKDAYS[ci]}</span>
                     <span className="calendar-chip-number">{cell.day}</span>
@@ -615,36 +537,17 @@ export default function App() {
 
             <div className="calendar-week">
               {phoneWeek.cells.map((cell, ci) => renderDay(cell, ci, localDate(cell.date)))}
-              {renderSummary(phoneWeek, weekMax)}
+              <CalendarSummary week={phoneWeek} whoopDays={whoopDays} />
             </div>
           </div>
           );
         })() : page === 'calendar' ? (
           <div className="calendar">
-            <div className="calendar-toolbar">
-              <h2>{calMonth.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</h2>
-              <div className="calendar-pickers">
-                <Select aria-label="Monat wählen" value={calMonth.getMonth()}
-                  onChange={e => setCalMonth(new Date(calMonth.getFullYear(), +e.target.value, 1))}>
-                  {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{new Date(2026, i, 1).toLocaleDateString('de-DE', { month: 'long' })}</option>)}
-                </Select>
-                <Select aria-label="Jahr wählen" value={calMonth.getFullYear()}
-                  onChange={e => setCalMonth(new Date(+e.target.value, calMonth.getMonth(), 1))}>
-                  {calYears.map(year => <option key={year} value={year}>{year}</option>)}
-                </Select>
-              </div>
-              <div className="calendar-nav">
-                <button type="button" onClick={() => { const now = new Date(); setCalMonth(new Date(now.getFullYear(), now.getMonth(), 1)); }}>Heute</button>
-                <button type="button" aria-label="Vorheriger Monat" onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1))}><Icon name="links" size={16} /></button>
-                <button type="button" aria-label="Nächster Monat" onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1))}><Icon name="chevron" size={16} /></button>
-              </div>
-            </div>
-
             {workoutLoadError && <p role="alert" className="calendar-error">{workoutLoadError} <button type="button" onClick={reloadWorkouts}>Erneut laden</button></p>}
             {moveError && <p role="alert" className="calendar-error">{moveError} <button type="button" onClick={() => setMoveError('')}>Schließen</button></p>}
 
             <div className="calendar-head">
-              {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => <div key={d}>{d}</div>)}
+              {WEEKDAYS.map(d => <div key={d}>{d}</div>)}
               <div>Woche</div>
             </div>
 
@@ -653,10 +556,10 @@ export default function App() {
               const first = days[0].date, last = days[days.length - 1].date;
               const span = `${first.getDate()}.${first.getDate() === last.getDate() ? '' : `–${last.getDate()}.`} ${first.toLocaleDateString('de-DE', { month: 'short' })}`;
               return (
-              <div key={wi} className="calendar-week">
+              <div key={localDate(first)} className="calendar-week">
                 <div className="calendar-week-label">KW {Number(isoWeek(localDate(first)).split('-W')[1])} <span>{span}</span></div>
                 {week.cells.map((cell, ci) => cell ? renderDay(cell, ci, `${wi}-${ci}`) : <div key={`e${wi}-${ci}`} className="calendar-day-empty" />)}
-                {renderSummary(week, maxSportDuration)}
+                <CalendarSummary week={week} whoopDays={whoopDays} />
               </div>
               );
             })}
