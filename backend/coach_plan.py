@@ -60,7 +60,7 @@ def adapt_response_schema(patch, weeks=HORIZON):
 # A week counts as strongly off plan below this share of the planned hours.
 DEVIATION_SHARE = .6
 # The replan modes shift the moment a new week is due: Sunday 18:00, or Monday 06:00 without a review.
-SHIFT = {'sunday': timedelta(hours=6), 'afterReview': timedelta(hours=-6)}
+SHIFT = {'sunday': timedelta(hours=6), 'afterReview': timedelta(weeks=-1)}
 GROUP_INTENSITY = {'easy': 'locker', 'moderate': 'mittel', 'hard': 'hart'}
 GROUP_SPORTS = {'ride', 'run', 'swim'}  # Calendar workouts exist for these sports.
 
@@ -526,13 +526,14 @@ def horizon(weeks, today, count=HORIZON):
 def reference_monday(mode, now, planned, reviewed):
     """First of the three weeks that should be worked out at this moment; None when only the athlete triggers it.
 
-    Sunday mode moves on from Sunday 18:00. After-review mode moves on with the review of a week, without it on
-    Monday 06:00; a week without plan has no review to wait for."""
+    Sunday mode moves on from Sunday 18:00. After-review mode waits for the report. An unplanned week has no report."""
     if mode not in SHIFT:
         return None
     moment = now + SHIFT[mode]
     monday = moment.date() - timedelta(days=moment.weekday())
     current = now.date() - timedelta(days=now.weekday())
+    if mode == 'afterReview' and iso_week(current) in reviewed:
+        return current + timedelta(weeks=1)
     while mode == 'afterReview' and monday <= current and (iso_week(monday) in reviewed or iso_week(monday) not in planned):
         monday += timedelta(weeks=1)
     return monday

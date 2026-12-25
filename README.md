@@ -1,14 +1,14 @@
 # Training Plēnum — Training Data Platform
 
 **Deine Trainingsdaten, lokal gespeichert und nachvollziehbar ausgewertet.**
-Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und Laufen. Importiere FIT-Dateien, analysiere Leistung, Puls und Pace, plane Routen auf der Karte und strukturierte Workouts (auf Wunsch KI-gestützt) und exportiere beides für deinen Garmin. Kein Abo, kein Cloud-Zwang, und die Daten gehören dir. Der optionale KI-Coach plant mit deinem eigenen OpenAI-Key oder über Claude (ohne API-Key) ganze Trainingsblöcke passend zu Ziel und verfügbarer Zeit; übernommen wird nur, was du bestätigst, und deine Rohdaten verlassen nie den Rechner.
+Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und Laufen. Importiere FIT-Dateien, analysiere Leistung, Puls und Pace, plane Routen auf der Karte und strukturierte Workouts (auf Wunsch KI-gestützt) und exportiere beides für deinen Garmin. Kein Abo, kein Cloud-Zwang, und die Daten gehören dir. Der optionale KI-Coach nutzt Claude über MCP für Wochenreviews, Trainingsblöcke und Planvorschläge.
 
 ## Warum Training Plēnum?
 
 | Vorteil | Was das konkret bedeutet |
 |---------|--------------------------|
 | 🔒 **Deine Daten bleiben bei dir** | Läuft auf deinem Rechner, per Windows-Launcher oder Docker. Datenbank und Originaldateien liegen auf deiner Festplatte. Tracks und FIT-Dateien gehen an keinen Kartendienst, die Route wird im Browser gezeichnet. Nur wenn du selbst eine Route planst, gehen deren Punkte an den [Routendienst von OpenStreetMap](#routen-planen). |
-| 🤖 **KI-Coach, aber du entscheidest** | Optional plant ein KI-Coach ganze Trainingsblöcke und Wochen nach Ziel, verfügbarer Zeit und deinen Check-ins, mit deinem eigenen OpenAI-Key oder ohne API-Key über Claude. Übernommen wird nur, was du bestätigst. Fixierte Einheiten bleiben unangetastet, und Rohdaten verlassen nie den Rechner. |
+| 🤖 **KI-Coach** | Claude vergleicht den Plan mit deinen Aufzeichnungen, bewertet einzelne Intervalle und schlägt eine Strategie für die nächste Woche vor. Erkenntnisse bleiben in deiner lokalen Markdown-Datei. |
 | 📚 **Über 500 Workout-Vorlagen** | Mehr als 500 fertige Einheiten für Rad, Lauf und Schwimmen, von Grundlage, Sweetspot und Schwelle bis VO2max, Mikrointervalle und Tests, viele als Steigerung über Block-Start, -Mitte und -Ende. Nach Stichwort, Trainingsart und Blockphase durchsuchbar; Watt- und Pulsziele passen sich an deine FTP und maximale HF an. Eigene Workouts lassen sich als Vorlage dazu speichern. Selbst auswählen oder vom KI-Coach passende Einheiten planen lassen. |
 | 📦 **Umzug von TrainingPeaks oder Garmin Connect in Minuten** | Den entpackten Export als ganzen Ordner per Drag & Drop importieren. FIT, FIT.GZ, GPX und TCX werden nacheinander verarbeitet, Duplikate übersprungen und fehlerhafte Dateien einzeln gemeldet, ohne dass der Import abbricht. |
 | 📈 **Die Kennzahlen, die du kennst** | Bestwerte (Leistung 30 s bis 60 min, Laufzeiten 400 m bis 21 km), Normalized Power und TSS, Zeit in HF- und Leistungszonen, Wochenumfänge, Sportarten-Mix und Jahresvergleiche. Jedes Diagramm zeigt exakte Werte. |
@@ -185,23 +185,19 @@ Training Plēnum holt neue Aktivitäten selbst aus Garmin Connect, als originale
 - **Geplante Einheiten ab heute** landen als strukturiertes Workout (Watt, Pace, Puls, Kadenz, Wiederholungen) am geplanten Tag im Garmin-Connect-Kalender; Garmin überträgt sie wie gewohnt aufs Gerät (**Training → Kalender**). Neu planen, Verschieben, Ändern und Löschen in Training Plēnum, im Kalender oder durch den KI-Coach werden sofort übernommen. Vergangene Einheiten bleiben in Garmin stehen. Änderungen direkt in Garmin Connect kommen nicht zurück.
 - **Nur eigene Workouts:** Training Plēnum ändert oder löscht in Garmin nur, was es selbst angelegt hat. Beim Abschalten des Sendens oder beim Trennen lassen sich diese Workouts auf Wunsch wieder aus Garmin löschen.
 - **Doppelte Aktivitäten** werden übersprungen: gleiche Datei oder gleiche Startzeit (±2 min), etwa aus einem früheren TrainingPeaks-Export.
-- **Das Passwort wird nicht gespeichert.** Nur der Anmelde-Token bleibt, verschlüsselt mit demselben Schlüssel wie der API-Key des KI-Coachs (`.run/ai-encryption-key.txt`). **Trennen** löscht die Anmeldung, importierte Aktivitäten bleiben.
+- **Das Passwort wird nicht gespeichert.** Nur der Anmelde-Token bleibt, verschlüsselt mit dem lokalen Serverschlüssel (`.run/ai-encryption-key.txt`). **Trennen** löscht die Anmeldung, importierte Aktivitäten bleiben.
 - Braucht **Python 3.12 oder neuer** (im Docker-Image enthalten).
 
 ## KI-Coach
 
-Der KI-Coach plant auf Wunsch ganze Trainingsblöcke und Wochen nach deinem Ziel, deiner verfügbaren Zeit und deinen Check-ins. Dafür gibt es zwei Wege:
+Der KI-Coach arbeitet über den [Claude-Connector](CLAUDE-UND-TAILSCALE.md). Wähle unter **Claude & Fernzugriff** die Berechtigung **Coaching**.
 
-- **OpenAI** mit eigenem API-Key: Der Coach antwortet von selbst, abgerechnet wird bei OpenAI.
-- **Claude über MCP**, ohne API-Key: Der Coach stellt seine Anfragen bereit, und dein verbundenes Claude beantwortet sie, sobald du es darum bittest. Auswählen unter **AI Coach → Einstellungen → AI-Provider**, verbinden unter **Claude & Fernzugriff**.
+1. Öffne ab Sonntag **AI Coach → Wochenreview**. Prüfe, welche Einheiten erledigt, ersetzt oder ausgelassen wurden. Du kannst Aufzeichnungen manuell zuordnen und die Anstrengung angeben.
+2. Sende den vorbereiteten Auftrag in Claude. Der Bericht enthält die Ausführung der Schlüsseleinheiten, die Zielerreichung und die Strategie für die nächste Woche und den nächsten Block.
+3. Prüfe mögliche Planänderungen in Claude oder im Coach-Chat. Der Bericht selbst ändert keine Einheiten. Die App prüft die Trainingsregeln vor der Übernahme.
+4. Über **Gedächtnis** kannst du die gesammelten Erkenntnisse in `coach-memory.md` korrigieren. Sichere die Datei zusammen mit der Trainingsdatenbank.
 
-In beiden Fällen gilt:
-
-- Nichts wird übernommen, bevor du es bestätigst.
-- Fixierte Einheiten bleiben unangetastet.
-- Deine Rohdaten (Sensorverläufe, FIT-Dateien) verlassen nie den Rechner. An OpenAI bzw. Claude geht nur eine kompakte Zusammenfassung.
-
-Der API-Key wird verschlüsselt gespeichert. Den Schlüssel dafür legt das Programm beim ersten Start in `.run/ai-encryption-key.txt` an. **Diese Datei getrennt von der Datenbank sichern**, sonst ist der gespeicherte API-Key nach einer Wiederherstellung nicht mehr lesbar.
+MCP arbeitet auf Abruf. Die Auswertung startet, wenn du den Auftrag in Claude abschickst. Für Planerstellung und Chat zeigt die App einen eigenen Auftrag an. Originaldateien und GPS-Tracks bleiben lokal. Claude kann über den Connector Trainingsdaten, berechnete Werte, Feedback und das Gedächtnis lesen.
 
 **Lieber ohne KI?** Im Menü oben rechts (dein Name) schaltet **AI-Features** alles auf einmal aus: AI Coach, Check-ins, Vorschläge auf der Startseite und den Zugang für Claude. Danach geht keine Anfrage mehr an einen KI-Anbieter. Kalender, Workout-Vorlagen, Wettkämpfe und Export bleiben, du planst selbst. Pläne, Einstellungen und Verbindungen sind beim Einschalten wieder da.
 
@@ -214,8 +210,7 @@ In der Seitenleiste unter **Claude & Fernzugriff** steht alles, was dafür nöti
 - **Von unterwegs:** Tailscale auf Rechner und Handy installieren, einmal `tailscale serve --bg 5000` (Windows-App) oder `tailscale serve --bg 80` (Docker) ausführen und auf dem Handy `https://<rechner>.<tailnet>.ts.net` öffnen. Die App ist nur in deinem Tailnet sichtbar.
 - **Claude Code und Claude Desktop** verbinden sich mit einem Token, das im Dialog erzeugt wird. Der Dialog zeigt dazu den fertigen Befehl bzw. die Konfiguration.
 - **claude.ai und die Claude-App auf dem Handy** erreichen Training Plēnum über einen [eigenen Tailscale Funnel auf Port 443](CLAUDE-UND-TAILSCALE.md#separater-funnel-mit-docker). Nur MCP und die Anmeldung sind öffentlich erreichbar. Für den Connector „Training Plēnum“ kannst du ein eigenes Passwort und eine Authenticator-App einrichten.
-- Claude darf standardmäßig **nur lesen**. „Lesen und Einheiten planen“ erlaubt zusätzlich, Workouts anzulegen, zu ändern und zu löschen. GPS-Positionen gehen nie an Claude.
-- **Als KI-Coach:** Mit Claude als AI-Provider beantwortet Claude auch die Anfragen des KI-Coachs, dafür reicht „Nur lesen“.
+- **Nur lesen** ist die Voreinstellung. **Coaching** erlaubt Wochenberichte, Feedback, Gedächtnis und die Arbeit mit dem Trainingsplan. **Coaching & Kalender** erlaubt zusätzlich freie Workouts und Vorlagen außerhalb der Planregeln. In Planwochen bleiben die Regeln aktiv.
 
 Einrichtung, Sicherheit, Docker und Fehlersuche: [CLAUDE-UND-TAILSCALE.md](CLAUDE-UND-TAILSCALE.md)
 
@@ -240,7 +235,7 @@ Im Menü oben rechts (dein Name) unter **Hintergrund** wählst du **Landschaft**
 
 Am einfachsten: `TrainingPlenum-Setup-<Version>.exe` von der [Releases-Seite](../../releases) laden und ausführen. Admin-Rechte sind nicht nötig. Danach startet Training Plēnum über das Startmenü in einem eigenen Fenster, ohne Python, Node.js oder Browser-Tab.
 
-- **Daten** liegen in `%LOCALAPPDATA%\Training Plenum`: Datenbank, Originaldateien, der AI-Key-Schlüssel (`data\ai-encryption-key.txt`) und ein Log der letzten Sitzung. Updates und Deinstallieren lassen sie stehen. Zum Sichern diesen Ordner kopieren.
+- **Daten** liegen in `%LOCALAPPDATA%\Training Plenum`: Datenbank, Originaldateien, der Serverschlüssel (`data\ai-encryption-key.txt`) und ein Log der letzten Sitzung. Updates und Deinstallieren lassen sie stehen. Zum Sichern diesen Ordner kopieren.
 - **Update:** neuen Installer einfach drüber installieren.
 - **Voraussetzung:** Windows 10 oder 11 (64 Bit) mit der Microsoft Edge WebView2-Runtime, die dort normalerweise schon installiert ist. Die App nutzt Port 5000 auf `127.0.0.1`; die Version per `start-local.ps1` darf nicht gleichzeitig laufen.
 - **Bisherige Daten übernehmen** (vorher per `start-local.ps1` genutzt): beide Versionen beenden, dann nach `%LOCALAPPDATA%\Training Plenum` kopieren: `backend\data\trainhub.db` und `.run\ai-encryption-key.txt` in den Unterordner `data`, den Inhalt von `backend\uploads` in den Unterordner `uploads`.
@@ -369,7 +364,7 @@ Die Tests nutzen eine temporäre Datenbank und verändern keine eigenen Aktivit�
 | POST | `/mcp` | MCP-Server für Claude (Streamable HTTP, Bearer-Token oder OAuth) |
 | GET | `/api/mcp` | Claude-Zugang: Token-Status, Schreibrecht, verbundene Apps |
 | POST / DELETE | `/api/mcp/token` | Persönliches Token erzeugen (wird nur einmal angezeigt) oder löschen |
-| PUT | `/api/mcp/settings` | `allowWrite`: Claude darf Einheiten planen |
+| PUT | `/api/mcp/settings` | `allowCoach` für Coaching und `allowWrite` für den zusätzlichen Kalenderzugriff |
 | POST | `/api/mcp/pairing` | Freigabecode für die Anmeldung der Claude-Apps (10 min, einmal) |
 | DELETE | `/api/mcp/connections[/:id]` | Verbundene Claude-Apps trennen |
 | GET | `/api/remote-access` | Tailscale-Status, Freigaben und Befehle (`?refresh=1` prüft neu) |

@@ -3,7 +3,7 @@ import { Icon } from './icons';
 import DataHub, { garminSummary } from './DataHub';
 import { useGarminStatus } from './GarminSync';
 import WhoopSync from './WhoopSync';
-import { ProviderForm, testedText } from './CoachProvider';
+import CoachConnection from './CoachProvider';
 import { Field, Progress, StepFooter, ThresholdFields, Tiles, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { AvailabilityStep, BackgroundStep, CreatingStep, GoalStep, PeriodStep, PlanSportsStep, ReadyStep } from './PlanSteps';
 import { STAGE_SPORTS, STEPS, startStep } from './coachOnboarding';
@@ -107,19 +107,11 @@ function ThresholdsStep({ ctx }) {
 
 function ProviderStep({ ctx }) {
   const { provider } = ctx.data;
-  const [dirty, setDirty] = useState(false);
-  const [notice, setNotice] = useState('');
   return <>
-    <h2>Dein AI-Provider</h2>
-    <p>Deine Anfragen laufen über deinen eigenen Zugang und werden dort abgerechnet.</p>
-    <ProviderForm provider={provider} disabled={!!ctx.busy} request={ctx.request} run={ctx.run} dirty={dirty} showCost
-      onEdit={() => { setDirty(true); setNotice(''); }}
-      onSaved={saved => { ctx.update({ provider: saved }); setDirty(false); setNotice('Provider gespeichert. Teste jetzt die Verbindung.'); }}
-      onTested={result => setNotice(testedText(result))}
-      onRemoved={saved => { ctx.update({ provider: { ...provider, ...saved, configured: false, keyLast4: null } }); setDirty(false); setNotice('Provider entfernt.'); }}>
-      {notice && <div role="status" className="coach-message success">{notice}</div>}
-    </ProviderForm>
-    {!provider.configured && <p className="coach-muted">Ohne Provider kannst du weitermachen. Vor „Plan erstellen“ brauchst du ihn aber.</p>}
+    <h2>Claude verbinden</h2>
+    <CoachConnection provider={provider} disabled={!!ctx.busy} request={ctx.request} run={ctx.run}
+      onRefresh={value => ctx.update({ provider: value })} />
+    {!provider.configured && <p className="coach-muted">Du kannst jetzt weitermachen und Claude vor der Planerstellung verbinden.</p>}
     <StepFooter onBack={ctx.back} onNext={() => ctx.complete('provider')} nextLabel={provider.configured ? 'Weiter' : 'Überspringen'} busy={ctx.busy} />
   </>;
 }
@@ -163,7 +155,7 @@ export default function CoachOnboarding({ apiBase = '', onClose, onCreated }) {
   useEffect(() => {
     let cancelled = false;
     setError('');
-    Promise.all(['/api/athlete-profile', '/api/user', '/api/ai-provider', `/api/coach/onboarding?${tz}`, '/api/coach/events', '/api/coach/plan/settings',
+    Promise.all(['/api/athlete-profile', '/api/user', '/api/coach/connection', `/api/coach/onboarding?${tz}`, '/api/coach/events', '/api/coach/plan/settings',
       '/api/coach/thresholds', `/api/athlete-snapshot?${tz}`].map(path => request(path)))
       .then(([profile, user, provider, background, events, settings, thresholds, snapshot]) => {
         if (cancelled) return;

@@ -13,19 +13,15 @@ const windows = ['tue', 'thu', 'sat'].map(day => ({ id: day, day, kind: 'availab
 const events = [{ id: 'oetz', title: 'Ötztaler', sport: 'ride', subtype: 'granFondo', priority: 'A', startDate: '2027-08-26', targetSeconds: 36000 }];
 const week = { maxWeeklyHours: '13', restDays: [], longDays: [], noConsecutiveRestDays: false };
 const rules = { minHours: 6, averageHours: 8, peakHours: 10, rationale: 'Richtwert aus Eventart, Ziel und deinem bisherigen Umfang.', source: 'rules' };
-const ai = { minHours: 7, averageHours: 10, peakHours: 12.5, rationale: 'Lange Anstiege brauchen Umfang.', source: 'aiRecommendation' };
-
-test('the recommendation comes from the AI once per event and shows minimum, average and peak week', async () => {
-  const request = jest.fn(async (path, method) => method === 'POST'
-    ? { recommendation: ai, event: { title: 'Ötztaler', goal: 'targetTime' }, canAsk: false }
-    : { recommendation: rules, event: { title: 'Ötztaler', goal: 'targetTime' }, canAsk: true });
+test('the recommendation uses the local estimate without calling a model', async () => {
+  const request = jest.fn(async () => ({ recommendation: { ...rules, minHours: 7 }, event: { title: 'Ötztaler', goal: 'targetTime' } }));
   await act(async () => root.render(<WeekPanel week={week} windows={windows} events={events} background={{ weeklyHours: 8 }} request={request} onChange={() => {}} />));
-  expect(request.mock.calls.map(([path, method]) => `${method || 'GET'} ${path}`)).toEqual(['GET /api/coach/volume/recommendation', 'POST /api/coach/volume/recommendation']);
+  expect(request.mock.calls.map(([path, method]) => `${method || 'GET'} ${path}`)).toEqual(['GET /api/coach/volume/recommendation']);
   const text = container.textContent;
   expect(text).toContain('mind. 7 hMinimum für „Ötztaler“ mit Zielzeit');
-  expect(text).toContain('Ø 10 hempfohlen im Schnitt pro Woche');
-  expect(text).toContain('12,5 hstärkste Woche vor dem Taper');
-  expect(text).toContain('AI · Empfehlung Lange Anstiege brauchen Umfang.');
+  expect(text).toContain('Ø 8 hempfohlen im Schnitt pro Woche');
+  expect(text).toContain('10 hstärkste Woche vor dem Taper');
+  expect(text).toContain('Richtwert aus Eventart');
   // The budget tile shows the windows (6 h), the typed maximum caps it.
   expect(text).toContain('6 hmaximal verfügbare Zeit pro Woche');
   expect(text).toContain('Für „Ötztaler“ mit Zielzeit empfehle ich mindestens 7 h/Woche, du hast 6 h eingetragen.');

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Select from './Select';
 import { CheckInHistory } from './CoachToday';
 import { ChangeCard, request } from './CoachChat';
@@ -107,7 +107,7 @@ function Badge({ week }) {
 function WeekCard({ week, today, workoutsById, onOpen, onAsk, onReview }) {
   const value = week.plan;
   const fixed = (value.fixedSessions || []).map(item => ({ ...item, name: workoutsById[item.id]?.name || 'Eigene Einheit' }));
-  const reviewable = week.state !== 'future' && !value.review;
+  const reviewable = week.state !== 'future';
   return <article className={`coach-card plan-week ${week.state}`} aria-label={`Woche ${week.number}`}>
     <div className="plan-week-head"><div>
       <h3>{fmt(value.calculatedHours ?? value.targetHours)} h · {value.focus || 'Trainingswoche'}</h3><span className="coach-eyebrow">Woche {week.number}{week.phaseName ? ` · ${week.phaseName}` : ''} · {shortDay(week.startDate)}{week.state === 'current' ? ' · diese Woche' : ''}</span></div><Badge week={week} /></div>
@@ -126,7 +126,7 @@ function WeekCard({ week, today, workoutsById, onOpen, onAsk, onReview }) {
     })}</ol>
     {value.hinweise?.length > 0 && <ul className="chat-hints">{value.hinweise.map(h => <li key={h}>{h}</li>)}</ul>}
     <div className="coach-actions"><button type="button" onClick={() => onAsk(weekRef(week))}>Woche anpassen</button>
-      {reviewable && <button type="button" onClick={() => onReview(week)}>Wochenrückblick</button>}
+      {reviewable && <button type="button" onClick={() => onReview(week.week)}>Wochenreview</button>}
       {value.review && <span className="coach-muted">Rückblick: Anstrengung {value.review.effort ?? '—'}/5</span>}</div>
   </article>;
 }
@@ -204,10 +204,10 @@ function SessionDetail({ session, week, workout, today, busy, onClose, onAsk, on
 }
 
 export function WeekReview({ apiBase = '', week, completedHours, onSaved, onClose }) {
-  const [effort, setEffort] = useState(null);
-  const [reasons, setReasons] = useState([]);
-  const [missed, setMissed] = useState([]);
-  const [note, setNote] = useState('');
+  const [effort, setEffort] = useState(week.plan.review?.effort ?? null);
+  const [reasons, setReasons] = useState(week.plan.review?.reasons || []);
+  const [missed, setMissed] = useState(week.plan.missedSessions || []);
+  const [note, setNote] = useState(week.plan.review?.note || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const today = localDate();
@@ -247,12 +247,11 @@ function History({ weeks, apiBase, version }) {
 
 /** The plan area of the coach. advance = the running replanning or adapting job, proposalId = an open adjustment of the
  * worked-out weeks after it. */
-export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}, advance, stopping, proposalId, reviewWeek, pendingChanges = [], onAsk, onStart, onAdvance,
-  onAdapt, onJob, onStop, onChanged, onOpenWorkout, onHorizon }) {
+export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}, advance, stopping, proposalId, onReview, reports, pendingChanges = [], onAsk, onStart, onAdvance,
+  onAdapt, onStop, onChanged, onOpenWorkout, onHorizon }) {
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState('');
   const [detail, setDetail] = useState(null);
-  const [review, setReview] = useState(null);
   const [proposal, setProposal] = useState(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -269,14 +268,6 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
     request(apiBase, `/api/coach/proposals/${encodeURIComponent(proposalId)}`).then(data => { if (active) setProposal(data); }, () => { if (active) setProposal(null); });
     return () => { active = false; };
   }, [apiBase, proposalId, version]);
-  // A review asked for from Heute ({week, key}) opens once.
-  const shownReview = useRef(null);
-  useEffect(() => {
-    if (!reviewWeek || !overview || shownReview.current === reviewWeek.key) return;
-    shownReview.current = reviewWeek.key;
-    setReview(overview.weeks.find(w => w.week === reviewWeek.week && w.plan) || null);
-  }, [reviewWeek, overview]);
-
   async function decide(action) {
     setBusy(true); setError('');
     try {
@@ -324,7 +315,6 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
   const proposalWeeks = proposal ? Object.keys(proposal.after || {}).sort().map(key => ({ week: key, before: proposal.before[key], after: proposal.after[key] })) : [];
   const settingsChange = proposal?.reason === 'settings';
   const rebuilt = proposal?.reason === 'rebuild';
-  const reviewed = review && weeks.find(w => w.week === review.week);
   const onlyPhases = !pendingChanges.length && (overview.adapt?.changes || []).every(change => change === 'phases');
   return <div className="coach-plan">
     <section className="coach-card plan-head" aria-label="Plan">
@@ -354,11 +344,9 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
       <ChangeCard change={{ summary: rebuilt ? 'Alle Wochen nach ihrer Phase und den aktuellen Leitlinien neu ausgearbeitet'
         : settingsChange ? 'Passend zu deinen geänderten Einstellungen' : 'Leichter nach einer schwierigen Woche', status: proposal.status, hinweise: proposal.hinweise, weeks: proposalWeeks }} busy={busy}
         onConfirm={() => decide('confirm')} onDiscard={() => decide('discard')} /></section>}
-    {reviewed && <WeekReview key={reviewed.week} apiBase={apiBase} week={reviewed} completedHours={reviewed.completedHours} onClose={() => setReview(null)}
-      onSaved={result => { setReview(null); setReloads(n => n + 1); onChanged?.(result); if (result.job) onJob?.(result.job); }} />}
-    {worked.map(w => <WeekCard key={w.week} week={w} today={today} workoutsById={workoutsById} onOpen={(session, week) => setDetail({ session, week })} onAsk={ref => onAsk(ref)} onReview={setReview} />)}
-    {past.length > 0 && !past.at(-1).plan?.review && past.at(-1).plan && <div className="coach-message"><span>Der Rückblick für Woche {past.at(-1).number} fehlt noch.</span>
-      <button type="button" onClick={() => setReview(past.at(-1))}>Wochenrückblick</button></div>}
+    {worked.map(w => <WeekCard key={w.week} week={w} today={today} workoutsById={workoutsById} onOpen={(session, week) => setDetail({ session, week })} onAsk={ref => onAsk(ref)} onReview={onReview} />)}
+    {past.length > 0 && !reports?.[past.at(-1).week] && past.at(-1).plan && <div className="coach-message"><span>Der Rückblick für Woche {past.at(-1).number} fehlt noch.</span>
+      <button type="button" onClick={() => onReview(past.at(-1).week)}>Wochenreview</button></div>}
     {outlined.length > 0 && <section className="coach-card plan-outlined" aria-label="Vorgemerkte Wochen"><h2>Vorgemerkte Wochen</h2>
       <ul>{outlined.map(w => <li key={w.week}><strong>Woche {w.number}</strong><span>{w.phaseName || '—'} · {fmt(w.targetHours)} h{w.deload ? ' · Entlastung' : ''}</span>
         <small>{shortDay(w.startDate)} · {replanText(w, mode, today)}</small>{w.events.map(e => <span key={e.id} className={`plan-event ${e.priority}`}>{e.priority} · {e.title}</span>)}</li>)}</ul>

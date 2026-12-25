@@ -283,9 +283,6 @@
 .ai-coach .settings-nav button[aria-current="page"] { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-text); }
 .settings-section h2 { margin: 0 0 6px; }
 .settings-section h3 { margin: 22px 0 8px; font-size: 13px; }
-.settings-usage { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--bd-e2e8f0); }
-.settings-usage h3 { margin: 0 0 6px; font-size: 13px; }
-.settings-usage p { margin: 4px 0; font-size: 13px; }
 .plan-adapt { justify-content: space-between; }
 .coach-job > button { margin-left: auto; }
 .coach-job { flex-wrap: wrap; }

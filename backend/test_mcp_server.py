@@ -106,18 +106,15 @@ class McpTests(unittest.TestCase):
 
     # ─── Requests of the AI Coach (the whole way with a plan is in test_coach_api.py) ───
 
-    def test_coach_tools_need_claude_as_provider_but_no_write_permission(self):
+    def test_coaching_allows_replies_without_calendar_permission(self):
         token = self.token()
-        for name, arguments in (('next_coach_request', {'waitSeconds': 0}), ('answer_coach_request', {'requestId': 'x', 'answer': {}})):
-            failed, text = self.call(token, name, arguments)
-            self.assertTrue(failed)
-            self.assertIn('nutzt gerade nicht Claude', text)
-        self.assertEqual(self.client.put('/api/ai-provider', json={'provider': 'claude', 'model': 'claude'}).status_code, 200)
-        self.addCleanup(self.client.delete, '/api/ai-provider')
         failed, text = self.call(token, 'next_coach_request', {'waitSeconds': 0})
         self.assertEqual((failed, json.loads(text)['status']), (False, 'idle'))
         failed, text = self.call(token, 'answer_coach_request', {'requestId': 'x', 'answer': {}})
         self.assertTrue(failed)
+        self.assertIn('nur lesen', text)
+        self.client.put('/api/mcp/settings', json={'allowWrite': False, 'allowCoach': True})
+        failed, text = self.call(token, 'answer_coach_request', {'requestId': 'x', 'answer': {}})
         self.assertIn('nicht mehr offen', text)
         failed, text = self.call(token, 'answer_coach_request', {'requestId': 'x', 'answer': '{"a": 1, "a": 2}'})
         self.assertIn('kein gültiges JSON', text)
@@ -128,23 +125,19 @@ class McpTests(unittest.TestCase):
 
     def test_coach_prompt(self):
         token = self.token()
-        self.assertEqual([p['name'] for p in self.rpc('prompts/list', token=token).get_json()['result']['prompts']], ['coach'])
+        self.assertEqual([p['name'] for p in self.rpc('prompts/list', token=token).get_json()['result']['prompts']], ['weekly_review', 'coach'])
         message = self.rpc('prompts/get', {'name': 'coach'}, token).get_json()['result']['messages'][0]
         self.assertEqual(message['role'], 'user')
         self.assertIn('next_coach_request', message['content']['text'])
         self.assertEqual(self.rpc('prompts/get', {'name': 'x'}, token).get_json()['error']['code'], -32602)
 
-    def test_provider_settings_show_whether_claude_is_connected(self):
-        claude = lambda: self.client.get('/api/ai-provider').get_json()['claude']  # noqa: E731
+    def test_connection_reports_actual_usage(self):
+        claude = lambda: self.client.get('/api/coach/connection').get_json()['claude']
         self.assertEqual((claude()['connected'], claude()['lastUsedAt']), (False, None))
-        self.client.put('/api/ai-provider', json={'provider': 'claude', 'model': 'claude'})
-        self.addCleanup(self.client.delete, '/api/ai-provider')
-        self.assertIn('noch nicht verbunden', self.client.post('/api/ai-provider/test', json={}).get_json()['error'])
         token = self.token()
-        self.assertIn('noch nicht gemeldet', self.client.post('/api/ai-provider/test', json={}).get_json()['error'])
+        self.assertTrue(claude()['connected'])
         self.rpc('ping', token=token)
         self.assertTrue(claude()['lastUsedAt'].endswith('Z'))
-        self.assertTrue(self.client.post('/api/ai-provider/test', json={}).get_json()['connected'])
 
     # ─── Personal token and JSON-RPC ───
 

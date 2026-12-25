@@ -1,0 +1,22 @@
+.weekly-review { font-size: 13px; overflow-wrap: anywhere; }
+.review-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.review-heading > .coach-actions { margin: 0; }
+.review-heading h2, .review-heading h3 { margin: 6px 0; }
+.weekly-review .coach-stats { margin: 18px 0; }
+.review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.review-grid > div:has(h3), .review-note { padding: 14px 16px; background: var(--bg-f8fafc); border-radius: var(--r-innen); }
+.review-grid h3 { margin: 0; }
+.review-grid p { margin: 6px 0 0; }
+.review-session { padding: 18px 0; border-top: 1px solid var(--bd-e2e8f0); }
+.review-session:last-child { padding-bottom: 0; }
+.review-scroll { overflow-x: auto; margin: 10px 0 16px; }
+.review-scroll table { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.review-edit summary, .review-start summary { cursor: pointer; color: var(--accent-text); font-weight: 600; padding: 6px 0; }
+.review-start { margin-top: 14px; }
+.review-memory textarea { width: 100%; padding: 16px; border: 1px solid var(--bd-dbe1e9); background: var(--bg-f8fafc); color: inherit; border-radius: var(--r-innen); font: 13px/1.65 monospace; resize: vertical; }
+@media (max-width: 760px) {
+  .ai-coach .coach-tabs { flex-wrap: wrap; }
+  .review-grid { grid-template-columns: minmax(0, 1fr); }
+  .weekly-review .coach-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+  .weekly-review .coach-stats > div { padding: 0 10px; }
+}

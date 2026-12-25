@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
-import CoachPlan, { replanText } from './CoachPlan';
+import CoachPlan, { WeekReview, replanText } from './CoachPlan';
 import { changeAndWait } from './testControls';
 
 const workout = { id: 'w1', name: 'Sweetspot Rad', sport: 'ride', date: '2026-10-20', steps: [
@@ -147,16 +147,19 @@ test('all worked-out weeks can be worked out anew after a confirmation', async (
   expect(adapt).toHaveBeenCalledWith([], { rebuildAll: true });
 });
 
-test('the weekly review is sent and hands its replanning job on', async () => {
-  const job = jest.fn();
-  await render({ onJob: job });
-  await click(button('Wochenrückblick'));
+test('the plan opens the weekly review and athlete feedback can be submitted separately', async () => {
+  const review = jest.fn();
+  await render({ onReview: review });
+  await click(button('Wochenreview'));
+  expect(review).toHaveBeenCalledWith('2026-W43');
+  const saved = jest.fn();
+  await act(async () => root.render(<WeekReview week={data.weeks[0]} onSaved={saved} />));
   await click(button('3 · mittel'));
   await click(button('Wenig Zeit'));
   await click(button('Absenden'));
   expect(requests.find(r => r.method === 'PUT').body).toEqual({ missedSessions: [], effort: 3, reasons: ['lackOfTime'], note: '' });
   expect(requests.find(r => r.method === 'PUT').path).toBe('/api/coach/weeks/2026-W43/review');
-  expect(job).toHaveBeenCalledWith({ id: 'j1', status: 'running', steps: [] });
+  expect(saved).toHaveBeenCalled();
 });
 
 test('the replanning moment follows the replan mode', () => {

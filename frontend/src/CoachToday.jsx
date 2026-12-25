@@ -291,7 +291,7 @@ const EVENT_WHEN = days => days === 0 ? 'heute' : days === 1 ? 'morgen' : `in ${
 export function HintCards({ hints, onReview, onPlan }) {
   if (!hints?.length) return null;
   return <div className="today-hints">{hints.map(hint => {
-    if (hint.kind === 'review') return <div key="review" className="coach-message today-hint"><span><strong>Wochenrückblick offen.</strong> Wie lief deine Woche? Danach plant der Coach weiter.</span>
+    if (hint.kind === 'review') return <div key="review" className="coach-message today-hint"><span><strong>Wochenrückblick offen.</strong> Prüfe deine Einheiten und lass Claude die nächste Woche planen.</span>
       <button type="button" onClick={() => onReview(hint.week)}>Rückblick starten</button></div>;
     if (hint.kind === 'planned') return <div key="planned" className="coach-message success today-hint"><span><strong>Woche {hint.weekNumber} geplant</strong> · {fmt(hint.hours)} h{hint.focus ? ` · Fokus ${hint.focus}` : ''}
       {hint.proposalId ? ' · Der Coach schlägt auch eine Anpassung der Wochen davor vor.' : ''}</span><button type="button" onClick={onPlan}>Zum Plan</button></div>;

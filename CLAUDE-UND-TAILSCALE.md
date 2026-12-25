@@ -26,10 +26,11 @@ Mit `start-local.ps1` oder `npm start` liefern Seite und API zwei verschiedene P
 
 ## 2. Claude verbinden
 
-Zuerst im Dialog wählen, was Claude darf:
+Unter **Claude & Fernzugriff** legst du fest, was alle verbundenen Clients dürfen.
 
-- **Nur lesen** (Standard): Überblick, Aktivitäten, Wochenumfang & Fitness, Bestwerte, geplante Einheiten, der heutige Tag aus Sicht des AI Coachs, WHOOP-Erholung.
-- **Lesen und Einheiten planen**: zusätzlich Workouts und eigene Vorlagen anlegen, ändern und löschen. Geplante Einheiten können mit Garmin synchronisiert werden. Vorlagen haben kein Datum, bis du sie einplanst. Gesperrte Einheiten bleiben unangetastet.
+- **Nur lesen** ist die Voreinstellung. Claude kann Training, Wochenanalysen, Check-ins, WHOOP-Erholung und das Gedächtnis einsehen.
+- **Coaching** erlaubt zusätzlich das Beantworten offener Coach-Anfragen, Speichern von Feedback und Wochenberichten, Ergänzen von Erkenntnissen und geprüfte Planvorschläge mit Bestätigung.
+- **Coaching & Kalender** erlaubt zusätzlich das direkte Anlegen, Ändern und Löschen freier Workouts und Vorlagen. In Planwochen sind direkte Kalenderänderungen über MCP gesperrt. Kalenderänderungen können mit Garmin synchronisiert werden.
 
 ### Zwei-Faktor-Anmeldung für den Claude-Connector
 
@@ -110,18 +111,13 @@ Der lokale Proxy lässt nur MCP, die Anmeldung und die OAuth-Metadaten an den se
 
 Der Connector gilt dann für claude.ai, die Desktop-App und das Handy. Verbundene Apps stehen im Dialog und lassen sich dort einzeln **trennen**. Die Anmeldung erneuert sich selbst: Zugriffstokens gelten eine Stunde, das Erneuerungstoken 60 Tage und wird bei jeder Erneuerung ersetzt.
 
-## 3. Claude als KI-Coach (ohne API-Key)
+## 3. Wochenreview und Coach
 
-Der AI Coach braucht für Pläne und Chat eine KI. Statt eines OpenAI-API-Keys kann das dein verbundenes Claude übernehmen:
-
-1. Claude wie in Abschnitt 2 verbinden. „Nur lesen“ reicht.
-2. **AI Coach → Einstellungen → AI-Provider** (oder im Onboarding): **Claude (über MCP, ohne API-Key)** wählen und speichern. **Verbindung testen** prüft, ob Claude sich schon einmal gemeldet hat.
-3. Im Coach wie gewohnt arbeiten: Plan erstellen, anpassen, Fragen stellen. Der Coach zeigt dann **Wartet auf Claude** mit einem fertigen Satz. Diesen Satz an Claude schicken:
-
-   > Beantworte die offenen Anfragen des AI Coachs in Training Plēnum: Hol sie mit next_coach_request ab, beantworte jede mit answer_coach_request und mach weiter, bis keine mehr offen ist.
-
-   In Claude Code gibt es dafür auch den MCP-Prompt `/mcp__training-plenum__coach`.
-4. Claude holt die Anfrage ab, antwortet und macht mit dem nächsten Schritt weiter. Ein neuer Plan besteht aus 4 Anfragen (Phasen und 3 Wochen). Der Coach übernimmt die Antworten von selbst.
+1. Verbinde Claude wie in Abschnitt 2 und wähle **Coaching**. **AI Coach → Einstellungen → Claude über MCP** zeigt die Berechtigung und den letzten Zugriff.
+2. Öffne ab Sonntag **AI Coach → Wochenreview**. Prüfe fehlende und doppeldeutige Aufzeichnungen. Das Wochenfeedback ist optional.
+3. Öffne Claude über den Button und sende den Auftrag ab. Du kannst alternativ den MCP-Prompt `weekly_review` verwenden. Der Bericht bleibt in der App, belegte Erkenntnisse ergänzt Claude in `coach-memory.md`.
+4. Kontrolliere vorgeschlagene Änderungen in Claude oder im Chat von Training Plēnum. Bestätige erst nach der Prüfung. Für weitere Planwochen kannst du Claude explizit mit dem Ausarbeiten beauftragen.
+5. Bei einer Anfrage aus der App, etwa für einen Plan oder den Coach-Chat, zeigt die App **Wartet auf Claude** an. Schicke den angezeigten Satz an Claude oder nutze den MCP-Prompt `coach`. Bei einem neuen Plan holt Claude erst den Auftrag für die Phasen und danach die einzelnen Wochen ab.
 
 **Gut zu wissen**
 
@@ -143,7 +139,13 @@ Der AI Coach braucht für Pläne und Chat eine KI. Statt eines OpenAI-API-Keys k
 | `get_best_efforts` | Bestwerte Rad und Laufen |
 | `list_planned_workouts`, `get_today` | Kalender, Tagesform-Ampel, Hinweise des AI Coachs |
 | `get_recovery` | WHOOP: Schlaf, HRV, Ruhepuls, Readiness, Strain |
-| `next_coach_request`, `answer_coach_request` | nur mit Claude als AI-Provider: offene Anfragen des AI Coachs mit Anweisungen, verdichtetem Trainingskontext und Antwortschema, und die Antwort darauf |
+| `get_coach_briefing`, `get_training_plan`, `get_training_progress` | Ziel, Phasen, Kalenderregeln, Belastung und bisherige Strategien |
+| `get_weekly_review`, `compare_workout` | Wochenvergleich und Details der einzelnen Intervalle |
+| `get_coach_memory` | Lokales Markdown-Gedächtnis |
+| `save_session_feedback`, `save_weekly_review`, `save_coach_observation` | Feedback, Bericht und belegte Erkenntnisse |
+| `propose_plan_change`, `confirm_plan_change` | Planänderung prüfen und nach Freigabe übernehmen |
+| `advance_training_plan` | Weitere Wochen ausarbeiten lassen |
+| `next_coach_request`, `answer_coach_request` | Offene Anfragen der App abholen und beantworten |
 | `get_planned_workout` | Einzelne Einheit mit Intervallen, Zielbereichen und Sperrstatus |
 | `create_planned_workout`, `update_planned_workout`, `copy_planned_workout`, `delete_planned_workout` | Kalender bearbeiten. Zum Verschieben reichen ID und neues Datum. Eine Kopie erhält eine neue ID. |
 | `list_workout_templates`, `get_workout_template` | Eigene Vorlagen durchsuchen und den vollständigen Ablauf lesen |
@@ -156,7 +158,7 @@ Der AI Coach braucht für Pläne und Chat eine KI. Statt eines OpenAI-API-Keys k
 - **Tailnet:** Die App lauscht weiter nur auf `127.0.0.1`. `tailscale serve` reicht sie verschlüsselt an deine Tailnet-Geräte weiter.
 - **Funnel:** Nur der Claude-Port 5001 gehört ins Internet. Zusätzlich lehnt Training Plēnum jede Anfrage ab, die Tailscale als Funnel-Anfrage markiert (`Tailscale-Funnel-Request`) und die nicht zu MCP oder OAuth gehört. Das gilt auch dann, wenn versehentlich der App-Port per Funnel freigegeben wurde. Der Dialog warnt in diesem Fall und nennt den Befehl zum Abschalten.
 - **Ursprungsprüfung:** Coach-, Garmin-, WHOOP- und Claude-Einstellungen beantworten Browser nur von `localhost`, von der per `tailscale status` erkannten Tailnet-Adresse dieses Rechners und von Adressen aus `TRAINHUB_REMOTE_URL`. Andere `*.ts.net`-Adressen werden nie akzeptiert, denn jedes Tailnet kann Seiten unter dieser Domain veröffentlichen.
-- **Coach-Anfragen:** Claude kann nur Anfragen beantworten, die du in der App ausgelöst hast, jede genau einmal. Sie funktionieren deshalb auch mit „Nur lesen“. Die Antwort durchläuft dieselben Prüfungen wie die eines jeden Providers; spätere Änderungen am Plan bestätigst du wie immer selbst.
+- **Coach-Anfragen** lassen sich ab der Stufe Coaching beantworten. Ein Aufruf von `confirm_plan_change` mit der Vorschlags-ID und `confirm=true` gilt als Freigabe. Lass das Werkzeug in Claude vor der Ausführung bestätigen, wenn du jede Übernahme selbst kontrollieren willst.
 - **Tokens:** Gespeichert werden nur SHA-256-Hashes. Die Anmeldung der Claude-Apps ist OAuth 2.1 mit Dynamic Client Registration und PKCE (S256), die Codes gelten einmal. Die Freigabeseite lässt sich nicht einbetten und zeigt, wohin sie zurückleitet.
 
 ## Docker
@@ -187,7 +189,7 @@ Für die **private Web-App** kann das Backend eine eigene erlaubte Adresse über
 | Die Freigabeseite sagt „keinen gültigen Freigabecode“ | Der Code ist abgelaufen, verbraucht oder wurde 5-mal falsch eingegeben: einen neuen erzeugen. |
 | Coach zeigt „Wartet auf Claude“ und nichts passiert | Den angezeigten Satz an Claude schicken. Kennt Claude die Werkzeuge nicht, ist die Verbindung älter als diese Funktion: den Connector in Claude trennen und neu verbinden bzw. Claude Code neu starten. |
 | „Die AI-Features sind ausgeschaltet“ | Im Menü oben rechts (dein Name) **AI-Features** einschalten. Token und Freigaben gelten danach weiter. |
-| „Der AI Coach nutzt gerade nicht Claude“ | Unter AI Coach → Einstellungen → AI-Provider Claude auswählen und speichern. |
+| Claude kann keinen Bericht speichern | „Coaching“ freigeben, den Connector aktualisieren und die Woche erneut abrufen. |
 | Claude Desktop zeigt den Server nicht an | Node.js installiert? `npx -y mcp-remote …` einmal im Terminal starten; Fehler stehen dort und im Log von Claude Desktop. |
 
 Technik: Der MCP-Endpunkt (`backend/mcp_server.py`) spricht Streamable HTTP ohne Sitzungen und beantwortet jede Anfrage als JSON. Die Werkzeuge lesen über die eigene API der App, mit denselben Prüfungen. Tailscale-Erkennung, Origin-Regeln und der Claude-Port stehen in `backend/remote_access.py`, die Warteschlange der Coach-Anfragen in `backend/claude_bridge.py`.

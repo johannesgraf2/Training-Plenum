@@ -179,14 +179,14 @@ export default function CoachChat({ apiBase = '', providerReady, start, onClose,
       </div>
       {error && <div role="alert" className="coach-message error">{error}</div>}
       <footer className="chat-foot">
-        {!providerReady ? <div className="coach-message">Für den Chat brauchst du einen verbundenen AI-Provider. <button type="button" onClick={onProviderSettings}>Zu den Provider-Einstellungen</button></div> : <>
+        {!providerReady ? <div className="coach-message">Für den Chat braucht Claude die Berechtigung Coaching. <button type="button" onClick={onProviderSettings}>Claude verbinden</button></div> : <>
           {ref && <span className="chat-ref"><span>Über: {ref.label}</span><button type="button" className="icon-knopf klein" aria-label="Bezug entfernen" onClick={() => setRef(null)}><Icon name="close" size={16} /></button></span>}
           <div className="chat-quick" role="group" aria-label="Schnellantworten">{quick.map(([label, text]) => <button type="button" key={label} disabled={sending}
             onClick={() => { setDraft(text); input.current?.focus(); }}>{label}</button>)}</div>
         </>}
         <form className="chat-input" onSubmit={event => { event.preventDefault(); send(draft); }}>
           <textarea ref={input} aria-label="Nachricht an den Coach" maxLength={1500} rows={2} value={draft} disabled={!providerReady || sending}
-            placeholder={providerReady ? 'Schreib dem Coach …' : 'Erst den AI-Provider verbinden'} onChange={e => setDraft(e.target.value)}
+            placeholder={providerReady ? 'Schreib dem Coach …' : 'Erst Claude verbinden'} onChange={e => setDraft(e.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(draft); } }} />
           <button type="submit" className="coach-primary" disabled={!providerReady || sending || !draft.trim()}>Senden</button>
         </form>

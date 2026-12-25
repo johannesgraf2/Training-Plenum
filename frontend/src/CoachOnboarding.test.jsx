@@ -1,6 +1,5 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Simulate } from 'react-dom/test-utils';
 import CoachOnboarding from './CoachOnboarding.jsx';
 import { changeAndWait } from './testControls';
 
@@ -35,7 +34,7 @@ beforeEach(() => {
   created = jest.fn(); closed = jest.fn();
   requests = []; responses = {};
   server = { profile: blankProfile(), user: { name: 'Alex', ftp: null, maxHr: null, age: null, weight: null }, background: withData, settings: null, events: [],
-    provider: { provider: 'openai', model: 'gpt-6.1-sol', configured: false, keyLast4: null, encryptionConfigured: true, encryptionKeySource: 'environment' },
+    provider: { configured: false, claude: { connected: false } },
     snapshot: { observed: { performanceHistory: { bestEfforts: { last90Days: { cycling: { '20min': { watts: 300, date: '2026-09-12' } } }, last365Days: { cycling: {} } } } } },
     run: { paceSecPerKm: null, source: null, basis: null, calculated: null }, polls: 0 };
   originalFetch = global.fetch;
@@ -51,8 +50,7 @@ beforeEach(() => {
       if (method === 'PUT') Object.entries(body).forEach(([k, v]) => { server.profile[k] = MERGED.includes(k) ? { ...server.profile[k], ...v } : v; });
       data = server.profile;
     } else if (path === '/api/user') data = method === 'PUT' ? (server.user = { ...server.user, ...body }) : server.user;
-    else if (path === '/api/ai-provider') data = method === 'PUT' ? (server.provider = { ...server.provider, model: body.model, configured: true, keyLast4: '1234' }) : server.provider;
-    else if (path === '/api/ai-provider/test') data = { ok: true };
+    else if (path === '/api/coach/connection') data = server.provider;
     else if (path === '/api/coach/onboarding') data = server.background;
     else if (path === '/api/coach/thresholds') data = { ride: { ftp: server.user.ftp }, run: server.run };
     else if (path === '/api/athlete-snapshot') data = server.snapshot;
@@ -123,14 +121,10 @@ test('a new athlete with data goes from A1 to the created plan', async () => {
   expect(writes('/api/user')[1].body).toEqual({ weight: 72, age: null, maxHr: 188, ftp: 285 });
   expect(server.profile.thresholds.ride).toEqual({ source: 'calculated' });
 
-  // A4: provider with key and cost estimate, then the connection test.
-  expect(heading()).toBe('Dein AI-Provider');
-  expect(container.textContent).toContain('Plan erstellen ca. 0,40 $, danach ca. 1–1,50 $ im Monat (gpt-6.1-sol)');
-  await change(inputFor('API Key'), 'sk-secret');
-  await act(async () => Simulate.submit(button('Provider speichern').closest('form')));
-  expect(writes('/api/ai-provider')[0].body.apiKey).toBe('sk-secret');
-  await click(button('Verbindung testen'));
-  expect(container.textContent).toContain('Verbindung zum Provider erfolgreich.');
+  expect(heading()).toBe('Claude verbinden');
+  server.provider.configured = true;
+  await click(button('Status aktualisieren'));
+  expect(container.textContent).toContain('Coaching freigegeben');
   await click(button('Weiter'));
 
   // B1: what the data says, confirmed.
@@ -275,10 +269,10 @@ test('without data part B asks instead of prefilling and thresholds can be teste
   await click(button('Weiter'));
   // B6 needs the provider: the jump goes to A4 and back.
   expect(button("Los geht's").disabled).toBe(true);
-  await click(button('AI-Provider verbinden'));
-  expect(heading()).toBe('Dein AI-Provider');
-  await change(inputFor('API Key'), 'sk-secret');
-  await act(async () => Simulate.submit(button('Provider speichern').closest('form')));
+  await click(button('Claude verbinden'));
+  expect(heading()).toBe('Claude verbinden');
+  server.provider.configured = true;
+  await click(button('Status aktualisieren'));
   await click(button('Weiter'));
   expect(heading()).toBe('Bereit');
   expect(button("Los geht's").disabled).toBe(false);

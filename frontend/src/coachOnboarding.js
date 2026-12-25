@@ -5,7 +5,7 @@ export const STEPS = [
   { id: 'sports', part: 'A', title: 'Du und deine Sportarten' },
   { id: 'sources', part: 'A', title: 'Verbinde deine Daten' },
   { id: 'thresholds', part: 'A', title: 'Deine Leistungsdaten' },
-  { id: 'provider', part: 'A', title: 'Dein AI-Provider' },
+  { id: 'provider', part: 'A', title: 'Claude verbinden' },
   { id: 'background', part: 'B', title: 'Dein Hintergrund' },
   { id: 'goal', part: 'B', title: 'Dein Ziel' },
   { id: 'planSports', part: 'B', title: 'Sportarten im Plan' },

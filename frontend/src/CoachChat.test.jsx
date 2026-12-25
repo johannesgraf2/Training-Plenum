@@ -87,7 +87,7 @@ test('a failed message stays in the input and without a provider the input is lo
   const settings = jest.fn();
   await render({ providerReady: false, onProviderSettings: settings });
   expect(container.querySelector('textarea').disabled).toBe(true);
-  await click(button('Zu den Provider-Einstellungen'));
+  await click(button('Claude verbinden'));
   expect(settings).toHaveBeenCalled();
 });
 

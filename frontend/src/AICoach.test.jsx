@@ -44,7 +44,7 @@ beforeEach(() => {
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
   requests = []; responses = {}; changed = jest.fn();
   server = { profile: blankProfile(), user: { ftp: 250, maxHr: 185, age: 40, weight: 72 }, plan: activePlan, events: [], settings: activePlan.settings, adapt: null,
-    provider: { provider: 'openai', model: 'gpt-4.1-mini', reasoningEffort: null, configured: true, keyLast4: '1234', encryptionConfigured: true } };
+    provider: { configured: true, claude: { connected: true, allowCoach: true } } };
   originalFetch = global.fetch;
   global.fetch = jest.fn(async (url, options = {}) => {
     const path = new URL(url).pathname;
@@ -58,7 +58,7 @@ beforeEach(() => {
       if (method === 'PUT') Object.entries(body).forEach(([k, v]) => { server.profile[k] = MERGED.includes(k) ? { ...server.profile[k], ...v } : v; });
       data = server.profile;
     } else if (path === '/api/user') data = method === 'PUT' ? (server.user = { ...server.user, ...body }) : server.user;
-    else if (path === '/api/ai-provider') data = method === 'PUT' ? (server.provider = { ...server.provider, model: body.model, reasoningEffort: body.reasoningEffort ?? null }) : server.provider;
+    else if (path === '/api/coach/connection') data = server.provider;
     else if (path === '/api/coach/plan') data = server.plan;
     else if (path === '/api/coach/plan/weeks') data = server.plan.frame?.status === 'active' ? overview(server.adapt) : { frame: null, settings: null, phases: [], events: [], weeks: [] };
     else if (path === '/api/coach/plan/settings') data = { settings: method === 'PUT' ? (server.settings = { ...body, createdAt: 'now' }) : server.settings };
@@ -101,7 +101,7 @@ test('ISO week dates remain correct at year boundaries', () => {
 
 test('the coach has Heute, Plan and Einstellungen; former tabs open where their content lives now', async () => {
   await render({ initialTab: 'week', tabVersion: 0 });
-  expect(tabs()).toEqual(['Heute', 'Plan', 'Einstellungen']);
+  expect(tabs()).toEqual(['Heute', 'Plan', 'Wochenreview', 'Einstellungen']);
   expect(current()).toBe('Plan');
   await render({ initialTab: 'profile', tabVersion: 1 });
   expect(current()).toBe('Einstellungen');
@@ -112,39 +112,15 @@ test('the coach has Heute, Plan and Einstellungen; former tabs open where their 
   expect(container.textContent).not.toContain('Saisonplan');
 });
 
-test('provider keys are transient and never included in a later model-only save', async () => {
-  const storageSpy = jest.spyOn(Storage.prototype, 'setItem');
+test('the coach uses the MCP status without any credentials, provider selector or billing', async () => {
+  server.provider = { configured: false, claude: { connected: true, allowCoach: false } };
   await render({ initialSection: 'provider' });
-  await change(container.querySelector('input[type="password"]'), 'sk-secret-example');
-  await submit(button('Provider speichern').closest('form'));
-  expect(writes('/api/ai-provider')[0].body.apiKey).toBe('sk-secret-example');
-  expect(container.querySelector('input[type="password"]').value).toBe('');
-  expect(container.textContent).not.toContain('sk-secret-example');
-  await change(inputFor('Modell'), 'custom');
-  await change(inputFor('Modell-ID'), 'my-compatible-model');
-  await submit(button('Provider speichern').closest('form'));
-  expect(writes('/api/ai-provider')[1].body).toEqual({ provider: 'openai', model: 'my-compatible-model', reasoningEffort: null });
-  expect(storageSpy).not.toHaveBeenCalled(); storageSpy.mockRestore();
-});
-
-test('Claude over MCP is a provider without key and model, and a waiting job shows the sentence for Claude', async () => {
-  const claude = { connected: false, lastUsedAt: null, prompt: 'Beantworte die offenen Anfragen.' };
-  server.provider = { ...server.provider, configured: false, keyLast4: null, encryptionConfigured: false, claude };
-  await render({ initialSection: 'provider' });
-  expect(button('Provider speichern').disabled).toBe(true);  // An API key could not be encrypted.
-  await change(inputFor('Provider'), 'claude');
-  expect(container.querySelector('input[type="password"]')).toBeNull();
-  expect(inputFor('Modell')).toBeUndefined();
-  expect(container.textContent).toContain('Claude ist noch nicht verbunden.');
-  expect(container.textContent).toContain('Beantworte die offenen Anfragen.');
-  responses['PUT /api/ai-provider'] = ok({ ...server.provider, provider: 'claude', model: 'claude', configured: true });
-  await submit(button('Provider speichern').closest('form'));
-  expect(writes('/api/ai-provider')[0].body).toEqual({ provider: 'claude', model: 'claude' });
-  expect(button('Provider verbunden · Claude')).toBeDefined();
-  expect(container.textContent).not.toContain('Verbrauch diesen Monat');
-  responses['POST /api/ai-provider/test'] = ok({ provider: 'claude', message: 'Claude ist verbunden.' });
-  await click(button('Verbindung testen'));
-  expect(container.textContent).toContain('Claude ist verbunden.');
+  expect(container.textContent).toContain('Claude hat nur Lesezugriff');
+  expect(container.querySelector('input[type=password]')).toBeNull();
+  server.provider = { configured: true, claude: { connected: true, allowCoach: true } };
+  await click(button('Status aktualisieren'));
+  expect(button('Claude verbunden')).toBeDefined();
+  expect(requests.some(r => ['/api/ai-provider', '/api/coach/usage'].includes(r.path))).toBe(false);
 });
 
 test('a planning job waiting for Claude shows the sentence and can be stopped', async () => {
@@ -157,31 +133,11 @@ test('a planning job waiting for Claude shows the sentence and can be stopped', 
   expect(button('Stoppen')).toBeDefined();
 });
 
-test('the connection badge opens the provider settings with costs and the usage of this month', async () => {
+test('the connection badge opens the Claude settings', async () => {
   await render({ initialTab: 'today' });
-  await click(button('Provider verbunden · gpt-4.1-mini'));
+  await click(button('Claude verbunden'));
   expect(current()).toBe('Einstellungen');
-  expect(container.querySelector('[aria-label="AI-Provider"]')).not.toBeNull();
-  await change(inputFor('Modell'), 'gpt-6.1-sol');
-  expect(container.querySelector('.coach-cost').textContent).toContain('Plan erstellen ca. 0,40 $');
-  expect(container.querySelector('[aria-label="Verbrauch diesen Monat"]').textContent).toContain('12 Anfragen · 120.000 Tokens Eingabe, 30.000 Ausgabe · ca. 0,54 $');
-  await submit(button('Provider speichern').closest('form'));
-  expect(button('Provider verbunden · gpt-6.1-sol')).toBeDefined();
-  expect(container.querySelector('[role="status"]').textContent).toBe('Provider-Einstellungen gespeichert.');
-});
-
-test('a rejected provider save clears the secret and explains a missing encryption key', async () => {
-  responses['PUT /api/ai-provider'] = async () => ({ ok: false, json: async () => ({ error: 'Verschlüsselung ist nicht konfiguriert.' }) });
-  await render({ initialSection: 'provider' });
-  await change(container.querySelector('input[type="password"]'), 'sk-secret-rejected');
-  await submit(button('Provider speichern').closest('form'));
-  expect(container.querySelector('input[type="password"]').value).toBe('');
-  expect(container.querySelector('[role="alert"]').textContent).toContain('Verschlüsselung');
-  await act(async () => root.unmount()); root = createRoot(container);
-  server.provider = { ...server.provider, configured: false, encryptionConfigured: false, encryptionKeySource: 'invalid', encryptionKeyFile: 'C:/TrainHub/.run/ai-encryption-key.txt' };
-  await render({ initialSection: 'provider' });
-  expect(container.querySelector('[role="note"]').textContent).toContain('enthält keinen gültigen Schlüssel');
-  expect(button('Provider speichern').disabled).toBe(true);
+  expect(container.textContent).toContain('Coaching freigegeben');
 });
 
 test('a plan-relevant change asks to adapt the plan; yes runs the adaptation and shows the change in the plan', async () => {
@@ -374,4 +330,39 @@ test('a workout changed in the editor or calendar shows up in the plan', async (
   const first = loads();
   await render({ initialTab: 'plan', workouts: [{ ...before[0], name: 'VO2-Mikrointervalle Rad 2×10×30/15' }] });
   expect(loads()).toBe(first + 1);
+});
+
+test('weekly review shows interval evidence, saves corrections and edits the local Markdown with its revision', async () => {
+  const session = { id: 'key1', name: 'Schwelle 3×8', keyType: 'Schwelle', status: 'matched', feedback: {},
+    date: '2026-09-16', originalDate: '2026-09-16', minutes: 46, actualMinutes: 45, activityId: 'act', sport: 'ride',
+    execution: { method: 'laps', planned: 3, inTarget: 1, assessed: 2, intervals: [
+      { number: 1, duration: { type: 'time', value: 480 }, actualSeconds: 477, target: { type: 'power', low: 250, high: 265 },
+        actual: 254, result: 'in', hrAvg: 164, inZonePct: 84, coveragePct: 98 }] } };
+  const week = { week: '2026-W38', start: '2026-09-14', end: '2026-09-20', today: '2026-09-23', revision: 'r1',
+    recordedMinutes: 45, plannedMinutes: 46, originalMinutes: 60, counts: { matched: 1 },
+    sessions: [session], history: [], activities: [{ id: 'act', sport: 'ride', date: session.date, minutes: 45, assigned: true }],
+    prompt: 'Wochenreview für 2026-W38' };
+  responses['GET /api/coach/weekly-review'] = ok(week);
+  responses['PUT /api/coach/session-feedback'] = ok({ saved: true });
+  await render({ initialTab: 'review' });
+  expect(container.querySelector('.review-execution').textContent).toContain('1 von 2 bewertbaren Intervallen im Ziel');
+  expect(container.querySelector('.review-scroll').textContent).toContain('250–265 W');
+  expect(container.querySelector('.review-scroll').textContent).toContain('84 %');
+  expect(container.querySelector('.claude-prompt a').href).toContain('2026-W38');
+  await change(container.querySelector('.review-edit select'), 'missed');
+  await submit(container.querySelector('.review-edit form'));
+  expect(writes('/api/coach/session-feedback')[0].body).toMatchObject({ week: '2026-W38', workoutId: 'key1', status: 'missed', activityId: null });
+  responses['GET /api/coach/weekly-review'] = ok({ ...week, stale: true, report: { summary: 'Solide Woche', keySessions: [
+    { workoutId: 'key1', assessment: 'Drittes Intervall offen.' }], strategy: { direction: 'halten', nextWeek: 'Umfang halten.', nextBlock: 'Fokus Schwelle' } } });
+  await click(button('Aktualisieren'));
+  expect(container.textContent).toContain('Drittes Intervall offen.');
+  expect(container.textContent).toContain('Fokus Schwelle');
+  expect(container.textContent).toContain('Daten geändert');
+  responses['GET /api/coach/memory'] = ok({ revision: 'r2', markdown: '# Gedächtnis' });
+  responses['PUT /api/coach/memory'] = ok({ revision: 'r3', markdown: '# Meine Notizen' });
+  await click(button('Gedächtnis'));
+  await change(container.querySelector('.review-memory textarea'), '# Meine Notizen');
+  await click(button('Gedächtnis speichern'));
+  expect(writes('/api/coach/memory')[0].body).toEqual({ revision: 'r2', markdown: '# Meine Notizen' });
+  expect(container.textContent).toContain('Lokal gespeichert');
 });

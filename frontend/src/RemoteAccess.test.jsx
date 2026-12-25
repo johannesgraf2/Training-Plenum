@@ -99,9 +99,11 @@ test('creates a token once and offers it for this machine or another tailnet dev
 
 test('switches between reading and planning', async () => {
   await render();
-  expect(host.textContent).toContain('Claude kann: Trainingsüberblick.');
-  await click('Lesen und Einheiten planen');
-  expect(global.fetch).toHaveBeenCalledWith('http://127.0.0.1:5000/api/mcp/settings', expect.objectContaining({ method: 'PUT', body: '{"allowWrite":true}' }));
+  expect(host.textContent).toContain('Trainingsüberblick');
+  await click('Coaching');
+  expect(global.fetch).toHaveBeenCalledWith('http://127.0.0.1:5000/api/mcp/settings', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ allowWrite: false, allowCoach: true }) }));
+  await click('Coaching & Kalender');
+  expect(global.fetch).toHaveBeenCalledWith('http://127.0.0.1:5000/api/mcp/settings', expect.objectContaining({ method: 'PUT', body: '{"allowWrite":true,"allowCoach":true}' }));
   expect(host.textContent).toContain('Trainingsüberblick, Einheit planen');
 });
 

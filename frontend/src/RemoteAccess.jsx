@@ -83,13 +83,17 @@ function Tailscale({ remote, ai, onRefresh, busy }) {
 }
 
 function Access({ status, busy, onChange }) {
-  const visible = status.tools.filter(tool => status.allowWrite || !tool.write).map(tool => tool.title);
+  const current = status.allowWrite ? 'full' : status.allowCoach ? 'coach' : 'read';
+  const visible = status.tools.filter(tool => status.allowWrite || !tool.write || (status.allowCoach && tool.coach));
   return <>
     <div className="garmin-ranges" role="radiogroup" aria-label="Was Claude darf">
-      {[[false, 'Nur lesen'], [true, 'Lesen und Einheiten planen']].map(([value, label]) =>
-        <button key={label} type="button" role="radio" aria-checked={status.allowWrite === value} disabled={busy} onClick={() => onChange(value)}>{label}</button>)}
+      {[['read', 'Nur lesen'], ['coach', 'Coaching'], ['full', 'Coaching & Kalender']].map(([value, label]) =>
+        <button key={label} type="button" role="radio" aria-checked={current === value} disabled={busy} onClick={() => onChange(value)}>{label}</button>)}
     </div>
-    <p className="batch-help">Claude kann: {visible.join(', ')}. GPS-Positionen gehen nie an Claude. Coach-Anfragen beantwortet Claude nur, wenn du es im AI Coach unter Einstellungen → AI-Provider auswählst.{status.allowWrite ? ' Claude darf Einheiten und eigene Vorlagen anlegen, ändern und löschen. Kalenderänderungen können mit Garmin synchronisiert werden. Gesperrte Einheiten bleiben geschützt.' : ''}</p>
+    <p className="batch-help">Claude kann Trainingsdaten und das Gedächtnis lesen. GPS-Positionen bleiben lokal.
+      {current !== 'read' && ' Coaching erlaubt Wochenberichte, Feedback und Erkenntnisse. Lass Claude vor dem Übernehmen eines Planvorschlags nachfragen.'}
+      {current === 'full' && ' Zusätzlich darf Claude freie Einheiten und Vorlagen anlegen, ändern und löschen. Kalenderänderungen können mit Garmin synchronisiert werden.'}</p>
+    <details className="batch-help"><summary>Freigegebene Werkzeuge ({visible.length})</summary>{visible.map(tool => tool.title).join(', ')}</details>
   </>;
 }
 
@@ -187,7 +191,7 @@ export default function RemoteAccess({ apiBase = '', ai = true, onClose }) {
     try { const next = await action(); if (next) setStatus(next); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   const refresh = () => run(async () => { await check(true); });
-  const allowWrite = value => run(() => request(apiBase, '/api/mcp/settings', 'PUT', { allowWrite: value }));
+  const allowWrite = value => run(() => request(apiBase, '/api/mcp/settings', 'PUT', { allowWrite: value === 'full', allowCoach: value !== 'read' }));
   const keys = event => { if (event.key === 'Escape' && !busy) onClose(); };
 
   return <div className="batch-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>

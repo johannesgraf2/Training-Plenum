@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Select from './Select';
 import { SourceList } from './CoachOnboarding.jsx';
-import { ProviderForm, testedText } from './CoachProvider';
+import CoachConnection from './CoachProvider';
 import { DateField, Field, ThresholdFields, Tiles, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { EventForm, EventList, WeekPanel, WindowEditor, fittedWish, planSports, weekDraft, weekProblem, weekValues } from './PlanSteps';
 import { GOALS, METRICS, SPORT_NAMES, STAGE_SPORTS, dateLabel, goalAfterEvents, lastAEvent, newId, splitEvents, weeksLabel } from './coachOnboarding';
@@ -12,12 +12,12 @@ import './CoachOnboarding.css';
 // (availability, events, thresholds, sports, plan end) end with "Soll ich deinen Plan daran anpassen?".
 
 export const SECTIONS = [['profile', 'Athletenprofil'], ['training', 'Sportarten im Plan'], ['thresholds', 'Leistungsdaten'],
-  ['availability', 'Verfügbarkeiten'], ['events', 'Events & Ziele'], ['sources', 'Datenquellen'], ['provider', 'AI-Provider'],
+  ['availability', 'Verfügbarkeiten'], ['events', 'Events & Ziele'], ['sources', 'Datenquellen'], ['provider', 'Claude über MCP'],
   ['behavior', 'Coach-Verhalten'], ['plan', 'Plan']];
 const AREA_NAMES = { availability: 'deine Verfügbarkeiten', events: 'deine Events', thresholds: 'deine Leistungsdaten', sports: 'die Sportarten im Plan',
   period: 'das Planende' };
-const REPLAN_MODES = [['afterReview', 'Nach meinem Wochenrückblick', 'Die nächste Woche wird ausgearbeitet, sobald du den Rückblick abschickst. Fehlt er bis Montag 06:00, plant der Coach ohne ihn.'],
-  ['sunday', 'Automatisch Sonntagabend', 'Ab Sonntag 18:00 plant der Coach die nächste Woche, ohne auf den Rückblick zu warten.'],
+const REPLAN_MODES = [['afterReview', 'Nach meinem Wochenrückblick', 'Der Wochenbericht gibt die nächste Planung frei. Starte sie in Claude oder beim nächsten Öffnen des Coachs.'],
+  ['sunday', 'Ab Sonntagabend', 'Ab Sonntag 18 Uhr steht die Planung beim nächsten Öffnen auch ohne Wochenbericht bereit.'],
   ['manual', 'Nur auf Knopfdruck', 'Du startest das Nachplanen im Plan mit „Nächste Woche planen“.']];
 const EXCEPTION_KINDS = [['unavailable', 'Keine Zeit'], ['available', 'Weniger Zeit']];
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -251,33 +251,10 @@ function SourcesSection({ ctx }) {
   </Section>;
 }
 
-function Usage({ apiBase, version }) {
-  const [usage, setUsage] = useState(null);
-  useEffect(() => {
-    let active = true;
-    fetch(`${apiBase}/api/coach/usage?timezone=${encodeURIComponent(timezone())}`).then(r => r.ok ? r.json() : null).then(data => { if (active) setUsage(data); }).catch(() => {});
-    return () => { active = false; };
-  }, [apiBase, version]);
-  if (!usage) return null;
-  const tokens = value => Number(value || 0).toLocaleString('de-DE');
-  return <div className="settings-usage" aria-label="Verbrauch diesen Monat"><h3>Verbrauch diesen Monat</h3>
-    {usage.calls ? <p>{usage.calls} {usage.calls === 1 ? 'Anfrage' : 'Anfragen'} · {tokens(usage.inputTokens)} Tokens Eingabe, {tokens(usage.outputTokens)} Ausgabe
-      {usage.costUsd != null && <> · ca. {Number(usage.costUsd).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $</>}</p> : <p className="coach-muted">Noch keine Anfragen in diesem Monat.</p>}
-    <small className="coach-muted">Gemessen aus den Antworten deines Providers. Gecachte Eingabe zählt zum vollen Preis, die Kosten sind also eher zu hoch.</small>
-  </div>;
-}
-
 function ProviderSection({ ctx, provider, onProvider, messages }) {
-  const [dirty, setDirty] = useState(false);
-  const [version, setVersion] = useState(0);
-  return <Section title="AI-Provider" intro="Deine Anfragen laufen über deinen eigenen Zugang und werden dort abgerechnet.">
-    <ProviderForm provider={provider} disabled={!!ctx.busy} request={ctx.request} run={ctx.run} dirty={dirty} showCost onEdit={() => setDirty(true)}
-      onSaved={saved => { onProvider(saved); setDirty(false); setVersion(v => v + 1); ctx.saved('Provider-Einstellungen gespeichert.'); }}
-      onTested={result => ctx.saved(testedText(result))}
-      onRemoved={saved => { onProvider({ ...provider, ...saved, configured: false, keyLast4: null }); setDirty(false); ctx.saved('Provider entfernt.'); }}>
-      {messages}
-    </ProviderForm>
-    {provider.provider !== 'claude' && <Usage apiBase={ctx.apiBase} version={version} />}
+  return <Section title="Claude über MCP">
+    {messages}
+    <CoachConnection provider={provider} request={ctx.request} run={ctx.run} disabled={!!ctx.busy} onRefresh={onProvider} />
   </Section>;
 }
 
@@ -384,7 +361,7 @@ export default function CoachSettings({ apiBase = '', section = 'profile', onSec
     {pending.length > 0 && <section className="coach-card coach-next settings-adapt" aria-label="Plan anpassen">
       <h2>Soll ich deinen Plan daran anpassen?</h2>
       <p className="coach-muted">Du hast {listText(pending.map(area => AREA_NAMES[area]))} geändert. Ich prüfe die ausgearbeiteten Wochen{reframe ? ' und lege die Phasen danach neu fest' : ''}. Änderungen an den Wochen siehst du vorher.</p>
-      {!provider?.configured && <p className="coach-muted">Dafür braucht der Coach deinen AI-Provider.</p>}
+      {!provider?.configured && <p className="coach-muted">Verbinde dazu Claude und gib Coaching frei.</p>}
       <div className="coach-actions"><button type="button" className="coach-primary" disabled={!!busy || !provider?.configured} onClick={() => onAdapt(pending)}>Ja, Plan anpassen</button>
         <button type="button" disabled={!!busy} onClick={later}>Später</button></div>
     </section>}

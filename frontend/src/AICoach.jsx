@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { localDate } from './workoutModel';
+import WeeklyReview from './WeeklyReview';
 import CoachOnboarding from './CoachOnboarding.jsx';
 import CoachChat from './CoachChat';
 import CoachPlan, { JobProgress } from './CoachPlan';
@@ -21,9 +22,9 @@ export function goalLabel(type, sports) {
   if (key !== 'event') return GOALS[key];
   return chosen.length === 3 ? 'Triathlon' : chosen.length === 1 ? EVENT_LABELS[chosen[0]] : 'Wettkampf';
 }
-// The coach has three areas; the former tabs open where their content lives now.
-const TABS = [['today', 'Heute'], ['plan', 'Plan'], ['settings', 'Einstellungen']];
-const FORMER_TABS = { week: ['plan'], season: ['plan'], review: ['plan'], profile: ['settings', 'profile'], provider: ['settings', 'provider'] };
+// The former tabs open where their content lives now.
+const TABS = [['today', 'Heute'], ['plan', 'Plan'], ['review', 'Wochenreview'], ['settings', 'Einstellungen']];
+const FORMER_TABS = { week: ['plan'], season: ['plan'], profile: ['settings', 'profile'], provider: ['settings', 'provider'] };
 const place = (tab, section) => {
   const [area, part] = FORMER_TABS[tab] || [TABS.some(([key]) => key === tab) ? tab : 'today'];
   return { tab: area, section: SECTIONS.some(([key]) => key === section) ? section : part || 'profile' };
@@ -90,6 +91,7 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
   const [stopping, setStopping] = useState(false);
   const [planProposal, setPlanProposal] = useState(null);  // An adjustment of the worked-out weeks after a job.
   const [reviewWeek, setReviewWeek] = useState(null);
+  function openReview(week) { setReviewWeek(week); setTab('review'); }
   const [planVersion, setPlanVersion] = useState(0);
   // A workout changed in the calendar or editor (e.g. swapped for another one) changes its plan week too.
   const [workoutsVersion, setWorkoutsVersion] = useState(0);
@@ -101,12 +103,12 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
   const shownOnboarding = useRef(0);
   useEffect(() => { if (onboardingVersion && onboardingVersion !== shownOnboarding.current) { shownOnboarding.current = onboardingVersion; setOnboarding(true); } }, [onboardingVersion]);
 
-  async function request(path, method = 'GET', body) {
+  const request = useCallback(async (path, method = 'GET', body) => {
     const response = await fetch(`${apiBase}${path}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(data.error || data.message || `Anfrage fehlgeschlagen (${response.status}).`), { status: response.status, data });
     return data;
-  }
+  }, [apiBase]);
   async function run(label, action) {
     if (pending.current) return;
     pending.current = true; setBusy(label); setError(''); setNotice(''); setRetry(null);
@@ -175,7 +177,7 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
   useEffect(() => {
     let cancelled = false;
     setLoading(true); setError('');
-    Promise.all([request('/api/athlete-profile'), request('/api/ai-provider'), request(`/api/coach/plan?${tzQuery()}`)])
+    Promise.all([request('/api/athlete-profile'), request('/api/coach/connection'), request(`/api/coach/plan?${tzQuery()}`)])
       .then(([p, ai, saved]) => {
         if (cancelled) return;
         setProfile(p); setProvider(ai); setPlan(saved);
@@ -185,7 +187,7 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
       .catch(e => { if (!cancelled) setError(e.message); }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
     // apiBase selects the backend; individual writes refresh their own state.
-  }, [apiBase, reloads]);
+  }, [request, reloads]);
 
   const workoutsById = useMemo(() => Object.fromEntries(workouts.map(workout => [workout.id, workout])), [workouts]);
   const planActive = plan?.frame?.status === 'active';
@@ -257,7 +259,7 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
   </>;
 
   return <div className="ai-coach">
-    <div className="coach-heading"><nav className="coach-tabs" aria-label="AI Coach Bereiche">{TABS.map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}{key === 'today' && dayView && dayView.onboarded !== false && !dayView.checkIn && dayView.dailyCheckIn && <span className="coach-tab-dot" aria-label="Check-in offen" />}</button>)}</nav><button type="button" className={`coach-connection ${provider?.configured ? 'ready' : ''}`} title="AI Provider und Modell einstellen" onClick={() => setTab('settings', 'provider')}><i />{provider?.configured ? `Provider verbunden · ${provider.provider === 'claude' ? 'Claude' : provider.model}` : 'Provider einrichten'}</button>{!loading && planActive && ['today', 'plan'].includes(tab) && !chat && <button type="button" className="coach-primary" onClick={() => openChat()}><Icon name="coach" size={16} />Coach fragen</button>}</div>
+    <div className="coach-heading"><nav className="coach-tabs" aria-label="AI Coach Bereiche">{TABS.map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}{key === 'today' && dayView && dayView.onboarded !== false && !dayView.checkIn && dayView.dailyCheckIn && <span className="coach-tab-dot" aria-label="Check-in offen" />}{key === 'review' && dayView?.hints?.some(h => h.kind === 'review') && <span className="coach-tab-dot" aria-label="Wochenreview offen" />}</button>)}</nav><button type="button" className={`coach-connection ${provider?.configured ? 'ready' : ''}`} title="Claude über MCP" onClick={() => setTab('settings', 'provider')}><i />{provider?.configured ? 'Claude verbunden' : 'Claude verbinden'}</button>{!loading && planActive && ['today', 'plan'].includes(tab) && !chat && <button type="button" className="coach-primary" onClick={() => openChat()}><Icon name="coach" size={16} />Coach fragen</button>}</div>
     {messages}
     {loading && <p role="status" className="coach-muted">Athletenkontext wird geladen …</p>}
 
@@ -269,7 +271,7 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
           <div className="coach-actions"><button type="button" disabled={!!busy} onClick={() => setCheckInOpen(true)}>Check-in ändern</button></div>
           {planToday && <QuickActions level={dayView.readiness.level} disabled={!!busy} onAsk={message => openChat(todayRef, message)} />}
         </ReadinessCard> : dayView.onboarded === false ? null : <div className="coach-message coach-checkin-open"><span><strong>Dein Morgen-Check-in fehlt noch.</strong> Mit ihm weiß der Coach, wie es dir heute geht.</span><button type="button" disabled={!!busy} onClick={() => setCheckInOpen(true)}>Check-in ausfüllen</button></div>}
-        {planToday && <HintCards hints={dayView.hints} onReview={key => { setReviewWeek({ week: key, key: Date.now() }); setTab('plan'); }} onPlan={() => setTab('plan')} />}
+        {planToday && <HintCards hints={dayView.hints} onReview={openReview} onPlan={() => setTab('plan')} />}
         <section className="coach-card"><h2>Heute</h2><TodaySessions sessions={dayView.sessions} />
           <div className="coach-actions"><button type="button" onClick={() => setTab('plan')}>Zum Plan</button></div></section>
         {planToday && <Outlook days={dayView.outlook} />}
@@ -277,9 +279,12 @@ export default function AICoach({ initialTab = 'today', initialSection, tabVersi
       </> : <p role="status" className="coach-muted">Dein Tag wird geladen …</p>}
     </>}
 
+    {!loading && profile && tab === 'review' && <WeeklyReview request={request} apiBase={apiBase} week={reviewWeek}
+      plan={plan} onWeek={setReviewWeek} onConnection={setProvider} onChanged={() => afterPlanChange().catch(e => setError(e.message))}
+      onChat={() => openChat()} onSettings={() => setTab('settings', 'provider')} />}
     {!loading && profile && tab === 'plan' && <CoachPlan apiBase={apiBase} version={`${plan?.revision ?? ''}-${planVersion}-${workoutsVersion}`} workoutsById={workoutsById} advance={job} stopping={stopping}
-      proposalId={planProposal} reviewWeek={reviewWeek} pendingChanges={adaptPending} onAsk={openChat} onStart={() => setOnboarding(true)} onAdvance={() => startAdvance('manual')}
-      onAdapt={startAdapt} onJob={followJob} onStop={stopJob} onChanged={() => afterPlanChange().catch(e => setError(e.message))} onOpenWorkout={onOpenWorkout}
+      proposalId={planProposal} onReview={openReview} reports={plan?.weeklyReports} pendingChanges={adaptPending} onAsk={openChat} onStart={() => setOnboarding(true)} onAdvance={() => startAdvance('manual')}
+      onAdapt={startAdapt} onStop={stopJob} onChanged={() => afterPlanChange().catch(e => setError(e.message))} onOpenWorkout={onOpenWorkout}
       onHorizon={() => { afterPlanChange().catch(() => {}); if (plan?.settings?.replanMode !== 'manual') startAdvance('auto'); }} />}
 
     {!loading && profile && tab === 'settings' && <CoachSettings apiBase={apiBase} section={section} onSection={part => setTab('settings', part)} planActive={planActive}

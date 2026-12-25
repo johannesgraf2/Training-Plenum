@@ -210,7 +210,7 @@ class RollingTests(unittest.TestCase):
         tuesday = reference_monday('sunday', datetime(2026, 10, 27, 9, 0), planned, set())
         self.assertEqual(due_week(self.weeks, planned, tuesday, date(2026, 10, 27)), self.weeks[3])
 
-    def test_after_review_mode_moves_on_with_the_review_or_on_monday_06_00(self):
+    def test_after_review_mode_waits_for_report_even_on_monday(self):
         planned = set(self.weeks[:3])
         reference = lambda moment, reviewed=(): reference_monday('afterReview', moment, planned, set(reviewed))
         sunday = datetime(2026, 10, 25, 20, 0)
@@ -219,7 +219,8 @@ class RollingTests(unittest.TestCase):
         early = datetime(2026, 10, 26, 5, 59)
         self.assertIsNone(due_week(self.weeks, planned, reference(early), early.date()))
         late = datetime(2026, 10, 26, 6, 0)
-        self.assertEqual(due_week(self.weeks, planned, reference(late), late.date()), self.weeks[3])
+        self.assertIsNone(due_week(self.weeks, planned, reference(late), late.date()))
+        self.assertEqual(due_week(self.weeks, planned, reference(late, [self.weeks[0]]), late.date()), self.weeks[3])
         # Right after the plan start there is no earlier week whose review could be missing.
         self.assertEqual(reference_monday('afterReview', datetime(2026, 10, 19, 3, 0), planned, set()), date(2026, 10, 19))
         self.assertIsNone(reference_monday('manual', late, planned, set()))

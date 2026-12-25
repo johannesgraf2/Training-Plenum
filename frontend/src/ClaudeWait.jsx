@@ -4,15 +4,15 @@ import React, { useState } from 'react';
 const openUrl = prompt => `https://claude.ai/new?q=${encodeURIComponent(prompt)}`;
 
 /** The sentence for Claude with buttons to copy it and to open Claude. */
-export function ClaudePrompt({ prompt }) {
+export function ClaudePrompt({ prompt, onStart }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
-    try { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
+    try { await navigator.clipboard.writeText(prompt); onStart?.(); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
   }
   return <div className="claude-prompt">
     <q>{prompt}</q>
     <div className="coach-actions"><button type="button" onClick={copy}>{copied ? 'Kopiert' : 'Satz kopieren'}</button>
-      <a href={openUrl(prompt)} target="_blank" rel="noreferrer">Claude öffnen</a></div>
+      <a href={openUrl(prompt)} onClick={onStart} target="_blank" rel="noreferrer">Claude öffnen</a></div>
   </div>;
 }
 

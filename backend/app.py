@@ -193,9 +193,8 @@ def initialize_database():
                 connection.execute(text('ALTER TABLE user ADD COLUMN ai_enabled BOOLEAN NOT NULL DEFAULT 1'))
             if 'analytics_at' not in {column['name'] for column in inspect(connection).get_columns('whoop_account')}:
                 connection.execute(text('ALTER TABLE whoop_account ADD COLUMN analytics_at DATETIME'))
-            if 'ai_provider_settings' in inspect(connection).get_table_names() and 'reasoning_effort' not in {
-                    column['name'] for column in inspect(connection).get_columns('ai_provider_settings')}:
-                connection.execute(text('ALTER TABLE ai_provider_settings ADD COLUMN reasoning_effort VARCHAR(20)'))
+            if 'allow_coach' not in {column['name'] for column in inspect(connection).get_columns('mcp_access')}:
+                connection.execute(text('ALTER TABLE mcp_access ADD COLUMN allow_coach BOOLEAN NOT NULL DEFAULT 0'))
             upgrade_garmin_tables(connection)
         move_recordings_last()
 

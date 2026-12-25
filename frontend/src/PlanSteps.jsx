@@ -418,22 +418,17 @@ export const weekValues = (week, maximum, windows = []) => ({ maxWeeklyHours: ma
 /** The coach's weekly hours for the A event: the AI's answer when there is one (asked once per event, goal and training
  * base), else fixed rules; the static table when the server cannot be asked. */
 function useRecommendation(request, events, background) {
-  const [state, setState] = useState({ value: null, asking: false, failed: false });
+  const [value, setValue] = useState(null);
   const key = JSON.stringify([events.filter(e => e.priority === 'A').map(e => [e.id, e.subtype, e.startDate, e.distanceKm, e.elevationM, e.targetSeconds, e.description]),
     background?.weeklyHours ?? null]);
   useEffect(() => {
     if (!request) return undefined;
     let active = true;
-    request('/api/coach/volume/recommendation').then(value => {
-      if (!active) return;
-      setState({ value, asking: value.canAsk, failed: false });
-      if (value.canAsk) request('/api/coach/volume/recommendation', 'POST', {})
-        .then(answer => active && setState({ value: answer, asking: false, failed: false }))
-        .catch(() => active && setState(s => ({ ...s, asking: false, failed: true })));
-    }).catch(() => active && setState({ value: null, asking: false, failed: true }));
+    request('/api/coach/volume/recommendation').then(data => { if (active) setValue(data); })
+      .catch(() => { if (active) setValue(null); });
     return () => { active = false; };
   }, [request, key]);
-  return state;
+  return value;
 }
 
 /** "Für die ganze Woche": time budget and preferred days with the recommendation, the budget and the average so far kept
@@ -443,7 +438,7 @@ export function WeekPanel({ week, windows, events, background, request, onChange
   const total = windowHours(windows);
   const maximum = number(week.maxWeeklyHours);
   const effective = maximum == null ? total : Math.min(total, maximum);
-  const { value, asking } = useRecommendation(request, events, background);
+  const value = useRecommendation(request, events, background);
   const fallback = recommendedHours(events);
   const recommendation = value?.event ? value.recommendation : null;
   const label = value?.event ? `„${value.event.title}“${value.event.goal === 'targetTime' ? ' mit Zielzeit' : ''}` : fallback?.label;
@@ -464,8 +459,7 @@ export function WeekPanel({ week, windows, events, background, request, onChange
       <div className="budget"><strong>{available != null ? hoursLabel(available) : '–'}</strong>maximal verfügbare Zeit pro Woche</div>
       {background?.weeklyHours != null && <div><strong>{hoursLabel(background.weeklyHours)}</strong>bisher im Durchschnitt pro Woche</div>}
     </div>
-    {asking && <p className="coach-muted" role="status">Der Coach rechnet deine Empfehlung …</p>}
-    {recommendation && !asking && <p className="coach-muted onboarding-recommendation"><span className={`coach-badge${recommendation.source === 'aiRecommendation' ? ' recommendation' : ''}`}>
+    {recommendation && <p className="coach-muted onboarding-recommendation"><span className={`coach-badge${recommendation.source === 'aiRecommendation' ? ' recommendation' : ''}`}>
       {recommendation.source === 'aiRecommendation' ? 'AI · Empfehlung' : 'Richtwert'}</span> {recommendation.rationale}</p>}
     {minimum != null && <p className="coach-muted">Die Empfehlung ist eine Orientierung, kein Zeitbudget. Der Plan steigt von deinem bisherigen Umfang gleichmäßig bis zur stärksten Woche kurz vor dem Event, höchstens bis zu deiner verfügbaren Zeit.</p>}
     {hint && <p className="onboarding-hint warning" role="note">{hint}</p>}
@@ -538,7 +532,7 @@ export function ReadyStep({ ctx }) {
         <ul className="onboarding-plan-events">{inPlan.map(e => <li key={e.id}><span className={`onboarding-priority priority-${e.priority.toLowerCase()}`}>{e.priority}</span>{e.title} · {eventDates(e)} · {eventSummary(e)}</li>)}</ul>
         <p>{weeksLabel(settings.startDate, settings.endDate)} · {dateLabel(settings.startDate, true)} bis {dateLabel(settings.endDate, true)}</p></> : <p>Noch offen</p>}
     </Summary>
-    {!provider.configured && <div className="coach-message">Zum Erstellen braucht der Coach deinen AI-Provider. <button type="button" onClick={() => ctx.go('provider', 'ready')}>AI-Provider verbinden</button></div>}
+    {!provider.configured && <div className="coach-message">Für die Planerstellung braucht Claude die Berechtigung Coaching. <button type="button" onClick={() => ctx.go('provider', 'ready')}>Claude verbinden</button></div>}
     <p className="coach-muted" role="note">Deine Eingaben sind gespeichert. Du kannst jetzt schließen und den Plan später erstellen, du landest dann wieder hier.</p>
     <StepFooter onBack={ctx.back} onNext={start} nextLabel="Los geht's" disabled={!provider.configured || !settings} busy={ctx.busy}>
       <button type="button" disabled={!!ctx.busy} onClick={saveForLater}>Speichern &amp; später erstellen</button>
@@ -584,7 +578,6 @@ export function CreatingStep({ ctx }) {
     return () => { cancelled = true; clearTimeout(timer.current); };
     // A retry starts the creation again; the server continues at the missing step.
   }, [attempt]);
-  const byClaude = ctx.data.provider?.provider === 'claude';
   // Claude answers only once the athlete turns to it, so that wait can be ended here; the next poll shows the result.
   const stop = () => ctx.request(`/api/coach/plan/jobs/${encodeURIComponent(job.id)}/stop`, 'POST', {}).catch(() => {});
   // Closing waits for a running creation; after a failure the inputs are saved and closing keeps them.
@@ -592,12 +585,11 @@ export function CreatingStep({ ctx }) {
   return <>
     <h2>{job.status === 'done' ? 'Dein Plan ist aktiv' : 'Plan wird erstellt'}</h2>
     <p>{job.status === 'failed' ? 'Deine Eingaben und bisher Erstelltes bleiben gespeichert. Du kannst es gleich oder später erneut versuchen, der Coach macht dann beim fehlenden Schritt weiter.'
-      : byClaude ? 'Claude legt erst die Phasen fest und arbeitet dann die ersten 3 Wochen aus. Die Workouts landen direkt im Kalender.'
-      : 'Das dauert ein bis zwei Minuten. Die Workouts der ersten 3 Wochen landen direkt im Kalender.'}</p>
+      : 'Claude legt erst die Phasen fest und arbeitet dann die ersten 3 Wochen aus. Die Workouts landen direkt im Kalender.'}</p>
     <ol className="onboarding-create" aria-live="polite">{job.steps.map(step => <li key={step.key} className={step.status}>
       <span aria-hidden="true">{step.status === 'running' ? <span className="coach-spinner" /> : STATUS_TEXT[step.status]}</span>{step.label}
       {step.status === 'done' && <span className="visually-hidden"> erledigt</span>}</li>)}</ol>
-    {job.status === 'running' && byClaude && job.id && <div role="status" className="coach-message coach-job">{job.claude ? <ClaudeWait claude={job.claude} /> : <span>Training Plēnum prüft Claudes Antwort und bereitet den nächsten Schritt vor …</span>}<button type="button" onClick={stop}>Stoppen</button></div>}
+    {job.status === 'running' && job.id && <div role="status" className="coach-message coach-job">{job.claude ? <ClaudeWait claude={job.claude} /> : <span>Training Plēnum prüft Claudes Antwort und bereitet den nächsten Schritt vor …</span>}<button type="button" onClick={stop}>Stoppen</button></div>}
     {job.status === 'failed' && <div role="alert" className="coach-message error">{job.error || 'Die Planerstellung ist fehlgeschlagen.'}
       <button type="button" onClick={() => setAttempt(a => a + 1)}>Erneut versuchen</button></div>}
     {job.status === 'failed' && <StepFooter onBack={() => ctx.go('ready')}>
