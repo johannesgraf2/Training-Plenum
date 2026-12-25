@@ -46,7 +46,7 @@ function Controls({ index, length, label, onMove, onRemove }) {
   </div>;
 }
 
-export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, startInLibrary = false, onClose, onSaved, onDeleted, onImport }) {
+export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, phone = false, startInLibrary = false, onClose, onSaved, onDeleted, onImport }) {
   const [draft, setDraft] = useState(() => toDraft(initial || newWorkout(date)));
   const [recordId, setRecordId] = useState(initial?.id);
   const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(toDraft(initial || newWorkout(date))));
@@ -149,9 +149,9 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
       if (action === 'save') {
         const saved = await response.json();
         setRecordId(saved.id); setSavedSnapshot(JSON.stringify(draft)); onSaved(saved);
-        setStatus('Workout gespeichert. Du kannst es auf der Startseite wieder öffnen.');
+        setStatus(phone ? 'Workout gespeichert.' : 'Workout gespeichert. Du kannst es auf der Startseite wieder öffnen.');
       } else if (action === 'template') {
-        setStatus('Als eigene Vorlage gespeichert. Du findest sie in der Vorlagen-Bibliothek unter „Meine Vorlagen“.');
+        setStatus(phone ? 'Unter „Meine Vorlagen“ gespeichert.' : 'Als eigene Vorlage gespeichert. Du findest sie in der Vorlagen-Bibliothek unter „Meine Vorlagen“.');
       } else {
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
@@ -160,7 +160,7 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
         link.download = fitFileName(payload);
         document.body.appendChild(link); link.click(); link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setStatus('FIT-Datei geprüft und Download gestartet. Unten findest du die USB-Anleitung.');
+        setStatus(phone ? 'FIT-Download gestartet.' : 'FIT-Datei geprüft und Download gestartet. Unten findest du die USB-Anleitung.');
       }
     } catch (err) { setError(err instanceof TypeError ? 'Der Server ist nicht erreichbar. Deine Eingaben bleiben erhalten. Bitte erneut versuchen.' : err.message); }
     finally { setBusy(''); }
@@ -176,19 +176,38 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
     finally { setBusy(''); }
   }
 
+  const libraryButton = <button type="button" ref={libraryButtonRef} className="workout-library-open" disabled={!!busy} onClick={() => setLibraryOpen(true)}>
+    {phone ? <><Icon name="search" size={17} /><strong>Workout-Vorschläge</strong><Icon name="chevron" size={16} /></> : <>
+      <span>Vorlagen-Bibliothek</span>
+      <strong>Alle {workoutLibrary.length} Beispiel-Einheiten durchsuchen</strong>
+      <small>Tags wie VO2max, Schwelle, Grundlage · Progressionen für Block-Start, -Mitte und -Ende · Meine Vorlagen</small>
+    </>}
+  </button>;
+  const overview = <WorkoutOverview workout={preview} selectedPath={selectedPath} onSelect={selectStep} disabled={!!busy} ftp={ftp} maxHr={maxHr} phone={phone} />;
+
   return <div className="workout-backdrop" ref={backdropRef}>
     <section className="workout-dialog" role="dialog" aria-modal="true" aria-labelledby="workout-editor-title" ref={dialogRef}>
       <header className="workout-header"><div><h2 id="workout-editor-title">{recordId ? 'Workout bearbeiten' : 'Workout hinzufügen'}</h2><p>{recordId ? 'Ablauf, Ziele und Hinweis ändern.' : 'Ablauf aus Vorlage oder Schritt für Schritt.'}</p></div><button type="button" ref={closeButtonRef} className="icon-knopf" onClick={close} disabled={!!busy} aria-label="Workout-Editor schließen"><Icon name="close" size={20} /></button></header>
       {libraryOpen ? <div key="library" className="workout-body workout-library-body"><WorkoutLibrary apiBase={apiBase} sport={draft.sport} date={draft.date} ftp={ftp} maxHr={maxHr} onClose={closeLibrary}
         onApply={workout => { setSelectedPath(null); change(toDraft(workout)); closeLibrary(); }} /></div> : <div className="workout-body">
+        {phone && <>{libraryButton}{overview}</>}
         <fieldset className="workout-setup" disabled={!!busy}><div className="workout-basics"><label className="workout-name">Workout-Name<input ref={nameRef} value={draft.name} placeholder="z. B. Intervalle am Dienstag" maxLength={80} onChange={e => change({ ...draft, name: e.target.value })} /></label>
             <label>Sportart<Select aria-label="Workout-Sportart" value={draft.sport} onChange={e => change({ ...draft, sport: e.target.value })}><option value="run">Laufen</option><option value="ride">Radfahren</option><option value="swim">Schwimmen</option></Select></label>
             <DateField label="Trainingsdatum" value={draft.date} onChange={date => change({ ...draft, date })} />
             <label className="workout-notes">Hinweis (optional)<textarea aria-label="Workout-Hinweis" value={draft.notes || ''} maxLength={250} rows={2} placeholder="z. B. Verpflegung: 60 g Kohlenhydrate pro Stunde" onChange={e => change({ ...draft, notes: e.target.value })} /><small>Erscheint auf der Garmin als Beschreibung des Workouts.</small></label>
-          </div><div className="workout-template-heading"><strong>{{ run: 'Lauf-Vorlagen', ride: 'Rad-Vorlagen', swim: 'Schwimm-Vorlagen' }[draft.sport]}</strong><span>Ersetzt den Ablauf · alle Werte sind anpassbar</span></div><div className="workout-templates">{workoutTemplates.filter(template => template.sport === draft.sport).map(template => <button type="button" className="workout-template" key={template.id} onClick={() => { setSelectedPath(null); change(toDraft(template.create(draft.date))); }}>
-            <span className="workout-template-bars" aria-hidden="true">{template.bars.map((height, index) => <i key={index} style={{ height: height * 4 }} />)}</span><strong>{template.title}</strong><small>{template.subtitle}</small>
-          </button>)}</div><button type="button" ref={libraryButtonRef} className="workout-library-open" onClick={() => setLibraryOpen(true)}><span>Vorlagen-Bibliothek</span><strong>Alle {workoutLibrary.length} Beispiel-Einheiten durchsuchen</strong><small>Tags wie VO2max, Schwelle, Grundlage · Progressionen für Block-Start, -Mitte und -Ende · Meine Vorlagen</small></button><p className="workout-template-note">{draft.sport === 'swim' ? 'Schwimm-Vorlagen: 400 m Einschwimmen, Strecken in Metern, Pausen nach Zeit. Auf der Uhr als Beckenschwimmen mit 25-m-Bahn.' : draft.sport === 'run' ? 'Lauf-Vorlagen: 2 km Einlaufen + Distanzintervalle + 1 km Auslaufen. Pace und Trabpausen lassen sich frei anpassen.' : 'Intervall-Vorlagen: je 10 min Auf- und Abwärmen. Bei 40/20: drei Serien à sieben Wiederholungen, dazwischen je 5 min Serienpause.'}</p></fieldset>
-        <WorkoutOverview workout={preview} selectedPath={selectedPath} onSelect={selectStep} disabled={!!busy} ftp={ftp} maxHr={maxHr} />
+          </div>
+          {!phone && <>
+            <div className="workout-template-heading"><strong>{{ run: 'Lauf-Vorlagen', ride: 'Rad-Vorlagen', swim: 'Schwimm-Vorlagen' }[draft.sport]}</strong><span>Ersetzt den Ablauf · alle Werte sind anpassbar</span></div>
+            <div className="workout-templates">
+              {workoutTemplates.filter(template => template.sport === draft.sport).map(template => <button type="button" className="workout-template" key={template.id} onClick={() => { setSelectedPath(null); change(toDraft(template.create(draft.date))); }}>
+                <span className="workout-template-bars" aria-hidden="true">{template.bars.map((height, index) => <i key={index} style={{ height: height * 4 }} />)}</span><strong>{template.title}</strong><small>{template.subtitle}</small>
+              </button>)}
+            </div>
+            {libraryButton}
+            <p className="workout-template-note">{draft.sport === 'swim' ? 'Schwimm-Vorlagen: 400 m Einschwimmen, Strecken in Metern, Pausen nach Zeit. Auf der Uhr als Beckenschwimmen mit 25-m-Bahn.' : draft.sport === 'run' ? 'Lauf-Vorlagen: 2 km Einlaufen + Distanzintervalle + 1 km Auslaufen. Pace und Trabpausen lassen sich frei anpassen.' : 'Intervall-Vorlagen: je 10 min Auf- und Abwärmen. Bei 40/20: drei Serien à sieben Wiederholungen, dazwischen je 5 min Serienpause.'}</p>
+          </>}
+        </fieldset>
+        {!phone && overview}
         <fieldset className="workout-edit-panel" disabled={!!busy}>
           <div className="workout-section-title"><h3>Trainingsschritte bearbeiten</h3><span className="workout-hint">Änderungen erscheinen direkt im Profil</span></div>
           <div className="workout-steps">{draft.steps.map((block, index) => {
@@ -236,7 +255,8 @@ export default function WorkoutEditor({ apiBase, initial, date, ftp, maxHr, star
         {!confirm && error && <p className="workout-error" role="alert">{error}</p>}
         {!confirm && status && <p className="workout-success" role="status">{status}</p>}
         {confirm && <div className="workout-confirm" role="alert"><span>{confirm === 'delete' ? 'Dieses geplante Workout löschen?' : 'Ungespeicherte Änderungen verwerfen?'}</span><button disabled={!!busy} onClick={() => setConfirm('')}>Weiter bearbeiten</button><button disabled={!!busy} onClick={() => confirm === 'delete' ? remove() : confirm === 'import' ? onImport() : onClose()}>{confirm === 'delete' ? 'Workout löschen' : 'Verwerfen'}</button></div>}
-        <div className="workout-footer-actions"><span className="workout-save-state">{busy ? busy === 'export' ? 'FIT-Datei wird erstellt und geprüft …' : busy === 'template' ? 'Vorlage wird gespeichert …' : 'Wird gespeichert …' : dirty ? 'Ungespeicherte Änderungen' : recordId ? 'Gespeichertes Workout' : 'Neues Workout'}</span>
+        <div className="workout-footer-actions">
+          {(!phone || !status || dirty) && <span className="workout-save-state">{busy ? busy === 'export' ? 'FIT-Datei wird erstellt und geprüft …' : busy === 'template' ? 'Vorlage wird gespeichert …' : 'Wird gespeichert …' : dirty ? 'Ungespeicherte Änderungen' : recordId ? 'Gespeichertes Workout' : 'Neues Workout'}</span>}
           {recordId && <button className="workout-delete" disabled={!!busy} onClick={() => setConfirm('delete')} aria-label="Löschen"><Icon name="trash" className="workout-compact" /><span className="workout-full">Löschen</span></button>}
           <button disabled={!!busy} onClick={() => request('template')} aria-label="Als Vorlage speichern" title="Speichert den Ablauf ohne Datum unter „Meine Vorlagen“ in der Vorlagen-Bibliothek"><span>Als Vorlage<span className="workout-full"> speichern</span></span></button>
           <button disabled={!!busy} onClick={() => request('export')} aria-label="Garmin FIT herunterladen"><Icon name="download" size={16} /><span><span className="workout-full">Garmin </span>FIT<span className="workout-full"> herunterladen</span></span></button>

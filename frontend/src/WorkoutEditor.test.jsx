@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import WorkoutEditor from './WorkoutEditor';
-import { exampleWorkout, shortCyclingIntervals, summary, toDraft, toWorkout, workoutOverview, workoutTemplates, workoutTotals } from './workoutModel';
+import { exampleWorkout, powerStep, shortCyclingIntervals, summary, toDraft, toWorkout, workoutOverview, workoutTemplates, workoutTotals } from './workoutModel';
 import { changeField, dateInput } from './testControls';
 
 let container, root, originalFetch, clickSpy;
@@ -255,6 +255,63 @@ test('40/20 preset keeps three sets of seven repetitions and exactly two rests b
 test('the editor can open straight in the template library to swap a session', () => {
   render({ startInLibrary: true });
   expect(container.querySelector('input[aria-label="Vorlagen durchsuchen"]')).not.toBeNull();
+});
+
+test('on phones one suggestions button replaces the template grid and opens the library without losing edits', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => [] }));
+  render({ phone: true });
+  const body = container.querySelector('.workout-body');
+  expect(body.firstElementChild).toBe(button('Workout-Vorschläge'));
+  expect(body.children[1]).toBe(container.querySelector('.workout-overview'));
+  expect(body.querySelector('.workout-template, .workout-template-note, .workout-template-heading')).toBeNull();
+  edit('Workout-Hinweis', 'Trinken');
+  await act(async () => button('Workout-Vorschläge').click());
+  expect(container.querySelector('[aria-label="Vorlagen durchsuchen"]')).not.toBeNull();
+  act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  expect(container.querySelector('[aria-label="Workout-Hinweis"]').value).toBe('Trinken');
+  render({ phone: false });
+  expect(container.querySelectorAll('.workout-template')).toHaveLength(4);
+  expect(button('Vorlagen-Bibliothek')).toBeDefined();
+});
+
+test('the mobile profile fits all 85 minutes into the card and the last block remains editable on resize', async () => {
+  const original = window.ResizeObserver;
+  let resize;
+  window.ResizeObserver = class {
+    constructor(callback) { resize = width => act(() => callback([{ contentRect: { width } }])); }
+    observe() {}
+    disconnect() {}
+  };
+  try {
+    const initial = { ...workoutTemplates[0].create('2026-09-24'), id: 'ride', steps: [
+      powerStep('warmup', 600, 160), powerStep('active', 3900, 198), powerStep('cooldown', 600, 160),
+    ] };
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => initial }));
+    render({ phone: true, initial });
+    const profile = container.querySelector('.workout-profile');
+    for (const width of [340, 270]) {
+      resize(width);
+      expect(profile.getAttribute('viewBox').split(' ')[2]).toBe(String(width));
+      const ticks = Array.from(profile.children).filter(el => el.tagName === 'text' && el.textContent.includes(':'));
+      expect(ticks.map(el => el.textContent)).toEqual(['0:00', '42:30', '85:00']);
+      expect(ticks[2].getAttribute('text-anchor')).toBe('end');
+      const bars = profile.querySelectorAll('.workout-profile-bar');
+      expect(bars).toHaveLength(3);
+      const end = Number(bars[2].getAttribute('x')) + Number(bars[2].getAttribute('width'));
+      expect(end).toBeLessThanOrEqual(width);
+      expect(end).toBeGreaterThan(width - 10);
+    }
+    await act(async () => container.querySelector('.workout-primary').click());
+    expect(container.querySelector('[role="status"]').textContent).toBe('Workout gespeichert.');
+    expect(container.querySelector('.workout-save-state')).toBeNull();
+    expect(container.querySelector('.workout-chart-note')).toBeNull();
+    act(() => container.querySelector('[aria-label="Diagramm erklären"]').click());
+    expect(container.querySelector('.workout-chart-note')).not.toBeNull();
+    act(() => Simulate.click(profile.querySelectorAll('[role="button"]')[2]));
+    expect(container.querySelector('.workout-step-selected [aria-label="Schritt 3: Dauer"]').value).toBe('10:00');
+  } finally {
+    window.ResizeObserver = original;
+  }
 });
 
 test('the mobile editor follows the visible viewport and closes without focusing a text field', () => {

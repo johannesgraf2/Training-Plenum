@@ -605,7 +605,7 @@ export default function App() {
       </main>
       </div>
 
-      {workoutEditor && <WorkoutEditor apiBase={API} initial={workoutEditor.id ? workoutEditor : null} date={workoutEditor.date} ftp={user?.ftp} maxHr={user?.maxHr} startInLibrary={editorLibrary}
+      {workoutEditor && <WorkoutEditor phone={phone} apiBase={API} initial={workoutEditor.id ? workoutEditor : null} date={workoutEditor.date} ftp={user?.ftp} maxHr={user?.maxHr} startInLibrary={editorLibrary}
         onClose={() => { setWorkoutEditor(null); setEditorLibrary(false); }}
         onSaved={workout => setPlannedWorkouts(current => [workout, ...current.filter(w => w.id !== workout.id)])}
         onDeleted={id => setPlannedWorkouts(current => current.filter(w => w.id !== id))}
