@@ -524,7 +524,7 @@ def invalid_workout(error):
 
 @app.route('/api/workouts', methods=['GET', 'POST'])
 def workouts():
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         rows = PlannedWorkout.query.filter_by(user_id=DEMO_USER_ID).all()
         return jsonify(sorted((row.to_dict() for row in rows), key=lambda w: (w['date'], w['name'])))
     definition = validate_workout(request.get_json(silent=True))
@@ -534,18 +534,32 @@ def workouts():
     return jsonify(row.to_dict()), 201
 
 
-@app.route('/api/workouts/<workout_id>', methods=['PUT', 'DELETE'])
+def workout_changes(row, *, template=False):
+    """Update named fields only. An interval sequence is always replaced as a whole."""
+    changes = request.get_json(silent=True)
+    fields = {'name', 'sport', 'steps', 'notes'}
+    if not template:
+        fields.add('date')
+    if not isinstance(changes, dict) or not changes or not changes.keys() <= fields:
+        raise WorkoutError('Bitte nur die zu ändernden Workout-Felder übergeben.')
+    return {**json.loads(row.definition), **changes}
+
+
+@app.route('/api/workouts/<workout_id>', methods=['GET', 'PUT', 'PATCH', 'DELETE'])
 def saved_workout(workout_id):
     row = PlannedWorkout.query.filter_by(id=workout_id, user_id=DEMO_USER_ID).first()
     if row is None:
         return jsonify({'error': 'Dieses Workout wurde nicht gefunden.'}), 404
+    if request.method in ('GET', 'HEAD'):
+        return jsonify(row.to_dict())
     if row.locked and ai_enabled():  # Locks only guard against the coach and are released there.
         return jsonify({'error': 'Diese Einheit ist gesperrt. Bitte zuerst im AI Coach entsperren.'}), 409
     if request.method == 'DELETE':
         db.session.delete(row)
         db.session.commit()
         return '', 204
-    row.definition = json.dumps(validate_workout(request.get_json(silent=True)))
+    data = workout_changes(row) if request.method == 'PATCH' else request.get_json(silent=True)
+    row.definition = json.dumps(validate_workout(data))
     db.session.commit()
     return jsonify(row.to_dict())
 
@@ -553,15 +567,19 @@ def saved_workout(workout_id):
 MAX_WORKOUT_TEMPLATES = 200
 
 
-@app.route('/api/workout-templates', methods=['GET', 'POST'])
-def workout_templates():
-    rows = WorkoutTemplate.query.filter_by(user_id=DEMO_USER_ID)
-    if request.method == 'GET':
-        return jsonify([row.to_dict() for row in rows.order_by(WorkoutTemplate.created_at.desc()).all()])
-    data = request.get_json(silent=True)
+def template_definition(data):
     # A template has no date of its own; it gets the day it is applied to.
     definition = validate_workout({**data, 'date': '2000-01-01'} if isinstance(data, dict) else data)
     definition.pop('date')
+    return definition
+
+
+@app.route('/api/workout-templates', methods=['GET', 'POST'])
+def workout_templates():
+    rows = WorkoutTemplate.query.filter_by(user_id=DEMO_USER_ID)
+    if request.method in ('GET', 'HEAD'):
+        return jsonify([row.to_dict() for row in rows.order_by(WorkoutTemplate.created_at.desc()).all()])
+    definition = template_definition(request.get_json(silent=True))
     if rows.count() >= MAX_WORKOUT_TEMPLATES:
         raise WorkoutError(f'Es sind höchstens {MAX_WORKOUT_TEMPLATES} eigene Vorlagen möglich. Bitte zuerst alte Vorlagen löschen.')
     row = WorkoutTemplate(user_id=DEMO_USER_ID, definition=json.dumps(definition))
@@ -570,11 +588,17 @@ def workout_templates():
     return jsonify(row.to_dict()), 201
 
 
-@app.route('/api/workout-templates/<template_id>', methods=['DELETE'])
-def delete_workout_template(template_id):
+@app.route('/api/workout-templates/<template_id>', methods=['GET', 'PATCH', 'DELETE'])
+def saved_workout_template(template_id):
     row = WorkoutTemplate.query.filter_by(id=template_id, user_id=DEMO_USER_ID).first()
     if row is None:
         return jsonify({'error': 'Diese Vorlage wurde nicht gefunden.'}), 404
+    if request.method in ('GET', 'HEAD'):
+        return jsonify(row.to_dict())
+    if request.method == 'PATCH':
+        row.definition = json.dumps(template_definition(workout_changes(row, template=True)))
+        db.session.commit()
+        return jsonify(row.to_dict())
     db.session.delete(row)
     db.session.commit()
     return '', 204

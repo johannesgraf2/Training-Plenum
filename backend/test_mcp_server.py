@@ -33,7 +33,8 @@ class McpTests(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
         root = Path(cls.temp.name)
-        cls.environment = patch.dict(os.environ, {'DATABASE_URL': 'sqlite:///' + (root / 'mcp.db').as_posix(),
+        cls.environment = patch.dict(os.environ, {'TRAINHUB_MCP_REQUIRE_2FA': '0',
+                                                 'DATABASE_URL': 'sqlite:///' + (root / 'mcp.db').as_posix(),
                                                  'UPLOAD_FOLDER': str(root / 'uploads'),
                                                  'TRAINHUB_AI_ENCRYPTION_KEY': Fernet.generate_key().decode(),
                                                  'TRAINHUB_TIMEZONE': 'Europe/Berlin'})
@@ -66,7 +67,8 @@ class McpTests(unittest.TestCase):
 
     def setUp(self):
         with self.backend.app.app_context():
-            for model in (self.Grant, self.Client, self.Access, self.backend.PlannedWorkout):
+            self.backend.app.extensions['mcp_authenticator'].query.delete()
+            for model in (self.Grant, self.Client, self.Access, self.backend.PlannedWorkout, self.backend.WorkoutTemplate):
                 model.query.delete()
             self.backend.db.session.commit()
 
@@ -241,6 +243,73 @@ class McpTests(unittest.TestCase):
         self.assertFalse(self.call(token, 'delete_planned_workout', {'id': created['id']})[0])
         self.assertEqual(self.client.get('/api/workouts').get_json(), [])
 
+    def test_oauth_changes_only_requested_fields_and_copies_independent_workouts(self):
+        self.allow_write()
+        token = self.sign_in()[1]['access_token']
+
+        def invoke(name, **args):
+            failed, text = self.call(token, name, args)
+            self.assertFalse(failed, text)
+            return json.loads(text)
+
+        original = invoke('create_planned_workout', workout={**WORKOUT, 'notes': 'Trinken'})
+        identity = original['id']
+        moved = invoke('update_planned_workout', id=identity, workout={'date': '2027-01-03'})
+        self.assertEqual(moved, {**original, 'date': '2027-01-03'})
+        copy = invoke('copy_planned_workout', id=identity, date='2027-01-05')
+        self.assertNotEqual(copy['id'], identity)
+        self.assertEqual(copy['steps'], original['steps'])
+        edited = invoke('update_planned_workout', id=identity, workout={'notes': '', 'name': 'Locker', 'steps': WORKOUT['steps'][:1]})
+        self.assertNotIn('notes', edited)
+        self.assertEqual(len(edited['steps']), 1)
+        for changes in ({}, {'locked': False}, {'date': '2027-02-31'}, {'steps': []}, {'sport': 'swim', 'steps': WORKOUT['steps']}):
+            self.assertTrue(self.call(token, 'update_planned_workout', {'id': identity, 'workout': changes})[0])
+        self.assertEqual(invoke('get_planned_workout', id=identity), edited)
+        self.client.put(f'/api/workouts/{identity}/lock', json={'locked': True})
+        self.assertTrue(invoke('get_planned_workout', id=identity)['locked'])
+        self.assertTrue(self.call(token, 'update_planned_workout', {'id': identity, 'workout': {'date': '2027-01-07'}})[0])
+        self.assertTrue(self.call(token, 'delete_planned_workout', {'id': identity})[0])
+        self.assertEqual(invoke('get_planned_workout', id=copy['id']), copy)
+
+    def test_oauth_template_library_and_planning_permissions(self):
+        token = self.sign_in()[1]['access_token']
+        writes = {'copy_planned_workout', 'create_workout_template', 'update_workout_template',
+                  'delete_workout_template', 'schedule_workout_template'}
+        def tools():
+            return {t['name'] for t in self.rpc('tools/list', token=token).get_json()['result']['tools']}
+
+        def invoke(name, **args):
+            failed, text = self.call(token, name, args)
+            self.assertFalse(failed, text)
+            return json.loads(text)
+
+        self.assertTrue(writes.isdisjoint(tools()))
+        self.assertTrue({'list_workout_templates', 'get_workout_template', 'get_planned_workout'} <= tools())
+        self.allow_write()
+        self.assertTrue(writes <= tools())
+        template = invoke('create_workout_template', workout={k: v for k, v in WORKOUT.items() if k != 'date'})
+        self.assertNotIn('date', template)
+        self.assertEqual(self.client.get('/api/workouts').json, [])
+        identity = template['id']
+        planned = invoke('schedule_workout_template', id=identity, date='2027-02-15')
+        self.assertEqual(planned['steps'], template['steps'])
+        self.assertEqual(planned['date'], '2027-02-15')
+        changed = invoke('update_workout_template', id=identity, workout={'name': 'Bergintervalle'})
+        self.assertEqual(changed, {**template, 'name': 'Bergintervalle'})
+        self.assertEqual(invoke('list_workout_templates')['templates'][0]['id'], identity)
+        self.assertTrue(self.call(token, 'update_workout_template', {'id': identity, 'workout': {'date': '2027-01-02'}})[0])
+        self.allow_write(False)
+        for name in writes:
+            failed, text = self.call(token, name, {'id': identity})
+            self.assertTrue(failed)
+            self.assertIn('nur lesen', text)
+        self.assertEqual(self.client.head(f'/api/workout-templates/{identity}').status_code, 200)
+        self.assertEqual(invoke('get_workout_template', id=identity), changed)
+        self.allow_write()
+        invoke('delete_workout_template', id=identity)
+        self.assertTrue(self.call(token, 'schedule_workout_template', {'id': identity, 'date': '2027-02-16'})[0])
+        self.assertEqual(self.client.get('/api/workouts').json, [planned])
+
     def test_invalid_arguments_and_app_errors_come_back_as_tool_errors(self):
         token = self.token()
         self.allow_write()
@@ -397,6 +466,133 @@ class McpTests(unittest.TestCase):
         self.assertEqual(self.rpc('ping', token=tokens['access_token']).status_code, 401)
         refresh = self.client.post('/oauth/token', data={'grant_type': 'refresh_token', 'refresh_token': tokens['refresh_token']})
         self.assertEqual(refresh.get_json()['error'], 'invalid_grant')
+
+    def test_private_mobile_enrollment(self):
+        import pyotp
+        import re
+        from mcp_setup import create_setup
+        host = 'training-plenum.tail1234.ts.net:8443'
+        origin = 'https://' + host
+        owner = 'owner@example.test'
+        headers = {'Tailscale-User-Login': owner}
+        args = (self.backend.app, self.backend.db, self.backend.User, self.backend.DEMO_USER_ID)
+        with self.assertRaises(ValueError):
+            create_setup(*args, tailnet_host=host)
+        with self.assertRaises(ValueError):
+            create_setup(*args, tailnet_host=host, owner=owner, replace=True)
+        wizard = create_setup(*args, tailnet_host=host, owner=owner)
+        client = wizard.test_client()
+        for invalid in ({}, {'Tailscale-User-Login': 'someone@example.test'},
+                        {**headers, 'Tailscale-Funnel-Request': 'true'}):
+            self.assertEqual(client.get('/', base_url=origin, headers=invalid).status_code, 403)
+        self.assertEqual(client.get('/', base_url=origin, headers=headers,
+                                    environ_overrides={'REMOTE_ADDR': '192.168.1.1'}).status_code, 403)
+        self.assertEqual(client.get('/', base_url=origin[:-5], headers=headers).status_code, 403)
+        page = client.get('/', base_url=origin, headers=headers).get_data(as_text=True)
+        self.assertIn('href="otpauth://totp/', page)
+        secret = re.search(r'<code>([A-Z2-7]{32})</code>', page)[1]
+        nonce = re.search(r'name="nonce" value="([^"]+)"', page)[1]
+        self.assertEqual(client.head('/', base_url=origin, headers=headers).status_code, 200)
+        self.assertIn(secret, client.get('/', base_url=origin, headers=headers).get_data(as_text=True))
+        password = 'Test-Passwort-123'
+        form = {'nonce': nonce, 'password': password, 'repeat': password, 'code': pyotp.TOTP(secret).now()}
+        for invalid in (headers, {'Origin': origin}, {**headers, 'Origin': origin[:-5]},
+                        {**headers, 'Origin': origin, 'Sec-Fetch-Site': 'cross-site'}):
+            self.assertEqual(client.post('/', base_url=origin, headers=invalid, data=form).status_code, 403)
+        response = client.post('/', base_url=origin, headers={**headers, 'Origin': origin}, data=form)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(wizard.config['FINISHED'])
+        self.assertNotIn(secret, response.get_data(as_text=True))
+
+    def test_authenticator_enrollment_and_oauth(self):
+        import pyotp
+        import re
+        import time
+        from mcp_setup import create_setup, ADDRESS
+        old = self.token()
+        pairing = self.pairing()
+        app = self.backend.app
+        db = self.backend.db
+        self.client.put('/api/user', json={'aiEnabled': False})
+        self.addCleanup(self.client.put, '/api/user', json={'aiEnabled': True})
+        wizard = create_setup(app, db, self.backend.User, self.backend.DEMO_USER_ID).test_client()
+        origin = 'http://' + ADDRESS
+        self.assertEqual(wizard.get('/', base_url='http://lan.test').status_code, 403)
+        response = wizard.get('/', base_url=origin)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        page = response.get_data(as_text=True)
+        self.assertIn('data:image/png;base64,', page)
+        secret = re.search(r'<code>([A-Z2-7]{32})</code>', page)[1]
+        nonce = re.search(r'name="nonce" value="([^"]+)"', page)[1]
+        password = 'Test-Passwort-123'
+        totp = pyotp.TOTP(secret)
+        now = int(time.time()) // 30 * 30 + 1
+        form = {'nonce': nonce, 'password': password, 'repeat': password, 'code': totp.at(now), 'enable': 'yes'}
+        def submit(**changes):
+            return wizard.post('/', data={**form, **changes}, base_url=origin, headers={'Origin': origin})
+        self.assertEqual(wizard.post('/', data=form, base_url=origin, headers={'Origin': 'http://other'}).status_code, 403)
+        self.assertEqual(submit(nonce='wrong').status_code, 403)
+        self.assertEqual(submit(code='wrong').status_code, 400)
+        self.assertEqual(submit(repeat='wrong').status_code, 400)
+        self.assertEqual(submit(enable='').status_code, 400)
+        self.assertFalse(self.client.get('/api/user').json['aiEnabled'])
+        self.assertEqual(submit().status_code, 200)
+        self.assertTrue(self.client.get('/api/user').json['aiEnabled'])
+        self.assertNotIn(secret, wizard.get('/', base_url=origin).get_data(as_text=True))
+        with app.app_context():
+            row = app.extensions['mcp_authenticator'].query.one()
+            self.assertNotIn(secret, row.encrypted_secret)
+            self.assertTrue(row.password_hash.startswith('$argon2id$'))
+        self.assertEqual(self.rpc('ping', token=old).status_code, 401)
+        self.assertEqual(self.client.get('/api/mcp').json['twoFactor'], 'active')
+        for endpoint in ('token', 'pairing'):
+            self.assertEqual(self.client.post('/api/mcp/' + endpoint, json={}).status_code, 403)
+        client_id = self.register()
+        sign_in = self.client.get('/oauth/authorize', query_string={
+            'response_type': 'code', 'client_id': client_id, 'redirect_uri': CLAUDE_CALLBACK,
+            'code_challenge': challenge('v' * 64), 'code_challenge_method': 'S256'})
+        html = sign_in.get_data(as_text=True)
+        self.assertIn('name="password"', html)
+        self.assertNotIn('Freigabecode', html)
+        self.assertNotIn(secret, html)
+        self.assertEqual(self.authorize(client_id, pairing).status_code, 400)
+        self.assertEqual(self.authorize(client_id, form['code'], password=password).status_code, 400)
+        code = totp.at(now + 30)
+        with patch('mcp_auth.time.time', return_value=now + 30):
+            self.assertEqual(self.authorize(client_id, code, password='wrong').status_code, 400)
+            approved = self.authorize(client_id, code, password=password)
+            self.assertEqual(approved.status_code, 302)
+            with app.app_context():
+                db.session.remove()
+                db.engine.dispose()
+            self.assertEqual(self.authorize(client_id, code, password=password).status_code, 400)
+        query = parse_qs(urlparse(approved.headers['Location']).query)
+        tokens = self.client.post('/oauth/token', data={'grant_type': 'authorization_code', 'code': query['code'][0],
+                                  'redirect_uri': CLAUDE_CALLBACK, 'client_id': client_id, 'code_verifier': 'v' * 64})
+        self.assertEqual(self.rpc('ping', token=tokens.json['access_token']).status_code, 200)
+
+    def test_authenticator_required_and_rate_limited(self):
+        import pyotp
+        from mcp_auth import enroll, MAX_ATTEMPTS
+        client_id = self.register()
+        _, prior = self.sign_in()
+        with patch.dict(os.environ, {'TRAINHUB_MCP_REQUIRE_2FA': '1'}):
+            self.assertEqual(self.rpc('ping', token=prior['access_token']).status_code, 401)
+            self.assertEqual(self.client.post('/oauth/token', data={'grant_type': 'refresh_token',
+                             'refresh_token': prior['refresh_token']}).json['error'], 'invalid_grant')
+            self.assertEqual(self.client.get('/api/mcp').json['twoFactor'], 'pending')
+            self.assertEqual(self.client.post('/api/mcp/pairing', json={}).status_code, 403)
+            self.assertEqual(self.authorize(client_id, '000000').status_code, 403)
+        secret = pyotp.random_base32()
+        with self.backend.app.app_context():
+            enroll(self.backend.app, self.backend.db, self.backend.DEMO_USER_ID, secret, 'long-enough-password', pyotp.TOTP(secret).now())
+        for _ in range(MAX_ATTEMPTS - 1):
+            self.assertEqual(self.authorize(client_id, 'nope').status_code, 400)
+        self.assertEqual(self.authorize(client_id, 'nope').status_code, 429)
+        self.assertEqual(self.authorize(client_id, '000000').status_code, 429)
+        other = self.register(['https://other.example/callback'])
+        self.assertEqual(self.authorize(other, '000000', redirect_uri='https://other.example/callback').status_code, 400)
 
     def test_the_approval_code_is_single_use_and_wears_out(self):
         client_id = self.register()

@@ -53,6 +53,14 @@ function tailscaleText(tailscale) {
 
 function Tailscale({ remote, ai, onRefresh, busy }) {
   const { tailscale, commands } = remote;
+  if (process.env.REACT_APP_CLAUDE_MCP_URL && !tailscale.installed) {
+    return <section className="remote-section" aria-labelledby="remote-tailscale">
+      <h3 id="remote-tailscale">Von unterwegs öffnen</h3>
+      <p className="batch-help">Der separate Funnel stellt nur die Schnittstelle für den Connector bereit. Die Trainings-App selbst wird darüber nicht veröffentlicht. Die Tailscale-Freigaben des Hosts sind im Docker-Container nicht sichtbar.</p>
+      {!ai && <p className="batch-help">Für den Connector müssen die AI-Features aktiviert sein. Du kannst sie bei der Zwei-Faktor-Einrichtung bestätigen. Öffne dazu auf dem Handy mit aktivem Tailscale den privaten Einrichtungslink oder nutze den lokalen Assistenten am Mac mini.</p>}
+      <button type="button" className="remote-refresh" disabled={busy} onClick={onRefresh}>Erneut prüfen</button>
+    </section>;
+  }
   const [text, tone] = tailscaleText(tailscale);
   return <section className="remote-section" aria-labelledby="remote-tailscale">
     <h3 id="remote-tailscale">Von unterwegs öffnen</h3>
@@ -81,7 +89,7 @@ function Access({ status, busy, onChange }) {
       {[[false, 'Nur lesen'], [true, 'Lesen und Einheiten planen']].map(([value, label]) =>
         <button key={label} type="button" role="radio" aria-checked={status.allowWrite === value} disabled={busy} onClick={() => onChange(value)}>{label}</button>)}
     </div>
-    <p className="batch-help">Claude kann: {visible.join(', ')}. GPS-Positionen gehen nie an Claude. Coach-Anfragen beantwortet Claude nur, wenn du es im AI Coach unter Einstellungen → AI-Provider auswählst.{status.allowWrite ? ' Neue und geänderte Einheiten landen im Kalender und, wenn eingerichtet, im Garmin-Kalender; gesperrte Einheiten bleiben unangetastet.' : ''}</p>
+    <p className="batch-help">Claude kann: {visible.join(', ')}. GPS-Positionen gehen nie an Claude. Coach-Anfragen beantwortet Claude nur, wenn du es im AI Coach unter Einstellungen → AI-Provider auswählst.{status.allowWrite ? ' Claude darf Einheiten und eigene Vorlagen anlegen, ändern und löschen. Kalenderänderungen können mit Garmin synchronisiert werden. Gesperrte Einheiten bleiben geschützt.' : ''}</p>
   </>;
 }
 
@@ -122,22 +130,27 @@ function ClaudeApps({ apiBase, status, remote, run, busy }) {
   const pair = () => run(async () => { const data = await request(apiBase, '/api/mcp/pairing', 'POST'); setCode(data.code); return data.status; });
   const disconnect = id => run(() => request(apiBase, `/api/mcp/connections/${encodeURIComponent(id)}`, 'DELETE'));
   const host = remote?.tailscale?.dnsName || (remote?.appUrl ? new URL(remote.appUrl).hostname : null);
-  const url = remote?.claudeUrl || (host ? `https://${host}:${remote.funnelPort}/mcp` : null);
+  const externalUrl = process.env.REACT_APP_CLAUDE_MCP_URL;
+  const url = externalUrl || remote?.claudeUrl || (host ? `https://${host}:${remote.funnelPort}/mcp` : null);
   return <section className="remote-section" aria-labelledby="remote-apps">
     <h3 id="remote-apps">Mit Freigabe: claude.ai, Claude-App und Connectors</h3>
-    <p className="batch-help">Claude im Browser, auf dem Handy und Connectors in der Desktop-App verbinden sich aus der Cloud von Anthropic, nicht von deinem Gerät, und erreichen dein Tailnet deshalb nicht. Tailscale Funnel stellt dafür nur den Claude-Zugang ins Internet (Port {remote?.claudePort || 5001}); die übrige App bleibt im Tailnet. Claude meldet sich über eine Freigabe an, die du hier bestätigst.</p>
+    {externalUrl ? <p className="batch-help">Training Plēnum hat einen eigenen Connector mit separater Anmeldung. Der zugehörige Funnel gibt nur MCP und die Anmeldung frei.</p> :
+    <p className="batch-help">Claude im Browser, auf dem Handy und Connectors in der Desktop-App verbinden sich aus der Cloud von Anthropic, nicht von deinem Gerät, und erreichen dein Tailnet deshalb nicht. Tailscale Funnel stellt dafür nur den Claude-Zugang ins Internet (Port {remote?.claudePort || 5001}); die übrige App bleibt im Tailnet. Claude meldet sich über eine Freigabe an, die du hier bestätigst.</p>}
     {remote && <dl className="whoop-status">
-      <Row label="Claude-Zugang im Internet" tone={remote.claudeFunnel ? 'ok' : undefined}>{remote.claudeFunnel ? 'aktiv (Funnel)' : 'aus'}</Row>
+      {externalUrl ? <Row label="Connector">Training Plēnum · eigener Funnel</Row> :
+      <Row label="Claude-Zugang im Internet" tone={remote.claudeFunnel ? 'ok' : undefined}>{remote.claudeFunnel ? 'aktiv (Funnel)' : 'aus'}</Row>}
       <Row label="Verbundene Apps">{status.connections.length || 'keine'}</Row>
     </dl>}
     {remote && !remote.claudePortRunning && <p className="whoop-warning">Der Claude-Port {remote.claudePort || 5001} läuft nicht (belegt oder mit TRAINHUB_CLAUDE_PORT=0 abgeschaltet). Ohne ihn können sich diese Apps nicht verbinden.</p>}
     <ol className="whoop-steps remote-steps">
-      {remote && !remote.claudeFunnel && <li><Copyable label="Einmalig im Terminal, nur der Claude-Zugang kommt ins Internet:" text={remote.commands.funnel} /></li>}
-      <li>{url ? <Copyable label={`In Claude unter Einstellungen → Connectors → Eigenen Connector hinzufügen diese Adresse eintragen${remote?.claudeFunnel ? '' : ' (sobald Funnel läuft)'}:`} text={url} />
+      {remote && !externalUrl && !remote.claudeFunnel && <li><Copyable label="Einmalig im Terminal, nur der Claude-Zugang kommt ins Internet:" text={remote.commands.funnel} /></li>}
+      <li>{url ? <Copyable label={externalUrl ? 'In Claude einen eigenen Connector „Training Plēnum“ hinzufügen. Für OAuth „Automatisch registrieren“ wählen.' : `In Claude unter Einstellungen → Connectors → Eigenen Connector hinzufügen diese Adresse eintragen${remote?.claudeFunnel ? '' : ' (sobald Funnel läuft)'}:`} text={url} />
         : <p className="batch-help">In Claude unter Einstellungen → Connectors einen eigenen Connector mit der Funnel-Adresse dieses Rechners und /mcp anlegen.</p>}</li>
-      <li><p className="batch-help">Beim Verbinden fragt Training Plēnum nach einem Freigabecode. Ihn hier erzeugen, er gilt 10 Minuten und nur einmal:</p>
+      {status.twoFactor === 'pending' ? <li><p className="batch-help">Die Zwei-Faktor-Anmeldung ist noch nicht eingerichtet. Öffne auf dem Handy mit aktivem Tailscale den privaten Einrichtungslink. Läuft der Assistent lokal am Mac mini, öffne dort <code>http://127.0.0.1:5187</code>.</p></li>
+        : status.twoFactor === 'active' ? <li><p className="batch-help">Die Zwei-Faktor-Anmeldung ist aktiv. Verwende beim Verbinden dein Training-Plēnum-Passwort und den aktuellen sechsstelligen Code aus der Authenticator-App.</p></li>
+        : <li><p className="batch-help">Beim Verbinden fragt Training Plēnum nach einem Freigabecode. Ihn hier erzeugen, er gilt 10 Minuten und nur einmal:</p>
         {code && pending ? <p className="remote-code" aria-label="Freigabecode"><strong>{code}</strong><small>gültig bis {new Date(status.pairingExpiresAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</small></p> : null}
-        <button type="button" className="batch-primary" disabled={busy} onClick={pair}>{code && pending ? 'Neuen Code erzeugen' : 'Freigabecode erzeugen'}</button></li>
+        <button type="button" className="batch-primary" disabled={busy} onClick={pair}>{code && pending ? 'Neuen Code erzeugen' : 'Freigabecode erzeugen'}</button></li>}
     </ol>
     {status.connections.length > 0 && <ul className="remote-connections" aria-label="Verbundene Apps">
       {status.connections.map(connection => <li key={connection.id}>
@@ -190,7 +203,7 @@ export default function RemoteAccess({ apiBase = '', ai = true, onClose }) {
           <h3 id="remote-claude">Was Claude darf</h3>
           <Access status={status} busy={busy} onChange={allowWrite} />
         </section>}
-        {status && <Token apiBase={apiBase} status={status} remote={remote} run={run} busy={busy} />}
+        {status && (!status.twoFactor || status.twoFactor === 'off') && <Token apiBase={apiBase} status={status} remote={remote} run={run} busy={busy} />}
         {status && <ClaudeApps apiBase={apiBase} status={status} remote={remote} run={run} busy={busy} />}
         {error && <p role="alert" className="batch-error">{error}</p>}
       </div>
