@@ -72,6 +72,8 @@ export function weekRecovery(keys, days) {
 }
 
 const bandOf = score => (score == null ? null : score < 34 ? 'red' : score < 67 ? 'yellow' : 'green');
+// NOOP can publish steps and strain before the night's measurements arrive.
+const hasNight = day => day && (day.source !== 'noop' || day.sleep || day.hrv != null || day.rhr != null);
 
 export function ReadinessRing({ day, size = 64 }) {
   const score = day?.readiness;
@@ -89,13 +91,14 @@ export function ReadinessRing({ day, size = 64 }) {
 export function RecoveryTile({ days, todayKey, onOpenWhoop }) {
   const keys = Object.keys(days || {}).sort();
   if (!keys.length) return null;
-  const day = days[todayKey];
+  const day = hasNight(days[todayKey]) ? days[todayKey] : null;
   const latest = days[keys[keys.length - 1]];
+  const lastNight = !day && keys.slice().reverse().find(key => hasNight(days[key]));
   const deviation = hrvDeviation(day);
   return <section className="home-card home-block recovery-tile" aria-labelledby="home-recovery">
     <div className="home-block-head"><h2 id="home-recovery">Erholung</h2>
       {onOpenWhoop && <button type="button" className="home-link" onClick={onOpenWhoop}>WHOOP</button>}</div>
-    {!day ? <p className="home-muted">Für heute ist noch keine Nacht ausgewertet. Zuletzt: {shortDay(latest.date)}.</p> : <>
+    {!day ? <p className="home-muted">Für heute ist noch keine Nacht ausgewertet.{lastNight && ` Zuletzt: ${shortDay(lastNight)}.`}</p> : <>
       <div className="recovery-summary">
         <ReadinessRing day={day} />
         <p><strong>{day.readiness != null ? `Readiness ${BAND_LABELS[day.band]}` : 'Kalibrierung läuft'}</strong>
@@ -108,7 +111,7 @@ export function RecoveryTile({ days, todayKey, onOpenWhoop }) {
         <div><dt>Schlafschuld</dt><dd>{hm(day.sleepDebtMinutes)}</dd></div>
       </dl>
     </>}
-    <p className="recovery-note">Eigene Näherung aus den WHOOP-Rohdaten, kein offizieller Score.</p>
+    <p className="recovery-note">{latest.source === 'noop' ? 'Daten aus NOOP · Readiness und Schlafschuld von Training Plēnum.' : 'Eigene Näherung aus den WHOOP-Rohdaten, kein offizieller Score.'}</p>
   </section>;
 }
 
@@ -125,7 +128,7 @@ export function RecoveryHint({ hint, onOpenWorkout, onOpenCoach }) {
 
 /** Coloured dot and readiness value for a calendar day header. */
 export function ReadinessBadge({ day }) {
-  if (!day) return null;
+  if (!hasNight(day)) return null;
   const parts = [day.readiness != null ? `Readiness ${day.readiness} (${BAND_LABELS[day.band]})` : 'Readiness: Kalibrierung läuft',
     day.hrv != null && `HRV ${number(day.hrv)} ms`, day.rhr != null && `Ruhepuls ${number(day.rhr)} bpm`,
     day.sleep?.minutes != null && `Schlaf ${hm(day.sleep.minutes)}`].filter(Boolean);
@@ -178,7 +181,7 @@ export function RecoveryChart({ keys, days }) {
   const barWidth = Math.max(1, (right - 57) / Math.max(1, keys.length) - 1);
   const index = hover == null ? null : Math.min(hover, keys.length - 1);
   const active = index == null ? null : days[keys[index]];
-  const describe = (key, day) => (day ? [fullDate(key), day.readiness != null ? `Readiness ${day.readiness}` : 'Readiness kalibriert',
+  const describe = (key, day) => (hasNight(day) ? [fullDate(key), day.readiness != null ? `Readiness ${day.readiness}` : 'Readiness kalibriert',
     day.hrv != null && `HRV ${number(day.hrv)} ms${day.hrvBaseline ? ` (Normalbereich ${number(day.hrvBaseline.low)}–${number(day.hrvBaseline.high)})` : ''}`,
     day.rhr != null && `Ruhepuls ${number(day.rhr)} bpm`,
     day.sleep?.minutes != null && `Schlaf ${hm(day.sleep.minutes)}`].filter(Boolean).join(' · ') : `${fullDate(key)}: keine Daten`);

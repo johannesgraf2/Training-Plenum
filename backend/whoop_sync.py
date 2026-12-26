@@ -33,6 +33,7 @@ from flask import jsonify, request
 
 import whoop_analytics as wa
 import whoop_protocol as wp
+from whoop_noop import NoopSnapshot
 
 MAX_DECODED = 8 * 1024 * 1024
 MAX_FRAMES = 20000
@@ -277,6 +278,8 @@ def register_whoop(app, db, User, user_id):
 
     state = WhoopState()
     state.app = app
+    snapshot = os.environ.get('TRAINHUB_NOOP_SNAPSHOT')
+    state.noop = NoopSnapshot(snapshot, local_zone()) if snapshot else None
     app.extensions['whoop'] = state
     app.extensions['whoop_models'] = (WhoopAccount, WhoopRawBatch, WhoopHour, WhoopDay)
 
@@ -306,6 +309,8 @@ def register_whoop(app, db, User, user_id):
                 'latest': day_body(latest) if latest else None}
 
     def status_body():
+        if state.noop:
+            return state.noop.read()[1]
         row = account()
         if row is None or row.token_hash is None:
             return {'connected': False, 'reprocessing': state.reprocessing, 'rawRetentionDays': retention_days(),
@@ -372,9 +377,35 @@ def register_whoop(app, db, User, user_id):
 
     # UI routes (origin guard in coach_api.py)
 
+    def recovery_day(day):
+        if state.noop:
+            return state.noop.read()[0].get(day)
+        row = db.session.get(WhoopDay, (user_id, day.isoformat()))
+        return day_body(row) if row else None
+
+    app.extensions['whoop_day'] = recovery_day
+
+    @app.before_request
+    def protect_snapshot():
+        if state.noop and request.path.startswith('/api/whoop') and request.method in ('POST', 'DELETE'):
+            raise WhoopError('NOOP ist als schreibgeschützte Quelle eingerichtet.', 409)
+
     @app.route('/api/whoop', methods=['GET'])
     def whoop_status():
         return jsonify(status_body())
+
+    @app.get('/api/whoop/dashboard')
+    def whoop_dashboard():
+        if not state.noop:
+            raise WhoopError('NOOP ist nicht eingerichtet.', 404)
+        today = datetime.now(local_zone()).date()
+        try:
+            day = date.fromisoformat(request.args.get('date', today.isoformat()))
+        except ValueError:
+            raise WhoopError('Datum im Format JJJJ-MM-TT angeben.') from None
+        if not date(1970, 1, 1) <= day <= today:
+            raise WhoopError('Datum außerhalb des verfügbaren Zeitraums.')
+        return jsonify(**state.noop.dashboard(day), timezone=os.environ.get('TRAINHUB_TIMEZONE', 'Europe/Berlin'))
 
     @app.route('/api/whoop/token', methods=['POST'])
     def whoop_token():
@@ -426,6 +457,12 @@ def register_whoop(app, db, User, user_id):
             raise WhoopError('from und to müssen Daten im Format JJJJ-MM-TT sein.') from None
         if first > last or (last - first).days > 400:
             raise WhoopError('Der Zeitraum muss zwischen 1 und 400 Tagen liegen.')
+        if state.noop:
+            days, status = state.noop.read()
+            return jsonify(days=[values for day, values in days.items() if first <= day <= last],
+                           timezone=os.environ.get('TRAINHUB_TIMEZONE', 'Europe/Berlin'),
+                           source='noop', snapshotAt=status['snapshotAt'], stale=status['stale'],
+                           disclaimer='Daten aus NOOP. Readiness und Schlafschuld berechnet Training Plēnum.')
         rows = WhoopDay.query.filter(WhoopDay.user_id == user_id, WhoopDay.date >= first.isoformat(),
                                      WhoopDay.date <= last.isoformat()).order_by(WhoopDay.date).all()
         return jsonify(days=[day_body(row) for row in rows], timezone=os.environ.get('TRAINHUB_TIMEZONE', 'Europe/Berlin'),
@@ -617,7 +654,7 @@ def register_whoop(app, db, User, user_id):
 def start_whoop_worker(app, interval=3600):
     """Hourly pruning and analytics in one daemon thread; uploads and /recompute wake it early."""
     state = app.extensions['whoop']
-    if state.worker:
+    if state.worker or state.noop:
         return
     state.worker = True
 

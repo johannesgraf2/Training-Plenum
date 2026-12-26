@@ -260,6 +260,13 @@ describe('WHOOP recovery', () => {
     expect(tile().textContent).toContain('2 von 4 Nächten');
   });
 
+  test('a NOOP day with only steps and strain does not restart calibration', async () => {
+    await renderHome({ whoopDays: { '2026-01-28': { source: 'noop', date: '2026-01-28', steps: 85, strain: { strain: 1.5 } } } });
+    expect(tile().textContent).toContain('Für heute ist noch keine Nacht ausgewertet.');
+    expect(tile().textContent).toContain('Daten aus NOOP');
+    expect(tile().textContent).not.toContain('Kalibrierung läuft');
+  });
+
   test('only an older night: the tile says today is not evaluated yet', async () => {
     await renderHome({ whoopDays: { '2026-01-26': night({ date: '2026-01-26' }) } });
     expect(tile().textContent).toContain('Für heute ist noch keine Nacht ausgewertet. Zuletzt: Mo., 26.1.');

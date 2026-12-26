@@ -4,6 +4,7 @@ import gzip
 import importlib.util
 import json
 import os
+import sqlite3
 import struct
 import sys
 import tempfile
@@ -18,6 +19,7 @@ from dateutil.tz import gettz
 
 import whoop_protocol as wp
 from whoop_sync import decode_frames, hour_view, merge_records, empty_hour, pack_hour, unpack_hour
+from whoop_noop import NoopSnapshot
 from test_whoop_analytics import DAY, synthetic_night
 
 BASE = 1760400000 // 3600 * 3600  # an hour boundary
@@ -80,6 +82,7 @@ class WhoopAPITests(unittest.TestCase):
         cls.environment = patch.dict(os.environ, {'DATABASE_URL': 'sqlite:///' + (root / 'whoop.db').as_posix(),
                                                  'UPLOAD_FOLDER': str(root / 'uploads'),
                                                  'TRAINHUB_AI_ENCRYPTION_KEY': Fernet.generate_key().decode(),
+                                                 'TRAINHUB_NOOP_SNAPSHOT': '',
                                                  'TRAINHUB_TIMEZONE': 'Europe/Berlin'})
         cls.environment.start()
         spec = importlib.util.spec_from_file_location('whoop_test_application', Path(__file__).with_name('app.py'))
@@ -122,6 +125,111 @@ class WhoopAPITests(unittest.TestCase):
         self.assertEqual(response.get_json()['connected'], False)
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         self.assertEqual(self.client.post('/api/whoop/sync', json={}).status_code, 409)
+
+    def test_noop_snapshot_replaces_bridge_and_refreshes_without_copying_into_trainhub(self):
+        path = Path(self.temp.name) / 'NOOP snapshot.sqlite'
+        snapshot = NoopSnapshot(path, gettz('Europe/Berlin'))
+        with patch.object(self.state, 'noop', snapshot):
+            status = lambda: self.client.get('/api/whoop').get_json()  # noqa: E731
+            self.assertTrue(status()['stale'])
+            self.assertFalse(path.exists())
+            self.assertEqual(self.client.post('/api/whoop/token', json={}).status_code, 409)
+            self.assertEqual(self.client.delete('/api/whoop?deleteData=1').status_code, 409)
+            self.publish_snapshot(path, 60)
+            before = path.read_bytes()
+            body = status()
+            self.assertFalse(body['stale'])
+            self.assertEqual(body['device']['bpm'], 60)
+            self.assertEqual(body['days'], 5)
+            latest = body['analytics']['latest']
+            self.assertEqual(latest['hrv'], 60)
+            self.assertEqual(latest['strain']['strain'], 10.5)
+            self.assertEqual(latest['sleep']['minutes'], 451)
+            self.assertEqual(latest['sleep']['start'], '2026-10-04T22:00:00Z')
+            self.assertIsNone(latest['noopRecovery'])
+            self.assertIsNotNone(latest['readiness'])
+            days = self.client.get('/api/whoop/days?from=2026-10-05&to=2026-10-05').get_json()
+            self.assertEqual(days['days'], [latest])
+            coach = self.client.get('/api/coach/today?date=2026-10-05').get_json()['whoop']
+            self.assertEqual(coach['readiness'], latest['readiness'])
+            self.assertEqual(coach['sleepMinutes'], 451)
+            self.assertEqual(path.read_bytes(), before)
+            with self.backend.app.app_context():
+                self.assertEqual(self.Day.query.count(), 0)
+                self.assertEqual(self.Account.query.count(), 0)
+            old = time.time() - 1900
+            os.utime(path, (old, old))
+            self.assertTrue(status()['stale'])
+            path.unlink()
+            self.assertEqual(status()['analytics']['latest'], latest)
+            path.write_bytes(b'bad copy')
+            self.assertTrue(status()['lastError'])
+            self.assertEqual(status()['analytics']['latest'], latest)
+            self.publish_snapshot(path, 70)
+            self.assertEqual(status()['device']['bpm'], 70)
+            self.assertFalse(status()['stale'])
+            self.publish_snapshot(path, 80)
+            self.assertEqual(status()['device']['bpm'], 80)
+
+    def test_dashboard_uses_local_day_buckets_and_preserves_gaps(self):
+        path = Path(self.temp.name) / 'dashboard.sqlite'
+        self.publish_snapshot(path, 60)
+        self.assertEqual(self.client.get('/api/whoop/dashboard').status_code, 404)
+        with patch.object(self.state, 'noop', NoopSnapshot(path, gettz('Europe/Berlin'))):
+            endpoint = '/api/whoop/dashboard?date='
+            self.assertEqual(self.client.get(endpoint + '9999-12-31').status_code, 400)
+            self.assertEqual(self.client.get(endpoint + 'bad').status_code, 400)
+            response = self.client.get(endpoint + '2026-10-05')
+            self.assertEqual(response.headers['Cache-Control'], 'no-store')
+            data = response.get_json()
+            self.assertEqual(len(data['history']), 5)
+            self.assertEqual(data['day']['date'], '2026-10-05')
+            self.assertEqual(data['previous'], '2026-10-04')
+            self.assertEqual(data['metrics']['awake_min'], 1)
+            self.assertEqual(data['phases'][0][2], 'wake')
+            self.assertEqual(data['workouts'][0]['sport'], 'Rad')
+            self.assertEqual(data['pulse']['mean'], 70)
+            self.assertEqual([p[1:] for p in data['pulse']['points']], [[50, 60, 70], [90, 90, 90]])
+            self.assertEqual(data['pulse']['points'][1][0] - data['pulse']['points'][0][0], 1200)
+            missing = self.client.get(endpoint + '2026-10-06').get_json()
+            self.assertIsNone(missing['day'])
+            self.assertIsNone(missing['pulse'])
+            self.assertEqual(missing['previous'], '2026-10-05')
+            self.assertEqual(missing['phases'], [])
+
+    @staticmethod
+    def publish_snapshot(path, bpm):
+        temp = path.with_suffix('.tmp')
+        db = sqlite3.connect(temp)
+        try:
+            db.executescript("""
+                CREATE TABLE dailyMetric(deviceId, day, totalSleepMin, efficiency, avgHrv, restingHr, strain, recovery, steps);
+                CREATE TABLE metricSeries(deviceId, day, key, value);
+                CREATE TABLE sleepSession(deviceId, startTs, endTs, stagesJSON);
+                CREATE TABLE workout(deviceId, startTs, endTs, sport, avgHr, durationS);
+                CREATE TABLE pairedDevice(id, model, brand, status, lastSeenAt);
+                CREATE TABLE hrSample(deviceId, ts, bpm);
+                CREATE TABLE rrInterval(deviceId, ts);
+                CREATE TABLE battery(deviceId, ts, soc);
+                INSERT INTO pairedDevice VALUES ('strap', '5.0 MG', 'WHOOP', 'active', 5);
+                INSERT INTO dailyMetric VALUES ('my-whoop-noop', '2026-10-05', NULL, NULL, 90, NULL, 50, NULL, 1800);
+                INSERT INTO dailyMetric VALUES ('my-whoop-noop', '2026-10-06', NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+                INSERT INTO sleepSession VALUES ('my-whoop', unixepoch('2026-10-04 22:00'), unixepoch('2026-10-05 06:00'),
+                    json_array(json_object('start',unixepoch('2026-10-04 22:00'),'end',unixepoch('2026-10-04 22:01'),'stage','wake')));
+                INSERT INTO workout VALUES ('my-whoop', unixepoch('2026-10-05 12:00'), unixepoch('2026-10-05 12:30'), 'Rad', 130, 1800);
+                INSERT INTO hrSample VALUES ('strap', unixepoch('2026-10-04 21:59'), 100),
+                    ('strap', unixepoch('2026-10-04 22:01'), 50), ('strap', unixepoch('2026-10-04 22:08'), 70),
+                    ('strap', unixepoch('2026-10-04 22:20'), 90);
+            """)
+            db.executemany("INSERT INTO dailyMetric VALUES ('my-whoop', ?, 450.8, .94, 60, 52, NULL, NULL, NULL)",
+                           [(f'2026-10-0{i}',) for i in range(1, 6)])
+            for column in ('lightMin', 'deepMin', 'remMin', 'respRateBpm', 'spo2Pct', 'activeKcalEst', 'skinTempC', 'skinTempDevC'):
+                db.execute(f'ALTER TABLE dailyMetric ADD COLUMN {column} REAL')
+            db.execute("INSERT INTO hrSample VALUES ('strap', unixepoch('2026-10-07 10:00'), ?)", (bpm,))
+            db.commit()
+        finally:
+            db.close()
+        temp.replace(path)
 
     def test_token_is_stored_only_as_hash_and_rotates(self):
         token = self.connect()

@@ -327,14 +327,11 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
 
     def whoop_day(day):
         """The WHOOP readiness of that morning, once the baseline is calibrated; None without a strap."""
-        models = app.extensions.get('whoop_models')
-        if not models:
-            return None
-        row = db.session.get(models[3], (user_id, day.isoformat()))
-        scores = json.loads(row.scores or '{}') if row else {}
+        lookup = app.extensions.get('whoop_day')
+        scores = (lookup(day) if lookup else None) or {}
         if scores.get('readiness') is None or scores.get('confidence') == 'calibrating':
             return None
-        sleep = (json.loads(row.nightly or '{}').get('sleep') or {})
+        sleep = scores.get('sleep') or {}
         return {'source': 'calculated', 'readiness': scores['readiness'], 'band': scores.get('band'), 'sleepMinutes': sleep.get('minutes')}
 
     def training_sessions(day, plan=None, saved=None):
