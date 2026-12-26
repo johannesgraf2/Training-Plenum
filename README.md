@@ -216,7 +216,32 @@ In der Seitenleiste unter **Claude & Fernzugriff** steht alles, was dafür nöti
 
 Einrichtung, Sicherheit, Docker und Fehlersuche: [CLAUDE-UND-TAILSCALE.md](CLAUDE-UND-TAILSCALE.md)
 
-## WHOOP 4.0 (in Arbeit)
+## WHOOP
+
+### Über NOOP auf dem Mac
+
+Unter **WHOOP** öffnest du das Tagesdashboard. Wähle im Kalender ein Datum oder blättere mit den Pfeilen. Ein Klick auf einen der drei Ringe zeigt den Verlauf über 7 oder 30 Tage. Der mittlere Ring zeigt die Recovery aus NOOP, bei fehlendem Wert die ausdrücklich als Readiness gekennzeichnete Berechnung von Training Plēnum. Die Mittelwerte berücksichtigen nur Tage mit Messwerten.
+
+Der Pulsverlauf zeigt Mittelwert und Spanne je zehn Minuten. Bewege den Zeiger über die Kurve oder nutze die Pfeiltasten im Diagramm. Bei importierten Nächten ohne genaue Phasenzeiten zeigt ein Balken die Anteile der Schlafphasen.
+
+Wenn NOOP den Strap bereits per Bluetooth ausliest, kann Training Plēnum die lokale SQLite-Kopie von `noop-web` verwenden. Der Mac aktualisiert sie standardmäßig alle fünf Minuten. Unter **WHOOP** siehst du den Zeitpunkt der Kopie und den letzten gemessenen Puls getrennt. Ist die Kopie älter als 30 Minuten oder nicht lesbar, erscheint dort eine Warnung. Bei einem Lesefehler bleiben die zuletzt geladenen Werte bis zum Neustart im Speicher.
+
+Ergänze in der lokalen `docker-compose.override.yml` beim Backend die folgenden Einträge und starte es mit `docker compose up -d --no-deps backend` neu. Binde den ganzen Snapshot-Ordner schreibgeschützt ein, damit Docker den atomaren Dateiaustausch sieht. Verwende dafür ausschließlich die fertige Kopie. Die aktive SQLite-Datei in `OpenWhoop` gehört zusammen mit ihren WAL-Dateien auf den Mac.
+
+```yaml
+services:
+  backend:
+    volumes:
+      - "${HOME}/Library/Application Support/noop-web/snapshot:/noop-snapshot:ro"
+    environment:
+      - TRAINHUB_NOOP_SNAPSHOT=/noop-snapshot/whoop.sqlite
+```
+
+Training Plēnum kombiniert pro Datum die importierte Historie (`my-whoop`) mit ergänzenden NOOP-Werten (`my-whoop-noop`). Strain wird auf 0–21 umgerechnet. Readiness und Schlafschuld berechnet Training Plēnum selbst. Die Recovery aus NOOP wird separat angezeigt, sofern vorhanden. Die Tageswerte stehen auch im Kalender, im Dashboard, im Coach und über den bestehenden MCP-Zugriff zur Verfügung. Die Rohdaten bleiben bei NOOP.
+
+Solange `TRAINHUB_NOOP_SNAPSHOT` gesetzt ist, ruhen die Bridge und ihre Schreibfunktionen im Backend. Entferne die Variable und den Mount und starte das Backend neu, um zur Bridge zurückzukehren.
+
+### WHOOP 4.0 über die Bridge
 
 Training Plēnum liest einen **WHOOP 4.0** direkt aus, ohne WHOOP-App. Eine kleine Bridge auf dem Mac hält die Bluetooth-Verbindung und schickt die Rohdaten an Training Plēnum; Einrichtung und Status findest du in der Seitenleiste unter **WHOOP**.
 
@@ -358,6 +383,7 @@ Die Tests nutzen eine temporäre Datenbank und verändern keine eigenen Aktivit�
 | POST | `/api/whoop/sync` | Bridge um sofortigen Sync bitten |
 | POST | `/api/whoop/recompute` | Rohdaten neu dekodieren und alle Tage neu berechnen |
 | GET | `/api/whoop/days?from=&to=` | Tageswerte: Schlaf, HRV, Ruhepuls, Readiness, Strain, Schlafschuld |
+| GET | `/api/whoop/dashboard?date=JJJJ-MM-TT` | NOOP-Tagesdashboard mit Pulsverlauf, Schlafphasen, Aktivitäten und 30 Tagen Verlauf |
 | POST | `/api/whoop/bridge/heartbeat`, `/api/whoop/bridge/frames` | Nur für die Bridge (Bearer-Token) |
 | GET / DELETE | `/api/garmin` | Garmin-Status; trennen (Aktivitäten bleiben, `?deleteWorkouts=1` löscht gesendete Workouts aus Garmin) |
 | POST | `/api/garmin/login`, `/api/garmin/mfa` | Mit Garmin anmelden, ggf. Zwei-Faktor-Code bestätigen |

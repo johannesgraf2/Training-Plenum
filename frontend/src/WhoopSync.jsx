@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
+import WhoopDashboard from './WhoopDashboard';
 import './BatchImport.css';
 import './WhoopSync.css';
 
@@ -66,7 +67,7 @@ function Recovery({ analytics }) {
     <h3>Letzte Nacht · {new Date(`${day.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}</h3>
     <p className="batch-help">{calibrationText(analytics.nights, analytics.provisionalAt, analytics.solidAt)}</p>
     <dl className="whoop-status">
-      <Row label="Readiness" tone={tone}>{day.readiness != null ? `${day.readiness} (${BAND_LABELS[day.band]}${day.confidence === 'provisional' ? ', vorläufig' : ''})` : 'kalibriert…'}</Row>
+      <Row label="Readiness" tone={tone}>{day.readiness != null ? `${day.readiness} (${BAND_LABELS[day.band]}${day.confidence === 'provisional' ? ', vorläufig' : ''})` : day.confidence === 'calibrating' ? 'kalibriert…' : '–'}</Row>
       <Row label="HRV (RMSSD)">{day.hrv != null ? `${Math.round(day.hrv)} ms${deviation != null ? ` (${deviation > 0 ? '+' : ''}${deviation} %)` : ''}` : '–'}</Row>
       <Row label="Ruhepuls">{day.rhr != null ? `${Math.round(day.rhr)} bpm` : '–'}</Row>
       <Row label="Schlaf">{minutesText(day.sleep?.minutes)}{day.sleep?.efficiency != null ? ` · ${Math.round(day.sleep.efficiency * 100)} %` : ''}</Row>
@@ -110,9 +111,10 @@ export default function WhoopSync({ apiBase = '', onClose }) {
   const [confirming, setConfirming] = useState(false);
   const [deleteData, setDeleteData] = useState(false);
   const closeButton = useRef(null);
+  const noop = status?.source === 'noop';
 
   const load = useCallback(async () => {
-    try { setStatus(await whoopRequest(apiBase)); } catch (e) { setError(e.message); }
+    try { const data = await whoopRequest(apiBase); setStatus(data); if (data.source === 'noop') setError(''); } catch (e) { setError(e.message); }
   }, [apiBase]);
   useEffect(() => { load(); closeButton.current?.focus(); }, [load]);
   useEffect(() => {
@@ -133,10 +135,13 @@ export default function WhoopSync({ apiBase = '', onClose }) {
   });
   const keys = event => { if (event.key === 'Escape' && !busy) onClose(); };
 
+  if (noop) return <WhoopDashboard apiBase={apiBase} status={status} error={error} onClose={onClose} />;
+
   return <div className="batch-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
     <section className="batch-dialog whoop-dialog" role="dialog" aria-modal="true" aria-labelledby="whoop-title" onKeyDown={keys}>
       <header className="batch-header">
-        <div><h2 id="whoop-title">WHOOP 4.0</h2><p>Der Strap liefert Herzfrequenz, R-R-Abstände und Bewegung direkt an Training Plēnum, ohne WHOOP-App. Eine kleine Bridge auf deinem Mac hält die Bluetooth-Verbindung.</p></div>
+        <div><h2 id="whoop-title">{status ? 'WHOOP 4.0' : 'WHOOP'}</h2>
+          {status && <p>Der Strap liefert Herzfrequenz, R-R-Abstände und Bewegung direkt an Training Plēnum, ohne WHOOP-App. Eine kleine Bridge auf deinem Mac hält die Bluetooth-Verbindung.</p>}</div>
         <button ref={closeButton} type="button" className="batch-close" aria-label="Dialog schließen" onClick={onClose}><Icon name="close" size={16} /></button>
       </header>
       <div className="batch-content">

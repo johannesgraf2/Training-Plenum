@@ -225,10 +225,10 @@ export default function App() {
       const status = await api('/api/whoop');
       const stamp = status?.analytics?.latest ? status.analytics.computedAt || 'computed' : null;
       if (stamp === whoopStamp.current) return;
-      whoopStamp.current = stamp;
-      if (!stamp) { setWhoopDays({}); return; }
+      if (!stamp) { whoopStamp.current = null; setWhoopDays({}); return; }
       const first = new Date(); first.setDate(first.getDate() - 399);
       const data = await api(`/api/whoop/days?from=${localDate(first)}&to=${localDate(new Date())}`);
+      whoopStamp.current = data.snapshotAt || stamp;
       setWhoopDays(Object.fromEntries((data.days || []).map(day => [day.date, day])));
     } catch { /* recovery data is an extra, not a requirement */ }
   }, []);
@@ -616,7 +616,7 @@ export default function App() {
         onSynced={reloadActivities}
         onClose={imported => { setHub(null); loadGarmin(); if (imported) { setSelected(null); setPage('dashboard'); window.location.hash = ''; } }}
         onOpen={id => { setHub(null); loadGarmin(); openActivity({ id }); }} />}
-      {checkInOpen && today && <CheckInDialog apiBase={API} today={today} onClose={() => setCheckInOpen(false)} onSaved={setToday} onAdjust={adjustAfterCheckIn} />}
+      {checkInOpen && !showWhoop && today && <CheckInDialog apiBase={API} today={today} onClose={() => setCheckInOpen(false)} onSaved={setToday} onAdjust={adjustAfterCheckIn} />}
       {showWhoop && <WhoopSync apiBase={API} onClose={() => { setShowWhoop(false); loadWhoop(); }} />}
       {showEvents && <EventsDialog apiBase={API} onClose={() => setShowEvents(false)} onChanged={() => setEventsVersion(v => v + 1)} />}
       {showRemote && <RemoteAccess apiBase={API} ai={ai} onClose={() => setShowRemote(false)} />}
