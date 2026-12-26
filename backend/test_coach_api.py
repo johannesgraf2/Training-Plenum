@@ -950,10 +950,10 @@ class CoachAPITests(unittest.TestCase):
     def free_day(context):
         return DAYS[len(context.get('elapsedDays', []))]
 
-    def plan_settings(self, start=None, weeks=12, mode='afterReview'):
+    def plan_settings(self, start=None, weeks=12, mode='afterReview', **options):
         start = start or self.start
         body = {'startDate': start.isoformat(), 'endDate': (start - timedelta(days=start.weekday()) + timedelta(weeks=weeks, days=-1)).isoformat(),
-                'replanMode': mode}
+                'replanMode': mode, **options}
         self.assertEqual(self.client.put('/api/coach/plan/settings', json=body).status_code, 200)
 
     def run_job(self, response, expected=202):
@@ -1385,7 +1385,7 @@ class CoachAPITests(unittest.TestCase):
         self.planned()
         call = self.use_claude()
         self.assertEqual(self.client.put('/api/mcp/settings', json={'allowWrite': False, 'allowCoach': False}).status_code, 200)
-        for tool in ('create_training_plan', 'advance_training_plan', 'adapt_training_plan'):
+        for tool in ('create_training_plan', 'advance_training_plan', 'adapt_training_plan', 'plan_training_week'):
             args = {'confirm': True, **({'changes': ['availability']} if tool == 'adapt_training_plan' else {})}
             self.assertTrue(call(tool, args)[0])
         self.assertEqual(self.client.put('/api/mcp/settings', json={'allowWrite': False, 'allowCoach': True}).status_code, 200)
@@ -1399,6 +1399,162 @@ class CoachAPITests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/coach/overview').json['job']['id'], identity)
         self.client.post(f'/api/coach/plan/jobs/{identity}/stop', json={})
         self.backend.app.extensions['coach_jobs'][identity].join(20)
+
+    def weekly_fixture(self, offset=6, **settings):
+        plan = self.planned(**settings)
+        moment = datetime.combine(self.start + timedelta(days=offset), datetime.min.time()).replace(hour=20)
+        for module in ('coach_api', 'coach_review_api'):
+            clock = patch(module + '.datetime', wraps=datetime)
+            clock.start().now.side_effect = lambda tz=None: moment.replace(tzinfo=tz)
+            self.addCleanup(clock.stop)
+        self.addCleanup(lambda: (Path(self.temp.name) / 'coach-memory.md').unlink(missing_ok=True))
+        return plan, self.use_claude()
+
+    def weekly_assessment(self):
+        return {'summary': 'Ausführung noch offen.', 'keySessions': [],
+                'strategy': {'goalAssessment': 'Noch offen.', 'direction': 'halten', 'nextWeek': 'Locker fahren.',
+                             'nextBlock': 'Grundlage', 'followUp': 'Dauer der langen Ausfahrt vergleichen.'},
+                'observations': [{'finding': 'Regelmäßig montags geplant.', 'evidence': 'Kalender', 'confidence': 'hoch'}]}
+
+    def test_sunday_assignment_via_mcp_stages_following_week_and_horizon_together(self):
+        windows = [{'id': d, 'day': d, 'kind': 'available', 'allDay': False, 'from': '18:00', 'to': '20:00',
+                    'sports': {'ride': {'indoor': True, 'outdoor': True}},
+                    'group': {'sport': 'ride', 'intensity': 'easy', 'note': 'Verein'} if d == 'wed' else None} for d in DAYS]
+        self.client.put('/api/athlete-profile', json={'availability': {'windows': windows, 'maxWeeklyHours': 10}})
+        plan, call = self.weekly_fixture()
+        weeks = [iso_week(self.start + timedelta(weeks=i)) for i in range(4)]
+        original = self.client.get('/api/workouts').json
+        self.assertTrue(call('plan_training_week', {})[0])
+        self.assertTrue(call('plan_training_week', {'confirm': True, 'week': weeks[1]})[0])
+        failed, started = call('plan_training_week', {'confirm': True})
+        self.assertFalse(failed, started)
+        identity = started['job']['id']
+        planner, _ = self.planner()
+        for kind in ('review', 'check', 'week'):
+            failed, found = call('next_coach_request', {'jobId': identity, 'waitSeconds': 3})
+            self.assertFalse(failed, found)
+            self.assertEqual(found.get('kind'), kind, found)
+            ctx = found['context']
+            if kind == 'review':
+                self.assertEqual(ctx['followingWeek'], weeks[1])
+                self.assertTrue(ctx['recordingGaps'])
+                self.assertEqual(ctx['review']['counts']['unrecorded'], 2)
+                self.assertTrue(call('next_coach_request', {'jobId': 'other', 'waitSeconds': 0})[0])
+                answer = self.weekly_assessment()
+            elif kind == 'check':
+                self.assertEqual(ctx['week'], weeks[1])
+                self.assertIn('montags', ctx['coachMemory'])
+                self.assertEqual(ctx['weeklyReports'][self.week]['strategy']['followUp'],
+                                 self.weekly_assessment()['strategy']['followUp'])
+                old = ctx['currentPlan']['sessions'][0]['id']
+                answer = {'reason': 'Kürzerer Montag.', 'adjustment': {'week': weeks[1], 'targetHours': 2.5,
+                    'focus': 'Locker', 'hinweise': [], 'operations': [{'op': 'replace', 'sessionId': old,
+                                                                    'session': self.session(old, duration=30)}]}}
+            else:
+                self.assertEqual(ctx['week'], weeks[3])
+                self.assertEqual(ctx['fixedSessions'][0]['day'], 'wed')
+                self.assertEqual(ctx['blockHistory'][1]['sessions'][0]['durationMin'], 30)
+                answer = planner.generate(found['instructions'], ctx, found['answerSchema'])
+            self.assertFalse(call('answer_coach_request', {'requestId': found['requestId'], 'answer': answer})[0])
+        self.backend.app.extensions['coach_jobs'][identity].join(5)
+        result = call('next_coach_request', {'jobId': identity, 'waitSeconds': 0})[1]
+        self.assertEqual((result['status'], result['job']['status']), ('idle', 'done'), result)
+        self.assertEqual(self.client.get('/api/workouts').json, original)
+        view = self.client.get('/api/coach/overview').json
+        outcome = view['weeklyPlan']
+        self.assertEqual((outcome['checkedWeek'], outcome['newWeeks'], outcome['status']), (weeks[1], weeks[3:], 'pending'))
+        self.assertEqual(len(view['proposals']), 1)
+        proposal = view['proposals'][0]
+        self.assertFalse(proposal['stale'])
+        self.assertEqual(len(proposal['newGroupIds']), 1)
+        self.assertIsNone(proposal['weeks'][1]['before'])
+        self.assertIsNone(call('plan_training_week', {'confirm': True})[1]['job'])
+        self.assertEqual(call('get_coach_briefing')[1]['planning']['weeklyPlan'], outcome)
+        self.assertTrue(call('confirm_plan_change', {'confirm': True, 'proposalId': outcome['proposalId']})[0])
+        url = f"/api/coach/proposals/{outcome['proposalId']}/confirm"
+        self.assertEqual(self.client.post(url, json={'confirm': False}).status_code, 400)
+        self.assertEqual(self.client.get('/api/workouts').json, original)
+        for _ in range(2):
+            self.assertEqual(self.client.post(url, json={'confirm': True}).status_code, 200)
+        saved = self.client.get('/api/coach/plan').json
+        self.assertEqual(saved['weeks'][weeks[1]]['calculatedHours'], 2.5)
+        self.assertEqual(saved['weeks'][weeks[3]]['calculatedHours'], 3)
+        self.assertEqual(len(self.client.get('/api/workouts').json), len(original) + 2)
+        self.assertEqual(call('plan_training_week', {'confirm': True})[1]['weeklyPlan']['status'], 'confirmed')
+
+    def test_weekly_manual_mode_reuses_report_and_checks_even_a_normal_week_on_monday(self):
+        plan, call = self.weekly_fixture(mode='manual', offset=7)
+        session = plan['weeks'][self.week]['sessions'][0]
+        self.assertFalse(call('save_session_feedback', {'week': self.week, 'workoutId': session['id'], 'status': 'completed'})[0])
+        report = {**self.weekly_assessment(), 'week': self.week, 'revision': call('get_weekly_review')[1]['revision']}
+        self.assertFalse(call('save_weekly_review', report)[0])
+        provider = Mock()
+        provider.generate.return_value = {'reason': 'Die Woche passt.', 'adjustment': None}
+        with patch('coach_api.get_provider', return_value=provider):
+            job = self.run_job(self.client.post('/api/coach/plan/weekly', json={'week': self.week}))
+        self.assertEqual(job['status'], 'done', job)
+        self.assertEqual(provider.generate.call_count, 1)
+        self.assertTrue(provider.generate.call_args.args[1]['recordingGaps'])
+        self.assertEqual(job['result']['checkedWeek'], iso_week(self.start + timedelta(weeks=1)))
+        self.assertEqual(job['result']['newWeeks'], [])
+        self.assertIsNone(job['result']['proposalId'])
+        self.assertEqual(call('plan_training_week', {'confirm': True})[1]['weeklyPlan']['status'], 'unchanged')
+
+    def test_weekly_protects_locks_and_restarts_from_report_after_failure(self):
+        plan, call = self.weekly_fixture()
+        target = iso_week(self.start + timedelta(weeks=1))
+        locked = plan['weeks'][target]['sessions'][0]['id']
+        self.client.put('/api/workouts/' + locked + '/lock', json={'locked': True})
+        bad = {'reason': 'Auslassen', 'adjustment': {'week': target, 'focus': 'Frei', 'targetHours': 0, 'hinweise': [],
+               'operations': [{'op': 'remove', 'sessionId': locked, 'session': None}]}}
+        provider = Mock()
+        provider.generate.side_effect = [self.weekly_assessment(), bad, bad]
+        with patch('coach_api.get_provider', return_value=provider):
+            job = self.run_job(self.client.post('/api/coach/plan/weekly', json={}))
+        self.assertEqual(job['status'], 'failed', job)
+        self.assertIn('Gesperrte', job['error'])
+        self.assertEqual(self.client.get('/api/coach/overview').json['proposals'], [])
+        self.assertIsNotNone(call('get_weekly_review')[1]['report'])
+        provider, _ = self.planner()
+        generate = provider.generate.side_effect
+        provider.generate.side_effect = lambda i, c, s, **kw: (
+            {'reason': 'Passt', 'adjustment': None} if c['task'] == 'check' else generate(i, c, s))
+        with patch('coach_api.get_provider', return_value=provider):
+            job = self.run_job(self.client.post('/api/coach/plan/weekly', json={}))
+        self.assertEqual(job['status'], 'done', job)
+        self.assertEqual([args.args[1]['task'] for args in provider.generate.call_args_list], ['check', 'week'])
+        proposal = job['result']['proposalId']
+        self.client.put('/api/workouts/' + locked + '/lock', json={'locked': False})
+        self.assertEqual(self.client.post(f'/api/coach/proposals/{proposal}/confirm', json={'confirm': True}).status_code, 409)
+        self.assertEqual(self.client.post(f'/api/coach/proposals/{proposal}/discard', json={}).json['status'], 'discarded')
+        self.assertEqual(len(self.client.get('/api/coach/plan').json['weeks']), 3)
+
+    def test_weekly_rejects_late_answers_after_feedback_changes(self):
+        plan, call = self.weekly_fixture()
+        identity = call('plan_training_week', {'confirm': True})[1]['job']['id']
+        found = call('next_coach_request', {'jobId': identity})[1]
+        self.assertEqual(found['kind'], 'review')
+        session = plan['weeks'][self.week]['sessions'][0]
+        self.assertFalse(call('save_session_feedback', {'week': self.week, 'workoutId': session['id'], 'status': 'missed'})[0])
+        self.assertFalse(call('answer_coach_request', {'requestId': found['requestId'], 'answer': self.weekly_assessment()})[0])
+        self.backend.app.extensions['coach_jobs'][identity].join(5)
+        job = self.client.get('/api/coach/plan/weekly/' + identity).json['job']
+        self.assertEqual(job['status'], 'failed', job)
+        self.assertIsNone(call('get_weekly_review')[1]['report'])
+        self.assertEqual(self.client.get('/api/coach/overview').json['proposals'], [])
+
+    def test_weekly_new_week_is_staged_even_when_following_week_not_yet_planned(self):
+        self.weekly_fixture(horizonWeeks=1)
+        provider, _ = self.planner()
+        generate = provider.generate.side_effect
+        provider.generate.side_effect = lambda i, c, s, **kw: self.weekly_assessment() if c['task'] == 'review' else generate(i, c, s)
+        with patch('coach_api.get_provider', return_value=provider):
+            job = self.run_job(self.client.post('/api/coach/plan/weekly', json={}))
+        self.assertEqual(job['status'], 'done', job)
+        self.assertIsNone(job['result']['checkedWeek'])
+        self.assertEqual(job['result']['newWeeks'], [iso_week(self.start + timedelta(weeks=1))])
+        self.assertEqual(len(self.client.get('/api/coach/plan').json['weeks']), 1)
+        self.assertEqual(len(self.client.get('/api/coach/overview').json['proposals']), 1)
 
     def test_stopping_a_job_withdraws_the_request_from_claude(self):
         self.plan_settings()

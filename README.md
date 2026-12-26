@@ -194,8 +194,10 @@ Verbinde [Claude über MCP](CLAUDE-UND-TAILSCALE.md) und wähle unter **Claude &
 
 1. **Übersicht** zeigt den aktuellen Block, den Stand zum Wettkampfziel und offene Planänderungen. Prüfe Vorschläge und übernimm oder verwirf sie hier.
 2. **Trainingsplan** zeigt die Phasen, Wochenstunden und Einheiten. Zum Erstellen und Ergänzen des Plans schickst du den vorbereiteten Auftrag in Claude ab.
-3. **Wochenreview** vergleicht Soll und Ist. Korrigiere Zuordnungen und prüfe die Ausführung der Schlüsseleinheiten. Du kannst den Bericht direkt in Claude anfordern oder dort die Wochenaufgabe aus der Vorlage einrichten.
+3. **Wochenreview** vergleicht Soll und Ist. Unter **Wochenaufgabe in Claude einrichten** findest du die Vorlage für Sonntag um 20 Uhr. Aktualisiere damit eine bestehende Aufgabe oder lege sie in Claude an.
 4. **Gedächtnis** öffnet die lokale Datei `coach-memory.md`. Du kannst Erkenntnisse ergänzen oder korrigieren. Sichere die Datei zusammen mit der Trainingsdatenbank.
+
+Mit **Übersicht → Woche mit Claude planen** startest du denselben Ablauf einmalig. Sende den vorbereiteten Auftrag in Claude. Claude bewertet deine Zielentwicklung und prüft die direkt folgende Woche. Fällige weitere Wochen und Anpassungen bekommst du zusammen zur Freigabe. Erst **Übernehmen** schreibt die Einheiten in den Kalender.
 
 Originaldateien und GPS-Tracks bleiben lokal. Claude kann über den Connector Trainingsdaten, berechnete Werte, Feedback und das Gedächtnis lesen.
 

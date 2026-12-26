@@ -115,8 +115,9 @@ Der Connector gilt dann für claude.ai, die Desktop-App und das Handy. Verbunden
 
 1. Verbinde Claude wie in Abschnitt 2 und wähle **Coaching**. **Claude & Fernzugriff** zeigt die Berechtigung und den letzten Zugriff.
 2. Bereite den Plan unter **Coach → Übersicht** vor. Schicke den Auftrag über **Weiter zu Claude** in Claude ab. Claude erstellt den Plan über MCP. Plēnum prüft und speichert Phasen und neue Wochen direkt.
-3. Prüfe ab Sonntag unter **Coach → Wochenreview** die Zuordnungen und die Schlüsseleinheiten. Starte das Review über den vorbereiteten Auftrag oder den MCP-Prompt `weekly_review`. Für die wiederkehrende Auswertung kannst du die Vorlage für Sonntag um 20 Uhr (Europe/Berlin) in Claude einrichten. Kontrolliere den Aufgabenstatus dort.
-4. Prüfe vorgeschlagene Änderungen in der Übersicht oder im Trainingsplan. Die Wochenaufgabe speichert den Bericht und belegte Erkenntnisse in Plēnum und lässt Planänderungen zur Freigabe offen.
+3. Prüfe ab Sonntag unter **Coach → Wochenreview** die Zuordnungen. Für einen einzelnen Durchlauf wählst du **Übersicht → Woche mit Claude planen** und sendest den Auftrag in Claude. Für einen reinen Rückblick gibt es weiterhin den MCP-Prompt `weekly_review`.
+4. Für die automatische Auswertung wählst du **Wochenreview → Wochenaufgabe in Claude einrichten**. Übernimm die Vorlage in die bestehende Claude-Aufgabe oder lege sie dort einmalig an. Prüfe in Claude den Termin (Sonntag, 20 Uhr, Europe/Berlin) und die Connector-Berechtigung. Plēnum muss dann erreichbar sein.
+5. Claude speichert den Bericht und belegte Erkenntnisse, überprüft die direkt folgende Woche und ergänzt fällige Wochen im Entwurf. Prüfe die gemeinsame Vorschau unter **Übersicht** oder **Trainingsplan**. Die Freigabe dieses Vorschlags erfolgt ausschließlich in Plēnum.
 
 Du kannst Claude auch direkt bitten, eine Phase zu ändern. Mit der Berechtigung **Coaching** kannst du zum Beispiel Folgendes schreiben.
 
@@ -148,6 +149,7 @@ Claude kann den Vorschlag über MCP anlegen und nach deiner Freigabe übernehmen
 | `get_recovery` | WHOOP: Schlaf, HRV, Ruhepuls, Readiness, Strain |
 | `get_coach_briefing`, `get_training_plan`, `get_training_progress` | Ziel, Phasen, Kalenderregeln, Belastung und bisherige Strategien |
 | `get_weekly_review`, `compare_workout` | Wochenvergleich und Details der einzelnen Intervalle |
+| `plan_training_week` | Wochenbericht, Zielvergleich, Prüfung der Folgewoche und Vorschlag für die fälligen Wochen |
 | `get_coach_memory` | Lokales Markdown-Gedächtnis |
 | `save_session_feedback`, `save_weekly_review`, `save_coach_observation` | Feedback, Bericht und belegte Erkenntnisse |
 | `propose_plan_change`, `confirm_plan_change` | Planänderung prüfen und nach Freigabe übernehmen |

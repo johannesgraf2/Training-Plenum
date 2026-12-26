@@ -24,6 +24,7 @@ MAX_ERROR_LENGTH = 300
 COACH_PROMPT = ('Beantworte die offenen Anfragen des Coachs in Training Plēnum: Hol sie mit next_coach_request ab, '
                 'beantworte jede mit answer_coach_request und mach weiter, bis keine mehr offen ist.')
 TITLES = {'frame': 'Phasen des Plans festlegen', 'week': 'Eine Woche ausarbeiten', 'advance': 'Die nächste Woche ausarbeiten',
+          'review': 'Training und Zielstand auswerten', 'check': 'Die kommende Woche überprüfen',
           'adapt': 'Den Plan an geänderte Einstellungen anpassen', 'chat': 'Eine Nachricht im Coach-Chat beantworten',
           'patch': 'Eine Woche anpassen', 'block': 'Einen Trainingsblock vorschlagen', 'season': 'Einen Saisonplan vorschlagen',
           'volume': 'Wochenstunden empfehlen'}
@@ -120,13 +121,14 @@ class ClaudeBridge:
     def _open(request):
         return not (request.answered or request.cancelled)
 
-    def next(self, wait_seconds=0):
+    def next(self, wait_seconds=0, owner=None):
         """The oldest open request, or None after wait_seconds. A request already taken is handed out again when there is
         no other: the chat that took it may have been closed."""
         deadline = time.monotonic() + wait_seconds
         with self._changed:
             while True:
-                waiting = sorted((r for r in self._requests.values() if self._open(r)), key=lambda r: r.taken)
+                waiting = sorted((r for r in self._requests.values() if self._open(r) and (owner is None or r.owner == owner)),
+                                 key=lambda r: r.taken)
                 if waiting:
                     request = waiting[0]
                     if not request.taken:

@@ -45,13 +45,14 @@ export default function CoachOverview({ overview, plan, onPlan, onReview, onRefr
         {latest.stale && <p className="coach-muted">Die Trainingsdaten haben sich seit diesem Bericht geändert.</p>}
         <p>{latest.summary}</p>
         <p className="coach-strategy"><strong>Ausblick · {latest.strategy.direction}</strong><br />{latest.strategy.nextWeek}</p>
+        {!latest.stale && latest.strategy.followUp && <p><strong>Beim nächsten Review prüfen</strong> · {latest.strategy.followUp}</p>}
         <button onClick={() => onReview(latest.week)}>Zum Bericht</button>
       </> : <p className="coach-muted">Nach deinem ersten Wochenreview findest du hier das Fazit und die Strategie für die nächste Woche.</p>}
     </section>
     <section className="coach-card coach-review-date" aria-label="Nächstes Wochenreview">
       <span className="coach-eyebrow">Nächstes Wochenreview</span>
       <h2>Sonntag, {dateLabel(nextReviewDate, true)}</h2>
-      <p className="coach-muted">Vorschlag für die Claude-Aufgabe · 20 Uhr, Berlin. Die Ausführung richtest du in Claude ein.</p>
+      <p className="coach-muted">Vorschlag für die Claude-Aufgabe · 20 Uhr, Berlin. Die Vorlage für die automatische Wochenplanung findest du im Wochenreview.</p>
       {reviewOpen && <p><strong>{reviewWeek} ist noch offen.</strong></p>}
       <div className="coach-actions"><button className={reviewOpen ? 'coach-primary' : ''} onClick={() => onReview(reviewWeek)}>
         {reviewOpen ? 'Woche prüfen' : 'Zum Wochenreview'}</button>

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ClaudePrompt } from './ClaudePrompt';
 import { WeekReview } from './CoachPlan';
+import { weeklyTask } from './WeeklyPlanning';
 import './WeeklyReview.css';
 
 const STATUS = { matched: 'Passende Aufzeichnung', completed: 'Erledigt', missed: 'Ausgelassen', replaced: 'Ersetzt',
@@ -120,16 +121,7 @@ export function Notebook({ request, onDirty }) {
   </section>;
 }
 
-const WEEKLY_TASK = 'Erstelle eine wiederkehrende Aufgabe für Sonntag um 20 Uhr (Europe/Berlin). ' +
-  'Rufe in Training Plēnum über MCP get_weekly_review auf. Überspringe die Woche bei einem aktuellen Bericht. ' +
-  'Lies get_training_plan, get_training_progress und get_coach_memory. Vergleiche ursprünglichen Plan, Änderungen und tatsächliches Training. ' +
-  'Lass unsichere Zuordnungen offen. Prüfe jede Schlüsseleinheit, besonders VO₂max und Schwelle, nach Wiederholungen, Dauer, Zielbereich, Verlauf und Datenqualität. ' +
-  'Bewerte für das nächste Event mit raceAssessment den Stand relativ zur Phase und zum Renntag, die belegte Lücke und einen messbaren nächsten Test. Bei fehlenden Daten bleibt der Stand offen. ' +
-  'Begründe die Strategie für nächste Woche und nächsten Block. Speichere Bericht und belegte Erkenntnisse mit Kategorie nur in Plēnum über save_weekly_review. ' +
-  'Prüfe für jeden Block Rhythmus, Erholung, Wochenstunden, Schwerpunkt und Intervallformen. Nutze für Einheiten propose_plan_change und für die Periodisierung get_training_phases und propose_phase_change. ' +
-  'Bestätige nichts und ändere den Kalender nicht.';
-
-export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onChanged, onOverview, onSettings, connected }) {
+export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onChanged, onOverview, onSettings, connected, planningWeek, onPlanWeek }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState(false);
@@ -150,7 +142,7 @@ export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onC
         }
       }).catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [week, refresh, request, watch]);
+  }, [week, refresh, request, watch, plan?.revision]);
   useEffect(() => {
     window.addEventListener('focus', reload);
     const timer = watch && setInterval(reload, 10000);
@@ -172,9 +164,11 @@ export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onC
   return <div className="weekly-review">
     <details className="coach-card review-task">
       <summary>Wochenaufgabe in Claude einrichten</summary>
-      <p>Vorschlag für eine wiederkehrende Aufgabe am Sonntag um 20 Uhr (Europe/Berlin).
-        Kopiere den Auftrag in Claude und prüfe dort Zeitplan und Connector. Plēnum kann den Aufgabenstatus nicht abfragen.</p>
-      {connected ? <ClaudePrompt prompt={WEEKLY_TASK} /> : <button onClick={onSettings}>Claude verbinden</button>}
+      <p>Sonntag um 20 Uhr (Europe/Berlin) bewertet Claude deine Woche, prüft die Folgewoche und schlägt fällige neue Wochen vor.
+        Du gibst den Kalender in Plēnum frei.</p>
+      <p>Kopiere den Auftrag in Claude oder aktualisiere dort deine bestehende Aufgabe. Prüfe Zeitplan und Connector in Claude.
+        Plēnum kann den Aufgabenstatus nicht abfragen.</p>
+      {connected ? <ClaudePrompt prompt={weeklyTask} /> : <button onClick={onSettings}>Claude verbinden</button>}
     </details>
       {error && <div role="alert" className="coach-message error">{error}<button onClick={reload}>Erneut versuchen</button></div>}
       {!data && !error && <p role="status">Trainings werden ausgewertet …</p>}
@@ -214,11 +208,16 @@ export default function WeeklyReview({ request, apiBase, week, plan, onWeek, onC
             </div>}
             <div className="review-grid"><div><h3>Nächste Woche · {strategy.direction}</h3><p>{strategy.nextWeek}</p></div>
               <div><h3>Nächster Block</h3><p>{strategy.nextBlock}</p></div></div>
+            {strategy.followUp && <p><strong>Beim nächsten Review prüfen</strong> · {strategy.followUp}</p>}
             {plan?.frame?.status === 'active' && <button onClick={onOverview}>Zur Übersicht und Planfreigabe</button>}
           </>}
+          {!data.partial && connected && onPlanWeek && data.week === planningWeek && <div className="coach-actions">
+            <button type="button" className="coach-primary" onClick={onPlanWeek}>Woche mit Claude planen</button>
+            <span className="coach-muted">Mit Prüfung der Folgewoche und gemeinsamer Freigabe</span>
+          </div>}
           {data.partial ? <p>Ab Sonntag kannst du den Wochenbericht abschließen. Du kannst schon jetzt Einheiten zuordnen.</p>
             : !connected ? <p>Wähle unter „Claude & Fernzugriff“ die Berechtigung „Coaching“. <button onClick={onSettings}>Claude verbinden</button></p>
-            : <details className="review-start" open={!report || data.stale}><summary>{report ? 'Review wiederholen' : 'Review in Claude starten'}</summary>
+            : <details className="review-start" open={(!report || data.stale) && !(onPlanWeek && data.week === planningWeek)}><summary>{report ? 'Review wiederholen' : 'Nur Wochenreview in Claude starten'}</summary>
               <p>Prüfe zuerst die offenen Einheiten. Schicke dann den Auftrag in Claude mit aktiviertem Training-Plēnum-Connector ab. Kalenderänderungen gibst du separat frei.</p>
               <ClaudePrompt prompt={data.prompt} onStart={() => setWatch(data.revision)} />
               {watch && <p role="status">Automatische Aktualisierung aktiv. <button onClick={() => setWatch(false)}>Aktualisierung pausieren</button></p>}
