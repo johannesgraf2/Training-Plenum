@@ -32,6 +32,7 @@ REPORT = obj({'week': WEEK, 'revision': NONEMPTY(32), 'summary': NONEMPTY(1200),
                                'nextWeek': NONEMPTY(900), 'nextBlock': NONEMPTY(900)}),
               'observations': {'type': 'array', 'maxItems': 5, 'items': OBSERVATION}})
 # Optional, so older Claude tasks and reports are still valid.
+REPORT['properties']['strategy']['properties']['followUp'] = NONEMPTY(400)
 REPORT['properties']['raceAssessment'] = obj({
     'eventId': NONEMPTY(100), 'status': {'enum': ['voraus', 'im Soll', 'Rückstand', 'offen']},
     'gap': NONEMPTY(500), 'nextTest': NONEMPTY(400)})
@@ -173,7 +174,14 @@ def register_reviews(app, db, Activity, user_id, zone, current_plan, save_plan, 
 
     @app.put('/api/coach/weekly-review')
     def save_report():
-        data = validate(request.get_json(silent=True), REPORT)
+        data = request.get_json(silent=True)
+        report = store_report(data)
+        return jsonify(week=data['week'], saved=True, strategy=report['strategy'],
+                       next='Einheiten über propose_plan_change oder Phasen über propose_phase_change separat zur Freigabe vorlegen.')
+
+    def store_report(data):
+        """Manual reviews and weekly jobs share revision, evidence and memory checks."""
+        validate(data, REPORT)
         week = data['week']
         with LOCK:
             plan = current_plan()
@@ -201,8 +209,7 @@ def register_reviews(app, db, Activity, user_id, zone, current_plan, save_plan, 
             db.session.flush()
             append_observations(db, week, data['observations'])
             db.session.commit()
-        return jsonify(week=week, saved=True, strategy=report['strategy'],
-                       next='Einheiten über propose_plan_change oder Phasen über propose_phase_change separat zur Freigabe vorlegen.')
+        return report
 
     @app.route('/api/coach/memory', methods=['GET', 'PUT'])
     def memory():
@@ -218,4 +225,4 @@ def register_reviews(app, db, Activity, user_id, zone, current_plan, save_plan, 
             raise CoachError('Die Beobachtung liegt in der Zukunft.')
         return jsonify(saved=True, revision=append_observations(db, data['week'], [data])['revision'])
 
-    return week_data
+    return week_data, store_report

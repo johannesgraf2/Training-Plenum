@@ -14,7 +14,7 @@ const hoursOf = week => week?.calculatedHours ?? week?.targetHours;
 
 // What a week change does, as short lines; replanning suggestions do not include a server-side comparison.
 export function weekChanges(before = { sessions: [] }, after = { sessions: [] }) {
-  const old = Object.fromEntries((before.sessions || []).map(s => [s.id, s]));
+  const old = Object.fromEntries((before?.sessions || []).map(s => [s.id, s]));
   const lines = [];
   for (const session of after.sessions || []) {
     const previous = old[session.id];
@@ -24,11 +24,13 @@ export function weekChanges(before = { sessions: [] }, after = { sessions: [] })
       lines.push(`${DAY_NAMES[session.day]} ${sessionName(previous)} ${Math.round(sessionMinutes(previous) || 0)} min → ${sessionName(session) === sessionName(previous) ? '' : `${sessionName(session)} `}${Math.round(sessionMinutes(session) || 0)} min`);
   }
   const kept = new Set((after.sessions || []).map(s => s.id));
-  return [...lines, ...(before.sessions || []).filter(s => !kept.has(s.id)).map(s => `${DAY_NAMES[s.day]} ${sessionName(s)} entfällt`)];
+  return [...lines, ...(before?.sessions || []).filter(s => !kept.has(s.id)).map(s => `${DAY_NAMES[s.day]} ${sessionName(s)} entfällt`)];
 }
 
-function DayList({ week }) {
-  const sessions = [...(week?.sessions || [])].sort((a, b) => (a.rendered?.date || '').localeCompare(b.rendered?.date || ''));
+function DayList({ week, newGroupIds = [] }) {
+  const fixed = (week?.fixedSessions || []).map(s => ({ ...s, name: newGroupIds.includes(s.id) ? 'Gruppentraining · neu' : 'Fester Termin' }));
+  const sessions = [...(week?.sessions || []), ...fixed].sort((a, b) =>
+    (a.rendered?.date || a.date || '').localeCompare(b.rendered?.date || b.date || ''));
   if (!sessions.length) return <p className="coach-muted">Keine Einheiten.</p>;
   return <ul className="chat-days">{sessions.map(s => <li key={s.id}><strong>{DAY_NAMES[s.day]}</strong> {sessionName(s)} · {hm(sessionMinutes(s))}</li>)}</ul>;
 }
@@ -87,10 +89,15 @@ export function ChangeCard({ change, busy, onConfirm, onDiscard }) {
     <strong className="chat-change-title">{change.summary || 'Änderung prüfen'}</strong>
     {change.kind === 'phases' && <PhaseComparison change={change} />}
     {weeks.map(item => {
+      if (item.before === null && item.after) return <div key={item.week} className="chat-change-week">
+        <span className="coach-eyebrow">{weekLabel(item.week)} · Neu · {fmt(hoursOf(item.after))} h</span>
+        <p>{item.after.focus}</p><DayList week={item.after} newGroupIds={change.newGroupIds} />
+      </div>;
       const lines = item.lines || weekChanges(item.before, item.after);
       return <div key={item.week} className="chat-change-week">
         <span className="coach-eyebrow">{weekLabel(item.week)} · {fmt(hoursOf(item.before))} h → {fmt(hoursOf(item.after))} h</span>
-        {lines.length > 0 ? <ul>{lines.map(line => <li key={line}>{line}</li>)}</ul> : <p className="coach-muted">Nur Zielstunden und Fokus ändern sich.</p>}
+        {item.after?.focus && item.before?.focus !== item.after.focus && <p>Neuer Fokus · {item.after.focus}</p>}
+        {lines.length > 0 ? <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul> : <p className="coach-muted">Nur Zielstunden und Fokus ändern sich.</p>}
         <details className="chat-compare"><summary>Vorher / Nachher</summary><div className="chat-compare-grid">
           <div><small>Vorher</small><DayList week={item.before} /></div><div><small>Nachher</small><DayList week={item.after} /></div></div></details>
       </div>;

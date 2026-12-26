@@ -5,6 +5,7 @@ import { ChangeCard } from './PlanChange';
 import { request as send } from './request';
 import { localDate } from './workoutModel';
 import WeeklyReview, { Notebook } from './WeeklyReview';
+import { WeeklyPlanning, WeeklyProgress, weeklyPrompt } from './WeeklyPlanning';
 import CoachOnboarding from './CoachOnboarding.jsx';
 import CoachPlan, { JobProgress } from './CoachPlan';
 import CoachSettings, { SECTIONS } from './CoachSettings';
@@ -108,7 +109,7 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
       const newJob = overview.job && overview.job.id !== prev?.job?.id;
       const proposed = overview.proposals.some(p => !prev?.proposals.some(old => old.proposalId === p.proposalId));
       // Do not surface historical failures from the previous provider on every visit.
-      if (overview.job?.status === 'failed' && (overview.job.kind === 'create' || (prev && (newJob || prev.job?.status === 'running')))) {
+      if (overview.job?.status === 'failed' && (['create', 'weekly'].includes(overview.job.kind) || (prev && (newJob || prev.job?.status === 'running')))) {
         setFailedJob(overview.job.id);
       }
       if (prev && (newJob || proposed)) { setWatchRevision(null); setPrompt(''); }
@@ -168,6 +169,10 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
     if (key === 'review') setReviewWeek(null);
   }
   function openReview(week) { setTab('review'); setReviewWeek(week); }
+  function planWeek() {
+    setTab('overview');
+    setPrompt(weeklyPrompt(overview.reviewWeek));
+  }
   const shownTab = useRef(tabVersion);
   useEffect(() => {
     if (shownTab.current === tabVersion) return;
@@ -232,7 +237,8 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
     run('Planung wird gestoppt …', async () => {
       await request('/api/coach/plan/jobs/' + encodeURIComponent(job.id) + '/stop', 'POST', {});
       await refresh(true);
-      setNotice('Planung gestoppt. Bereits geplante Wochen bleiben erhalten.');
+      setNotice(job.kind === 'weekly' ? 'Wochenplanung gestoppt. Ein gespeicherter Bericht bleibt erhalten.'
+        : 'Planung gestoppt. Bereits geplante Wochen bleiben erhalten.');
     });
   }
   function reset(restart) {
@@ -256,6 +262,9 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
   }
 
   const planning = tab === 'overview' || tab === 'plan';
+  const weekly = planActive && !!plan.weeks?.[overview.reviewWeek];
+  const canPlanWeek = weekly && !running && !overview.proposals.length &&
+    (overview.reviewOpen || !overview.weeklyPlan || ['expired', 'discarded'].includes(overview.weeklyPlan.status));
   return <div className="ai-coach">
     <div className="coach-heading">
       <nav className="coach-tabs" aria-label="Coach Bereiche">{TABS.map(([key, label]) =>
@@ -271,7 +280,8 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
     {notice && <div role="status" className="coach-message success">{notice}</div>}
     {busy && <div role="status" className="coach-message">{busy}</div>}
     {!data && !error && <p role="status" className="coach-muted">Trainingsplan wird geladen …</p>}
-    {running && <JobProgress job={job} stopping={!!busy} onStop={stopJob} />}
+    {running && (job.kind === 'weekly' ? <WeeklyProgress job={job} stopping={!!busy} onStop={stopJob} />
+      : <JobProgress job={job} stopping={!!busy} onStop={stopJob} />)}
     {data && <>
       {planning && job?.status === 'stopped' && job.kind === 'create' && !prompt && <div className="coach-message">
         <span>Die Erstellung wurde angehalten. Gespeicherte Wochen bleiben erhalten.</span>
@@ -286,12 +296,14 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
           <ClaudePrompt prompt={prompt} onStart={() => setWatchRevision(plan.revision)} />
         </> : <p>Gib unter „Claude & Fernzugriff“ das Coaching frei. <button onClick={onOpenRemote}>Claude verbinden</button></p>}
       </section>}
+      {tab === 'overview' && weekly && !prompt && !running && <WeeklyPlanning overview={overview}
+        manual={plan.settings?.replanMode === 'manual'} onStart={planWeek} onReview={openReview} />}
       {planning && overview.proposals.length > 0 && <section className="coach-card coach-proposals" aria-label="Offene Planänderungen">
         <h2>Offene Planänderungen · {overview.proposals.length}</h2>
         {overview.proposals.map(change => <ChangeCard key={change.proposalId} change={change} busy={!!busy || running}
           onConfirm={() => decide(change, 'confirm')} onDiscard={() => decide(change, 'discard')} />)}
       </section>}
-      {planning && overview.dueWeek && !running && <div className="coach-message"><span>{overview.dueWeek} ist zur Planung bereit.</span>
+      {planning && overview.dueWeek && !running && !prompt && !(tab === 'overview' && canPlanWeek) && <div className="coach-message"><span>{overview.dueWeek} ist zur Planung bereit.</span>
         <button onClick={() => advance('auto')}>Mit Claude weiterplanen</button></div>}
       {tab === 'overview' && <>
         {!planActive && !running && !prompt && <OnboardingStart profile={profile} onStart={() => setOnboarding(true)} />}
@@ -299,6 +311,7 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
           onEditEvent={id => setView({ tab: 'settings', section: 'events', eventId: id })} />
       </>}
       {tab === 'review' && <WeeklyReview request={request} apiBase={apiBase} week={reviewWeek} plan={plan} onWeek={setReviewWeek}
+        onPlanWeek={canPlanWeek ? planWeek : null} planningWeek={overview.reviewWeek}
         onChanged={() => refresh()} onOverview={() => setTab('overview')} onSettings={onOpenRemote} connected={connection.configured} />}
       {(tab === 'memory' || draftOpen) && <div hidden={tab !== 'memory'}>
         <Notebook request={request} onDirty={setDraftOpen} />

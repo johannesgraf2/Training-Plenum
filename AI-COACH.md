@@ -227,12 +227,12 @@ Ablauf aus [`docs/coach-umsetzung.md`](docs/coach-umsetzung.md) (M2, Backend). D
 - **Planstart unter der Woche:** Die erste Planwoche ist die Kalenderwoche des Starts; Tage davor bleiben frei.
 - **Gruppentraining:** Zeitfenster mit `group` werden beim Ausarbeiten einer Woche als feste, gesperrte Kalender-Workouts „Gruppentraining“ eingetragen (Dauer des Fensters, Intensität und Notiz im Hinweis) und zählen zu den Stunden. Sie entfallen an Eventtagen und wenn eine Ausnahme weniger Zeit lässt. Kalender-Workouts gibt es dafür nur für Rad, Laufen und Schwimmen.
 - **Wochenfeedback** (`PUT /api/coach/weeks/<week>/review`) speichert Anstrengung, Gründe, Notiz und ausgelassene Einheiten. Erst ein aktueller Bericht mit Strategie gibt im Modus `afterReview` die weitere Planung frei. Offene Änderungsvorschläge im Chat pausieren die automatische Weiterplanung bis zur Entscheidung oder zum Ablauf nach 24 Stunden.
-- **Nachplanen** (`POST /api/coach/plan/advance`, `{"trigger":"auto"|"manual"}`): arbeitet die fälligen vorgemerkten Wochen nacheinander aus, damit wieder so viele Wochen fertig sind, wie `horizonWeeks` vorgibt (Standard 3, ohne Obergrenze), und übernimmt sie direkt; nur die erste reagiert auf den Rückblick. `auto` plant nur, wenn es laut Modus fällig ist: `afterReview` nach dem Wochenbericht; `sunday` ab Sonntag 18:00; `manual` nie automatisch. Einen Server-Scheduler gibt es nicht, der Client ruft `auto` beim Öffnen auf. `GET /api/coach/plan/advance` sagt, ob eine Woche fällig ist (`week`) und welche ein Knopfdruck planen würde (`nextManualWeek`). Rückblick und Check-ins gehen als Kontext mit. War die Woche stark abweichend (krank, verletzt oder weniger als 60 % der geplanten Stunden), entsteht zusätzlich ein Vorschlag `kind: "weeks"` für die schon ausgearbeiteten Wochen danach; er wird wie andere Vorschläge bestätigt oder verworfen.
+- **Nachplanen** (`POST /api/coach/plan/advance`, `{"trigger":"auto"|"manual"}`): arbeitet die fälligen vorgemerkten Wochen nacheinander aus, damit wieder so viele Wochen fertig sind, wie `horizonWeeks` vorgibt (Standard 3, ohne Obergrenze), und übernimmt sie direkt; nur die erste reagiert auf den Rückblick. `auto` plant nur, wenn es laut Modus fällig ist: `afterReview` nach dem Wochenbericht; `sunday` ab Sonntag 18:00; `manual` nie automatisch. Beim Öffnen zeigt Plēnum nur die Fälligkeit. Als Auslöser dient ein Auftrag in Claude. `GET /api/coach/plan/advance` sagt, ob eine Woche fällig ist (`week`) und welche ein Knopfdruck planen würde (`nextManualWeek`). Rückblick und Check-ins gehen als Kontext mit. Bei gemeldeter Krankheit oder Verletzung oder weniger als 60 % des Solls bei vollständigen Aufzeichnungen kann ein zusätzlicher Vorschlag entstehen. Er betrifft die schon ausgearbeiteten Wochen und wird separat bestätigt oder verworfen.
 - **Plan beenden** (`POST /api/coach/plan/reset`): Spätere Wochen und ab heute geplante Einheiten (gesperrte Coach-Einheiten bleiben) werden mit ihren Kalender-Workouts entfernt, die laufende Phase endet am Sonntag dieser Woche, spätere Phasen entfallen, `plan.frame.status` wird `ended`. Vergangenes bleibt erhalten.
 
 ## Planung mit Claude
 
-Das Öffnen des Coachs lädt nur den Stand. Bei einer fälligen Woche erscheint **Mit Claude weiterplanen**. Die MCP-Werkzeuge `create_training_plan`, `advance_training_plan` und `adapt_training_plan` setzen Coaching und einen ausdrücklichen Auftrag mit `confirm=true` voraus. Bei `trigger=auto` gelten die eingestellte Fälligkeit, das Review und offene Planvorschläge. Im manuellen Modus wählst du **Nächste Woche planen**.
+Das Öffnen des Coachs lädt nur den Stand. Im Trainingsplan ergänzt **Mit Claude weiterplanen** fällige Wochen direkt. Die kombinierte Wochenplanung in der Übersicht legt sie zur Freigabe vor. Die MCP-Werkzeuge `create_training_plan`, `advance_training_plan` und `adapt_training_plan` setzen Coaching und einen ausdrücklichen Auftrag mit `confirm=true` voraus. Bei `trigger=auto` gelten die eingestellte Fälligkeit, das Review und offene Planvorschläge. Im manuellen Modus wählst du **Nächste Woche planen**.
 
 Wähle im Trainingsplan eine Woche oder eine Einheit, um den Auftrag zum Verschieben oder Tauschen vorzubereiten. Claude erhält den Bezug über die Woche und gegebenenfalls die Einheiten-ID. Training Plēnum prüft Vorschläge serverseitig. Offene Änderungen sind 24 Stunden sichtbar. Bei veränderten Ausgangsdaten bitte erneut prüfen lassen.
 
@@ -248,7 +248,17 @@ Prüfe die bisherigen und die vorgeschlagenen Phasen sowie etwaige Änderungen a
 
 ## Wochenreview mit Claude
 
-Sonntags ist die laufende Woche vorausgewählt, sonst die Vorwoche. Unter **Wochenaufgabe in Claude einrichten** findest du eine Vorlage für Sonntag um 20 Uhr in Europe/Berlin. Lege die Aufgabe in Claude an und prüfe dort die Berechtigungen. Die App hat keinen Zugriff auf den Aufgabenstatus. Die Vorlage lässt unklare Zuordnungen offen und führt keine Kalenderänderungen aus.
+Sonntags ist die laufende Woche vorausgewählt, sonst die Vorwoche. **Übersicht → Woche mit Claude planen** bereitet einen einmaligen Auftrag für diese Woche vor. Sende ihn in Claude. Für Sonntag um 20 Uhr in Europe/Berlin kannst du in **Wochenreview → Wochenaufgabe in Claude einrichten** die Vorlage kopieren. Aktualisiere damit deine bestehende Aufgabe oder lege sie neu in Claude an. Die App kennt den Zeitplan in Claude nicht.
+
+### Wochenplanung mit gemeinsamer Freigabe
+
+1. Claude startet `plan_training_week` mit `confirm=true`. Der einmalige Auftrag nennt die Review-Woche. Die wiederkehrende Aufgabe lässt `week` weg. Eine noch offene Planänderung musst du zuerst entscheiden.
+2. Claude bearbeitet nur diesen Auftrag mit `next_coach_request(jobId=…)` und `answer_coach_request`. Bei `processing` folgt ein weiterer Abruf. Bei `idle` enthält `job` das Ergebnis oder die Fehlermeldung. Die Übersicht zeigt die laufenden Schritte. Bei unterbrochenem Chat findest du dort einen Auftrag zum Fortsetzen.
+3. Plēnum speichert den Bericht, das nächste Prüfkriterium (`strategy.followUp`) und belegte Erkenntnisse. Ein aktueller Bericht wird wiederverwendet. Unklare Ausführungen bleiben offen. Claude prüft die unmittelbar folgende ausgearbeitete Woche auch dann, wenn der Umfang im Soll lag.
+4. Claude arbeitet fällige Wochen im Entwurf aus. Im manuellen Modus bleibt die Ergänzung ein separater Auftrag. Bei drei bereits geplanten Wochen kann die zweite Woche eine Anpassung erhalten und die vierte neu dazukommen.
+5. Plēnum zeigt Änderungen und neue Einheiten samt Gruppentraining in **einem** Vorschlag. Nur **Übernehmen** in Plēnum schreibt sie gemeinsam in den Kalender. **Verwerfen** lässt Bericht und Kalender bestehen. Nach 24 Stunden oder geänderten Ausgangsdaten ist eine neue Prüfung nötig. Ein wiederholter Auftrag erzeugt keinen zweiten offenen Vorschlag.
+
+### Einzelner Rückblick und gezielte Änderungen
 
 1. Unter **Wochenreview** die Zuordnung prüfen. Ein passender Tag, dieselbe Sportart und eine ähnliche Dauer ergeben einen automatischen Treffer, falls die Zuordnung eindeutig ist. Du kannst andere Tage derselben Woche zuordnen, einen Ersatz wählen oder die Ausführung ohne Aufzeichnung bestätigen. Fehlende Daten bleiben offen.
 2. Training Plēnum erhält bei neuen Coach-Wochen die erste Fassung der Einheiten. Für Altpläne zählt der älteste noch gespeicherte Stand. Bei reinen Kalendereinträgen entsteht der Ausgangsstand beim ersten Speichern von Feedback oder Bericht. Die aufgezeichnete Dauer umfasst auch freie Aktivitäten.
@@ -279,6 +289,8 @@ Alle schreibenden JSON-Anfragen verwenden `Content-Type: application/json`. Die 
 | PUT | `/api/coach/injuries/<id>` | `{"status":"healed"}` markiert eine Beschwerde als ausgeheilt. |
 | GET | `/api/coach/connection` | Lokaler Status der Claude-Verbindung und Coaching-Berechtigung |
 | GET / PUT | `/api/coach/weekly-review` | Wochenvergleich abrufen und Bericht mit aktueller Revision speichern |
+| POST | `/api/coach/plan/weekly` | Wochenauftrag starten. Optional die aktuelle Review-Woche als `week` angeben. Liefert den Job oder das vorhandene Ergebnis `weeklyPlan`. |
+| GET | `/api/coach/plan/jobs/<job>` | Fortschritt und Ergebnis eines Planungsauftrags |
 | PUT | `/api/coach/session-feedback` | Status, Aktivität, Anstrengung und Notiz einer Einheit |
 | GET / PUT | `/api/coach/memory` | Markdown mit Versionsprüfung lesen und bearbeiten |
 | POST | `/api/coach/observations` | Einzelne Erkenntnis mit Beleg und Sicherheit ergänzen |

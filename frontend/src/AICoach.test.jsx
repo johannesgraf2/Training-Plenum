@@ -396,6 +396,62 @@ test('a workout changed in the editor or calendar shows up in the plan', async (
   expect(loads()).toBe(first + 1);
 });
 
+test('one weekly assignment tracks Claude, previews changes and new sessions, and waits for approval', async () => {
+  const week = '2026-W38';
+  server.plan = { ...activePlan, weeks: { [week]: { sessions: [] } } };
+  server.overview.reviewOpen = true;
+  await render({ initialTab: 'overview' });
+  await click(button('Woche mit Claude planen'));
+  const prompt = container.querySelector('.coach-handoff q').textContent;
+  expect(prompt).toContain('plan_training_week (confirm=true, week="2026-W38")');
+  expect(prompt).toContain('Bestätige nichts');
+  expect(prompt).not.toContain('advance_training_plan');
+  await act(async () => Simulate.click(container.querySelector('.claude-prompt a')));
+  const steps = [{ id: 'review', label: 'Training und Zielstand auswerten', status: 'done' },
+    { id: 'check', label: '2026-W39 überprüfen', status: 'running' }];
+  const job = { kind: 'weekly', id: 'wi-1', status: 'running', steps, claude: { status: 'waiting' } };
+  server.overview.job = job;
+  await tick(10000);
+  expect(container.querySelector('.coach-handoff')).toBeNull();
+  expect(container.querySelector('.weekly-progress').textContent).toContain('Wartet auf Claude');
+  expect(container.querySelector('.weekly-progress q').textContent).toContain('wi-1');
+  expect(button('Stoppen')).toBeTruthy();
+  const summary = { reviewWeek: week, checkedWeek: '2026-W39', changedWeeks: [], newWeeks: ['2026-W41'],
+    status: 'pending', reason: 'Gleicher Umfang passt.', proposalId: 'w1' };
+  server.overview.reviewOpen = false;
+  server.overview.weeklyPlan = summary;
+  server.overview.job = { ...job, status: 'done' };
+  server.overview.proposals = [{ proposalId: 'w1', summary: 'Wochenplanung', status: 'pending', newGroupIds: ['g1'],
+    weeks: [{ week: '2026-W41', before: null, after: { focus: 'Grundlage', calculatedHours: 3, sessions: [
+      { id: 's1', day: 'tue', rendered: { name: 'Rolle', durationMin: 60 } }],
+      fixedSessions: [{ id: 'g1', day: 'wed', durationMin: 120 }] } }] }];
+  responses['GET /api/coach/plan/weekly/wi-1'] = ok({ job: server.overview.job });
+  await tick(3500);
+  expect(container.querySelector('.weekly-planning').textContent).toContain('Gleicher Umfang passt.');
+  expect(container.querySelector('.coach-proposals').textContent).toContain('KW 41 · Neu · 3 h');
+  expect(container.querySelector('.coach-proposals').textContent).toContain('Gruppentraining · neu');
+  expect(button('Woche mit Claude planen')).toBeUndefined();
+  expect(requests.every(r => r.method === 'GET')).toBe(true);
+  responses['POST /api/coach/proposals/w1/confirm'] = () => {
+    server.overview.proposals = [];
+    server.overview.weeklyPlan = { ...summary, status: 'confirmed' };
+    return ok({})();
+  };
+  await click(button('Übernehmen'));
+  expect(writes('/api/coach/proposals/w1/confirm')[0].body).toEqual({ confirm: true });
+  expect(container.querySelector('.weekly-planning').textContent).toContain('Übernommen');
+});
+
+test('the weekly action respects the manual horizon and offers recovery after interruption', async () => {
+  server.plan = { ...activePlan, settings: { ...activePlan.settings, replanMode: 'manual' }, weeks: { '2026-W38': {} } };
+  server.overview.job = { id: 'wi-1', kind: 'weekly', status: 'failed', error: 'Zeit abgelaufen' };
+  await render({ initialTab: 'overview' });
+  expect(container.querySelector('.weekly-planning').textContent).toContain('manuellen Modus');
+  await click(button('Wochenplanung fortsetzen'));
+  expect(container.querySelector('.coach-handoff q').textContent).toContain('plan_training_week');
+  expect(requests.every(r => r.method === 'GET')).toBe(true);
+});
+
 test('weekly review shows interval evidence, saves corrections and edits the local Markdown with its revision', async () => {
   const session = { id: 'key1', name: 'Schwelle 3×8', keyType: 'Schwelle', status: 'matched', feedback: {},
     date: '2026-09-16', originalDate: '2026-09-16', minutes: 46, actualMinutes: 45, activityId: 'act', sport: 'ride',
@@ -415,14 +471,19 @@ test('weekly review shows interval evidence, saves corrections and edits the loc
   expect(container.querySelector('.review-start .claude-prompt a').href).toContain('2026-W38');
   expect(container.querySelector('.review-task').textContent).toContain('Sonntag um 20 Uhr');
   expect(container.querySelector('.review-task').textContent).toContain('Bestätige nichts');
+  const recurring = container.querySelector('.review-task q').textContent;
+  expect(recurring).toContain('plan_training_week (confirm=true)');
+  expect(recurring).toContain('Europe/Berlin');
+  expect(recurring).not.toContain(week.week);
   await change(container.querySelector('.review-edit select'), 'missed');
   await submit(container.querySelector('.review-edit form'));
   expect(writes('/api/coach/session-feedback')[0].body).toMatchObject({ week: '2026-W38', workoutId: 'key1', status: 'missed', activityId: null });
   responses['GET /api/coach/weekly-review'] = ok({ ...week, stale: true, report: { summary: 'Solide Woche', keySessions: [
-    { workoutId: 'key1', assessment: 'Drittes Intervall offen.' }], strategy: { direction: 'halten', nextWeek: 'Umfang halten.', nextBlock: 'Fokus Schwelle' } } });
+    { workoutId: 'key1', assessment: 'Drittes Intervall offen.' }], strategy: { direction: 'halten', nextWeek: 'Umfang halten.', nextBlock: 'Fokus Schwelle', followUp: 'Zielzeit vergleichen.' } } });
   await click(button('Aktualisieren'));
   expect(container.textContent).toContain('Drittes Intervall offen.');
   expect(container.textContent).toContain('Fokus Schwelle');
+  expect(container.textContent).toContain('Zielzeit vergleichen.');
   expect(container.textContent).toContain('Daten geändert');
   responses['GET /api/coach/memory'] = ok({ revision: 'r2', markdown: '# Gedächtnis' });
   responses['PUT /api/coach/memory'] = ok({ revision: 'r3', markdown: '# Meine Notizen' });

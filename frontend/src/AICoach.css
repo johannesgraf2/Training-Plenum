@@ -325,3 +325,15 @@
 .race-result { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; align-items: baseline; margin: 14px 0; }
 .race-result strong { font-size: 17px; }
 .race-assessment { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); column-gap: 22px; border-top: 1px solid var(--bd-e2e8f0); }
+
+.weekly-planning { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
+.weekly-planning > div:first-child { flex: 1 1 390px; min-width: 0; overflow-wrap: anywhere; }
+.weekly-planning .coach-actions { margin: 0; }
+.weekly-planning h2, .weekly-progress h2 { margin: 4px 0; }
+.weekly-planning p { margin: 5px 0 0; }
+.weekly-progress ol { list-style: none; padding: 0; margin: 12px 0 0; }
+.weekly-progress li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; border-top: 1px solid var(--bd-e2e8f0); padding: 10px 0; font-size: 13px; }
+.weekly-progress .running strong, .weekly-progress summary { color: var(--accent-text); }
+.weekly-progress .done strong { color: var(--fg-047857); }
+.weekly-progress .pending { color: var(--fg-64748b); }
+.weekly-progress summary { cursor: pointer; margin: 10px 0; font-size: 12px; font-weight: 600; }
