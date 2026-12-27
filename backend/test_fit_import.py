@@ -151,6 +151,73 @@ class FitTests(unittest.TestCase):
     def upload(self, content, filename='activity.fit'):
         return self.client.post('/api/upload', data={'file': (io.BytesIO(content), filename)}, content_type='multipart/form-data')
 
+    def test_move_export_and_reimport_multisport(self):
+        raw = fit_fixture(multisport=True)
+        lap = definition(3, 19, [(2, 4, 0x86), (253, 4, 0x86)]) + struct.pack('<BII', 3, 1136073603, 1136073605)
+        body = raw[:4] + struct.pack('<I', len(raw) - 14 + len(lap)) + raw[8:-2] + lap
+        content = gzip.compress(body + struct.pack('<H', crc(body)))
+        original = self.upload(content, 'test.fit.gz').json
+        url = '/api/activities/' + original['id']
+        for invalid in [None, 42, '2026-02-29T10:00Z', '2026-04-04', '2026-04-04T14:00', '2026-04-04T25:30Z']:
+            self.assertEqual(self.client.put(url, json={'date': invalid, 'title': 'bad'}).status_code, 400)
+        self.assertEqual(self.client.get(url).json, original)
+        self.assertEqual(self.client.put(url, json={'date': '2026-02-01T10:00Z'}).status_code, 200)
+        saved = self.client.put(url, json={'date': '2027-01-02T00:01:02+01:00'}).json
+        self.assertEqual(saved['title'], 'Multisport · 02.01.2027')
+        detail = self.client.get(url).json
+        self.assertEqual(detail['date'], '2027-01-01T23:01:02Z')
+        self.assertEqual(detail['fitDetails']['laps'][0]['startTime'], '2027-01-01T23:01:05Z')
+        self.assertEqual(detail['fitDetails']['sessions'][1]['startTime'], '2027-01-01T23:01:32Z')
+        self.assertEqual(detail['timeSeries'][-1]['timestamp'], '2027-01-01T23:01:08Z')
+        for key in ('distance', 'duration', 'timerSeconds', 'elapsedSeconds'):
+            self.assertEqual(original[key], detail[key])
+        self.assertEqual(self.client.get('/api/analytics?year=2027').json['totals']['count'], 2)
+        with self.client.get(original['originalFileUrl']) as download:
+            self.assertEqual(download.data, content)
+        exported, records = self.parse(self.client.get(detail['exportUrl']).data)
+        self.assertEqual(records, detail['timeSeries'])
+        self.assertEqual(exported['fit_details']['laps'], detail['fitDetails']['laps'])
+        self.assertEqual(exported['fit_details']['sessions'], detail['fitDetails']['sessions'])
+        self.assertEqual(self.upload(content, 'test.fit.gz').status_code, 409)
+        self.client.put(url, json={'title': 'Training im Park'})
+        self.assertEqual(self.client.put(url, json={'date': original['date']}).json['title'], 'Training im Park')
+
+    def test_clock_jump_repair_requires_explicit_choice(self):
+        raw = fit_fixture()
+        body = raw[:-2].replace(struct.pack('<I', 1136073606), struct.pack('<I', 1136073600 + 86421))
+        original = self.upload(body + struct.pack('<H', crc(body))).json
+        url = '/api/activities/' + original['id']
+        self.assertTrue(original['canRepairClockJump'])
+        data = {'date': '2026-01-01T10:00:00Z'}
+        self.client.put(url, json=data)
+        self.assertEqual(self.client.get(url).json['timeSeries'][-1]['time'], 86421)
+        self.assertEqual(self.client.put(url, json={**data, 'repairClockJump': True}).status_code, 200)
+        detail = self.client.get(url).json
+        self.assertEqual(detail['timeSeries'][-1]['time'], 21)
+        self.assertEqual(self.parse(self.client.get(detail['exportUrl']).data)[1], detail['timeSeries'])
+        self.assertNotIn('canRepairClockJump', detail)
+
+    def test_xml_export_preserves_intervals_and_lap(self):
+        from activity_time import xml_export
+        tcx = (b'<Activity><Id>2025-01-01T10:00:00Z</Id><Lap StartTime="2025-01-01T10:00:00Z">'
+               b'<Trackpoint><Time>2025-01-01T10:00:00Z</Time></Trackpoint>'
+               b'<Trackpoint><Time>2025-01-01T10:00:04Z</Time></Trackpoint></Lap></Activity>')
+        gpx = b'<gpx><trkpt><time>2025-01-01T10:00:00Z</time></trkpt></gpx>'
+        start = datetime(2026, 1, 1, 11)
+        with patch.dict(os.environ, {'TRAINHUB_TIMEZONE': 'Europe/Berlin'}):
+            exported = xml_export(tcx, start, '.tcx')
+            self.assertEqual(exported.count(b'2026-01-01T10:00:00Z'), 3)
+            self.assertIn(b'2026-01-01T10:00:04Z', exported)
+            self.assertIn(b'2026-01-01T10:00:00Z', xml_export(gpx, start, '.gpx'))
+
+    def test_move_manual_activity_and_cached_best_efforts(self):
+        self.add_effort_activity('first', '2025-06-01', 200)
+        self.client.get('/api/best-efforts?year=2025')
+        saved = self.client.put('/api/activities/first', json={'date': '2026-06-01T14:30:01'}).json
+        self.assertEqual(saved['date'], '2026-06-01T14:30:01')
+        self.assertIsNone(self.client.get('/api/best-efforts?year=2025').json['efforts'][0]['value'])
+        self.assertEqual(self.client.get('/api/best-efforts?year=2026').json['efforts'][0]['value'], 200)
+
     def test_exact_time_zero_missing_enhanced_fields_and_gps(self):
         summary, points = self.parse(fit_fixture())
         self.assertEqual([p['time'] for p in points], [0, 3, 6])

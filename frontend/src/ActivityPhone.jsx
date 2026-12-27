@@ -11,7 +11,7 @@ const BAR = 56;
 
 /** An activity on the phone: the map behind, a sheet with the stats over it. Scrolling moves the sheet over the
     map, its handle pulls it down to show more of the map. Without GPS there is only the sheet. */
-export default function ActivityPhone({ activity: a, data, big, small, selectedRecord, onSelectRecord, onBack, onDelete, menuButton, fileUrl, confirmation, children }) {
+export default function ActivityPhone({ activity: a, data, big, small, selectedRecord, onSelectRecord, onBack, menu, confirmation, children }) {
   const hasRoute = useMemo(() => data.some(validPosition), [data]);
   const [full, setFull] = useState(false);
   const [fitRequest, setFitRequest] = useState(0);
@@ -47,7 +47,7 @@ export default function ActivityPhone({ activity: a, data, big, small, selectedR
       <button type="button" className="phone-bar-button" aria-label="Zurück" onClick={onBack}><Icon name="links" size={20} /></button>
       <strong aria-hidden="true">{titleGone ? a.title : ''}</strong>
       {hasRoute && !covered && <button type="button" className="phone-bar-button" aria-label="Gesamte Strecke zeigen" onClick={() => setFitRequest(n => n + 1)}><Icon name="fit" size={18} /></button>}
-      <ActivityMenu className="phone-bar-button" fileUrl={fileUrl} onDelete={onDelete} buttonRef={menuButton} />
+      <ActivityMenu className="phone-bar-button" {...menu} />
     </div>
     {hasRoute && <RouteMap phone full={full} fitRequest={fitRequest} data={data} selectedRecord={selectedRecord} onSelectRecord={onSelectRecord} />}
     <div className="phone-sheet" ref={sheet}>

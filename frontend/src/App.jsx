@@ -176,6 +176,14 @@ export default function App() {
     } catch (error) { setLoadError('Aktivität konnte nicht geladen werden: ' + error.message); }
   };
 
+  const saveStart = async (id, date, repair) => {
+    const saved = await api(`/api/activities/${id}`, { method: 'PUT', body: JSON.stringify(repair ? { date, repairClockJump: true } : { date }) });
+    setActivities(current => current.map(a => a.id === id ? saved : a).sort((a, b) => new Date(b.date) - new Date(a.date)));
+    const full = await api(`/api/activities/${id}`);
+    setSelected(current => current?.id === id ? full : current);
+    showToast('Startzeit gespeichert.');
+  };
+
   const deleteActivity = async (id) => {
     await api(`/api/activities/${id}`, { method: 'DELETE' });
     setActivities(current => current.filter(activity => activity.id !== id));
@@ -506,7 +514,7 @@ export default function App() {
       <main className={`app-main${(page === 'calendar' && !selected) || (routesVisible && route) ? ' app-main-wide' : ''}`}>
         {selected ? (
           <div className={`activity-page${phone ? ' activity-page-phone' : ''}`}>
-            <ActivityDetail key={selected.id} activity={selected} apiBase={API} phone={phone} onDelete={deleteActivity} onPrevious={step(1)} onNext={step(-1)}
+            <ActivityDetail key={selected.id} activity={selected} apiBase={API} phone={phone} onSaveStart={saveStart} onDelete={deleteActivity} onPrevious={step(1)} onNext={step(-1)}
               onBack={() => { setSelected(null); window.location.hash = ''; }} />
           </div>
         ) : page === 'home' ? (

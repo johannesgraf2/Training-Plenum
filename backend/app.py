@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 from flask import Flask, request, jsonify, send_from_directory, send_file
 from flask_cors import CORS
 from flask_sqlalchemy import SQLAlchemy
-from werkzeug.utils import secure_filename
+from werkzeug.utils import secure_filename, safe_join
+from activity_time import EXPORT_TYPES, change_start, clock_jump, default_title, recording_export
 from sqlalchemy import inspect, text
 from sqlalchemy.schema import CreateTable
 from sqlalchemy.orm import defer, load_only, selectinload
@@ -109,6 +110,10 @@ class Activity(db.Model):
         if include_ts:
             d['timeSeries'] = json.loads(self.time_series or '[]')
             d['fitDetails'] = details
+            if clock_jump(details, d['timeSeries']):
+                d['canRepairClockJump'] = True
+            if self.source_file and self.source_type in EXPORT_TYPES:
+                d['exportUrl'] = f'/api/activities/{self.id}/export'
             d['originalFileUrl'] = f'/api/activities/{self.id}/file' if self.source_file else None
         return d
 
@@ -863,6 +868,29 @@ def download_activity_file(activity_id):
                                download_name=details.get('sourceFilename', a.source_file))
 
 
+def export_recording(activity):
+    path = safe_join(app.config['UPLOAD_FOLDER'], activity.source_file or '')
+    if not path or not os.path.isfile(path):
+        raise FileNotFoundError
+    return recording_export(activity, path)
+
+
+app.extensions['activity_export'] = export_recording
+
+
+@app.get('/api/activities/<activity_id>/export')
+def download_activity_export(activity_id):
+    activity = Activity.query.filter_by(id=activity_id, user_id=DEMO_USER_ID).first_or_404()
+    try:
+        content, extension = export_recording(activity)
+    except OSError:
+        return jsonify(error='Keine Originaldatei vorhanden.'), 404
+    except (ValueError, OverflowError, SyntaxError):
+        return jsonify(error='Die Aufzeichnung konnte nicht mit der aktuellen Startzeit exportiert werden.'), 422
+    return send_file(BytesIO(content), as_attachment=True, download_name=f'{activity.date:%Y-%m-%d}_Training{extension}',
+                     mimetype='application/vnd.ant.fit' if extension == '.fit' else 'application/xml')
+
+
 @app.route('/api/activities/<activity_id>', methods=['DELETE'])
 def delete_activity(activity_id):
     a = Activity.query.get_or_404(activity_id)
@@ -873,8 +901,17 @@ def delete_activity(activity_id):
 
 @app.route('/api/activities/<activity_id>', methods=['PUT'])
 def update_activity(activity_id):
-    a = Activity.query.get_or_404(activity_id)
-    data = request.json
+    a = Activity.query.filter_by(id=activity_id, user_id=DEMO_USER_ID).first_or_404()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error='Bitte gültige Aktivitätsdaten senden.'), 400
+    if 'repairClockJump' in data and ('date' not in data or not isinstance(data['repairClockJump'], bool)):
+        return jsonify(error='Bitte Startzeit und Auswahl für den Uhrsprung prüfen.'), 400
+    if 'date' in data:
+        try:
+            change_start(a, data['date'], data.get('repairClockJump', False))
+        except (ValueError, OverflowError):
+            return jsonify(error='Ungültige Startzeit. Datum und Uhrzeit sekundengenau angeben, bei FIT mit Zeitzone.'), 400
     if 'title' in data: a.title = data['title']
     if 'notes' in data: a.notes = data['notes']
     if 'tags' in data: a.tags = json.dumps(data['tags'])
@@ -928,14 +965,12 @@ def import_recording(filepath, original_name, sport='run', title=''):
     details = session_data.get('fit_details', {})
     if details:
         details['sourceFilename'] = original_name
-    default_title = original_name.rsplit('.', 1)[0].replace('_', ' ').replace('-', ' ')
-    if details:
-        sport_name = {'ride': 'Radfahren', 'run': 'Laufen', 'swim': 'Schwimmen', 'multisport': 'Multisport'}.get(session_data['sport'], session_data['sport'])
-        default_title = f"{sport_name} · {session_data['date']:%d.%m.%Y}"
+    suggested = (default_title(session_data['sport'], session_data['date']) if details else
+                 original_name.rsplit('.', 1)[0].replace('_', ' ').replace('-', ' '))
     # Create activity
     activity = Activity(
         user_id=DEMO_USER_ID,
-        title=title or default_title,
+        title=title or suggested,
         sport=session_data.get('sport', sport),
         date=session_data.get('date', datetime.utcnow()),
         duration=session_data.get('duration'),

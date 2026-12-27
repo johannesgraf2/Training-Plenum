@@ -352,6 +352,13 @@ class McpTests(unittest.TestCase):
         load = json.loads(self.call(token, 'get_training_load', {'weeks': 104})[1])
         self.assertTrue(any(week['activities'] for week in load['weeks']))
         self.assertIn('current', load['fitness'])
+        args = {'id': 'ride-1', 'date': '2026-10-16T18:00:00+02:00'}
+        self.assertTrue(self.call(token, 'set_activity_start', args)[0])
+        self.allow_write()
+        failed, result = self.call(token, 'set_activity_start', args)
+        self.assertFalse(failed, result)
+        self.assertEqual(json.loads(result)['date'], '2026-10-16T16:00:00Z')
+        self.assertNotIn('timeSeries', result)
 
     def test_reading_tools_answer_without_data(self):
         token = self.token()
