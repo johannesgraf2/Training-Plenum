@@ -183,12 +183,15 @@ class GarminAPITests(unittest.TestCase):
         for secret in ('right', 'refresh', 'first', 'refreshed'):
             self.assertNotIn(secret, stored)
 
+        corrected = '2026-03-05T19:15:32Z'
+        self.client.put('/api/activities/' + activity['id'], json={'date': corrected})
         # The next sync reuses the saved tokens, keeps the refreshed ones and skips known activities.
         self.assertEqual(self.post('/sync').status_code, 202)
         self.assertEqual(self.world.loaded[0], 'first')
         self.assertEqual(set(self.world.loaded[1:]), {'refreshed'})
         self.assertEqual(self.world.downloads, ['101'])
         self.assertEqual(len(self.activities()), 1)
+        self.assertEqual(self.activities()[0]['date'], corrected)
 
     def test_mfa_login_waits_for_the_code_and_allows_a_retry(self):
         self.world.mfa = True
@@ -385,7 +388,7 @@ class GarminAPITests(unittest.TestCase):
 
         # Moving replaces the calendar entry instead of leaving a duplicate behind.
         self.assertEqual(self.client.put(f"/api/workouts/{later['id']}", json={**self.plan(5, 'Später')}).status_code, 200)
-        self.assertEqual([day for _, day in self.scheduled()], [self.day(0), self.day(5)])
+        self.assertEqual(sorted(day for _, day in self.scheduled()), [self.day(0), self.day(5)])
         self.assertEqual(len(self.world.workouts), 2)
 
         # Changing targets updates the workout; an unchanged save sends nothing.

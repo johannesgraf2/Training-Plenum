@@ -140,3 +140,24 @@ test('reloading an activity preserves its detail link and the page that opened i
   expect(container.querySelector('.activity-list-page').closest('[hidden]')).toBeNull();
   expect(window.location.hash).toBe('');
 });
+
+test('changing the local start refreshes the detail and moves the calendar entry', async () => {
+  const request = global.fetch.getMockImplementation();
+  global.fetch.mockImplementation(async (url, opts) => {
+    if (!url.endsWith('/api/activities/' + activity.id)) return request(url, opts);
+    if (opts?.method === 'PUT') saved[0] = { ...saved[0], ...JSON.parse(opts.body) };
+    return { ok: true, json: async () => saved[0] };
+  });
+  await act(async () => root.render(<App />));
+  await click(button('Kalender'));
+  await openActivity();
+  await click(menu());
+  await click(button('Startzeit ändern'));
+  const input = container.querySelector('[type=datetime-local]');
+  expect(input.value).toMatch(/^2026-01-31T15:00/);
+  act(() => Simulate.change(input, { target: { value: '2026-03-01T19:12:34' } }));
+  await act(async () => Simulate.submit(input.form));
+  expect(saved[0].date).toBe('2026-03-01T19:12:34');
+  expect(container.querySelector('.activity-start')).toBeNull();
+  expect(container.textContent).toContain('Startzeit gespeichert.');
+});

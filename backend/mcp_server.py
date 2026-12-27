@@ -537,6 +537,11 @@ def register_mcp(app, db, user_id):
          get_activity, False,
          'Eine Aktivität mit Runden, Normalized Power, TSS und Minuten je Puls- und Leistungszone. Mit samples zusätzlich '
          'der Verlauf von Puls, Leistung, Tempo, Kadenz und Höhe. GPS-Positionen werden nie übertragen.'),
+        ('set_activity_start', 'Startzeit korrigieren', {**WRITE, 'destructiveHint': True, 'idempotentHint': True},
+         schema({'id': ID, 'date': {'type': 'string', 'format': 'date-time'}}, ['id', 'date']),
+         lambda args: internal('PUT', f'/api/activities/{args["id"]}', body={'date': args['date']}), True,
+         'Start einer absolvierten Aktivität mit Zeitzone ändern, z. B. 2026-03-20T14:30:00+01:00. '
+         'Messpunkte und Runden verschieben sich mit. Die Originaldatei bleibt unverändert.'),
         ('get_training_load', 'Wochenumfang & Fitness', READ,
          schema({'weeks': {'type': 'integer', 'minimum': 1, 'maximum': 104, 'default': 12}, 'sport': {**sports, 'enum': ['all', *sports['enum']]}}),
          training_load, False,

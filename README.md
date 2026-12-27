@@ -171,6 +171,14 @@ Mit verbundenem [Garmin Connect](#garmin-connect) geht es auch ohne Kabel: Gepla
 
 Getestet auf dem Edge 1050. Welche Ziele und Funktionen unterstützt werden, hängt vom Gerät ab. Es entsteht kein Eintrag im Garmin-Kalender, nur ein Workout auf dem Gerät. Mehr dazu in [Garmins Anleitung](https://support.garmin.com/en-GB/?faq=AXV7LuWgc73v21nq6nbDa6).
 
+## Start einer Aktivität korrigieren
+
+Über **Weitere Aktionen → Startzeit ändern** gibst du Datum und Uhrzeit in der angezeigten Ortszeit ein. Runden und Messpunkte verschieben sich gemeinsam. Nur bei einem großen Uhrsprung in einer einzelnen FIT-Einheit erscheint zusätzlich eine Reparaturoption. Verwende sie nur, wenn der letzte Messpunkt dem Ende der Aufnahme entspricht und die Gesamtzeit inklusive Pausen stimmt.
+
+**Mit aktueller Startzeit laden** exportiert eine Kopie (FIT, auch aus FIT.GZ, GPX oder TCX). **Originaldatei herunterladen** behält alle ursprünglichen Zeiten. Die Änderung bleibt lokal und wird nicht zu Garmin zurückgeschrieben.
+
+Über die API funktioniert das mit `PUT /api/activities/<id>` und z. B. `{"date":"2026-04-12T18:05:12+02:00"}`. FIT braucht eine Zeitzone. Für die zusätzliche Uhrsprung-Reparatur kann bei `canRepairClockJump` auch `repairClockJump: true` gesendet werden. Die Kopie steht unter `GET /api/activities/<id>/export` bereit. Mit Schreibfreigabe kann MCP die Startzeit über `set_activity_start` ändern.
+
 ## Garmin Connect
 
 Training Plēnum holt neue Aktivitäten selbst aus Garmin Connect, als originale FIT-Datei mit allen Messpunkten, und schickt geplante Einheiten in deinen Garmin-Kalender. Kostenlos, aber über die **inoffizielle** Schnittstelle (Bibliothek [garminconnect](https://github.com/cyberjunky/python-garminconnect)), denn Garmin bietet für private Nutzer keine offizielle API an. Ändert Garmin den Login, kann der Abgleich vorübergehend ausfallen; Datei- und USB-Import funktionieren weiter.

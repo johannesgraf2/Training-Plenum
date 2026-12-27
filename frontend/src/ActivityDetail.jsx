@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import './ActivityDetail.css';
+import ActivityStart from './ActivityStart';
 import ActivityMenu from './ActivityMenu';
 import ActivityPhone from './ActivityPhone';
 import RouteMap from './RouteMap';
@@ -48,7 +49,7 @@ const missingSettings = (activity, analysis) => {
   return missing.length ? `Für ${missing.length > 1 ? 'deine Zonen' : missing[0] === 'FTP' ? 'die Leistungszonen' : 'die Pulszonen'} fehlt noch deine ${missing.join(' und ')}. Du trägst sie oben rechts unter „Profil und Leistungswerte“ ein.` : '';
 };
 
-export default function ActivityDetail({ activity: a, onBack, onDelete, onPrevious, onNext, apiBase, phone = false }) {
+export default function ActivityDetail({ activity: a, onBack, onSaveStart, onDelete, onPrevious, onNext, apiBase, phone = false }) {
   const details = a.fitDetails || NO_DETAILS;
   const data = a.timeSeries || EMPTY;
   const { analysis } = a;
@@ -63,6 +64,7 @@ export default function ActivityDetail({ activity: a, onBack, onDelete, onPrevio
   const index = selectedRecord && Number.isFinite(selectedRecord.time) && series.points.length ? nearestPoint(series.points, selectedRecord.time, point => point.record.time) : null;
   const selectIndex = position => selectRecord(series.points[position].record);
 
+  const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -88,8 +90,9 @@ export default function ActivityDetail({ activity: a, onBack, onDelete, onPrevio
       setDeleting(false);
     }
   };
-  const askDelete = onDelete && !deleting ? () => { setConfirmDelete(true); setDeleteError(''); } : null;
-  const confirmation = confirmDelete && <section id="activity-delete-confirmation" className="activity-delete-confirmation"
+  const askDelete = onDelete && !deleting && !editing ? () => { setConfirmDelete(true); setDeleteError(''); } : null;
+  const confirmation = editing ? <ActivityStart activity={a} onSave={onSaveStart}
+    onClose={() => { setEditing(false); menuButton.current?.focus(); }} /> : confirmDelete && <section id="activity-delete-confirmation" className="activity-delete-confirmation"
       role="group" aria-labelledby="activity-delete-title" aria-busy={deleting}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); cancelDelete(); } }}>
       <h2 id="activity-delete-title">Aktivität wirklich löschen?</h2>
@@ -106,7 +109,12 @@ export default function ActivityDetail({ activity: a, onBack, onDelete, onPrevio
 
   const figures = keyFigures(a);
   const missing = missingSettings(a, analysis);
-  const fileUrl = a.originalFileUrl ? `${apiBase}${a.originalFileUrl}` : null;
+  const menu = {
+    fileUrl: a.originalFileUrl && apiBase + a.originalFileUrl,
+    exportUrl: a.exportUrl && apiBase + a.exportUrl,
+    onEdit: onSaveStart && !confirmDelete && !editing ? () => setEditing(true) : null,
+    onDelete: askDelete, buttonRef: menuButton,
+  };
   const card = phone ? 'phone-section' : 'activity-card';
   const sessions = details.sessions?.length > 1 && <section className={card}><h2>Sportabschnitte</h2><div className="activity-table-scroll"><table>
     <thead><tr><th scope="col">Sport</th><th scope="col">Start</th><th scope="col">Zeit</th><th scope="col">Distanz</th></tr></thead>
@@ -118,7 +126,7 @@ export default function ActivityDetail({ activity: a, onBack, onDelete, onPrevio
     const { present, distance, time, main, load, pace, small } = figures;
     const speed = main === pace ? [] : [pace];
     return <ActivityPhone activity={a} data={data} big={present([distance, time, main])} small={[...present([...speed, load]), ...small]} selectedRecord={selectedRecord} onSelectRecord={selectRecord}
-      onBack={onBack} fileUrl={fileUrl} confirmation={confirmation} menuButton={menuButton} onDelete={askDelete}>
+      onBack={onBack} menu={menu} confirmation={confirmation}>
       {laps.intervals && <PhoneLaps laps={laps} sport={a.sport} ftp={ftp} />}
       {!!lanes.length && <PhoneTimeline series={series} lanes={lanes} index={index} onIndex={selectIndex} />}
       {!laps.intervals && laps.rows.length > 1 && <PhoneLaps laps={laps} sport={a.sport} ftp={ftp} />}
@@ -132,7 +140,7 @@ export default function ActivityDetail({ activity: a, onBack, onDelete, onPrevio
       <div className="activity-actions">
         <button type="button" className="activity-button" aria-label="Vorherige Aktivität" title="Vorherige Aktivität" disabled={!onPrevious} onClick={onPrevious}><Icon name="links" size={18} /></button>
         <button type="button" className="activity-button" aria-label="Nächste Aktivität" title="Nächste Aktivität" disabled={!onNext} onClick={onNext}><Icon name="chevron" size={18} /></button>
-        <ActivityMenu className="activity-button" fileUrl={fileUrl} onDelete={askDelete} buttonRef={menuButton} />
+        <ActivityMenu className="activity-button" {...menu} />
       </div>
     </header>
     {confirmation}
