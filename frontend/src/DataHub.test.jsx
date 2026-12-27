@@ -44,7 +44,7 @@ test('the overview shows every source, the Garmin state and both ways to the dev
   await render();
   expect(title()).toBe('Import und Export');
   const sources = Array.from(host.querySelectorAll('.hub-source strong')).map(node => node.textContent);
-  expect(sources).toEqual(['Garmin Connect', 'Garmin per USB', 'Dateien & Exporte', 'Manuell eintragen', 'Über Garmin Connect (automatisch)', 'Per USB als FIT-Datei']);
+  expect(sources).toEqual(['Garmin Connect', 'Garmin per USB', 'Dateien & Exporte', 'Manuell eintragen', 'Strava', 'Über Garmin Connect (automatisch)', 'Per USB als FIT-Datei']);
   expect(host.textContent).toContain('Zuletzt vor 2 h: 2 neu, 1 schon vorhanden');
   expect(host.textContent).toContain('An: 3 Einheiten im Garmin-Kalender');
   expect(host.textContent).toContain('2 kommende Workouts herunterladen');

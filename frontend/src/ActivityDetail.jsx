@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import './ActivityDetail.css';
 import ActivityMenu from './ActivityMenu';
 import ActivityPhone from './ActivityPhone';
+import { StravaUpload } from './Strava';
 import RouteMap from './RouteMap';
 import { PhoneTimeline, Timeline, chartLanes } from './ActivityCharts';
 import { Intervals, LapTable, PhoneLaps, PhoneZones, Zones } from './ActivitySections';
@@ -124,6 +125,7 @@ export default function ActivityDetail({ activity: a, onBack, onDelete, onPrevio
       {!laps.intervals && laps.rows.length > 1 && <PhoneLaps laps={laps} sport={a.sport} ftp={ftp} />}
       <PhoneZones analysis={analysis} missing={missing} />
       {sessions}{notes}{nothing}
+      <StravaUpload key={a.date} activity={a} apiBase={apiBase} />
     </ActivityPhone>;
   }
   return <article className="activity-detail">
@@ -150,5 +152,6 @@ export default function ActivityDetail({ activity: a, onBack, onDelete, onPrevio
       <Zones analysis={analysis} missing={missing} />
     </div>
     {sessions}{notes}{nothing}
+    <StravaUpload key={a.date} activity={a} apiBase={apiBase} />
   </article>;
 }
