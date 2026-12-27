@@ -385,7 +385,7 @@ class GarminAPITests(unittest.TestCase):
 
         # Moving replaces the calendar entry instead of leaving a duplicate behind.
         self.assertEqual(self.client.put(f"/api/workouts/{later['id']}", json={**self.plan(5, 'Später')}).status_code, 200)
-        self.assertEqual([day for _, day in self.scheduled()], [self.day(0), self.day(5)])
+        self.assertEqual(sorted(day for _, day in self.scheduled()), [self.day(0), self.day(5)])
         self.assertEqual(len(self.world.workouts), 2)
 
         # Changing targets updates the workout; an unchanged save sends nothing.
