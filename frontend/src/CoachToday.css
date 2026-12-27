@@ -50,6 +50,7 @@
 .today-strip.open { border-color: var(--warning-line, var(--line-strong)); background: var(--warning-bg); color: var(--warning); }
 .today-strip button { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-innen); background: var(--surface); color: var(--ink); cursor: pointer; }
 .today-strip button:hover { border-color: var(--ink); }
+.checkin-manual { margin-bottom: 12px; }
 
 /* Dialog */
 .checkin-overlay { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(27, 26, 23, .45); }
@@ -59,7 +60,8 @@
 .checkin-body { flex: 1; overflow-y: auto; padding: 12px 22px 8px; }
 .checkin-body .coach-card { margin: 8px 0; padding: 16px 18px; }
 .checkin-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 22px; border-top: 1px solid var(--line); background: var(--paper); }
-.checkin-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.checkin-foot > [role="alert"] { flex-basis: 100%; margin: 0; }
+.checkin-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin-left: auto; }
 .checkin-dialog button { font: inherit; font-size: 13px; font-weight: 600; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-innen); background: var(--surface); color: var(--ink); cursor: pointer; }
 .checkin-dialog button:hover:not(:disabled) { border-color: var(--ink); }
 .checkin-dialog button.coach-primary { background: var(--btn-bg); border-color: var(--btn-bg); color: var(--btn-fg); }

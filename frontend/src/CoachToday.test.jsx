@@ -75,6 +75,44 @@ test('"Später" keeps the dialog away until the next day', async () => {
   expect(shouldAskCheckIn({ ...today, onboarded: false, date: '2026-10-22' })).toBe(false);
 });
 
+test.each(['close', 'escape', 'backdrop'])('%s pauses the prompt for today without writing to the profile', async action => {
+  await act(async () => root.render(<CheckInDialog today={today} onClose={closed} />));
+  if (action === 'close') await click(container.querySelector('[aria-label="Schließen"]'));
+  if (action === 'escape') act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  if (action === 'backdrop') act(() => container.querySelector('.checkin-overlay').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+  expect(closed).toHaveBeenCalledTimes(1);
+  expect(shouldAskCheckIn(today)).toBe(false);
+  expect(shouldAskCheckIn({ ...today, date: '2026-10-22' })).toBe(true);
+  expect(requests).toHaveLength(0);
+});
+
+test('a failed opt-out stays visible and can be retried without submitting the form', async () => {
+  const changed = jest.fn();
+  global.fetch.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ preferences: { dailyCheckIn: false } }) });
+  await act(async () => root.render(<CheckInDialog today={today} onClose={closed} onSaved={saved} onDailyCheckInChange={changed} />));
+  await click(button('Nicht mehr automatisch öffnen'));
+  expect(container.querySelector('[role="alert"]').textContent).toContain('nicht deaktiviert');
+  expect(shouldAskCheckIn(today)).toBe(true);
+  expect(changed).not.toHaveBeenCalled();
+  expect(closed).not.toHaveBeenCalled();
+  await click(button('Nicht mehr automatisch öffnen'));
+  expect(changed).toHaveBeenCalledWith(false);
+  expect(closed).toHaveBeenCalledTimes(1);
+  expect(saved).not.toHaveBeenCalled();
+});
+
+test('turning off future popups keeps a partially completed check-in open', async () => {
+  const changed = jest.fn();
+  await act(async () => root.render(<CheckInDialog today={today} onClose={closed} onSaved={saved} onDailyCheckInChange={changed} />));
+  await answer('Wohlbefinden', 'gut');
+  await click(button('Nicht mehr automatisch öffnen'));
+  expect(changed).toHaveBeenCalledWith(false);
+  expect(closed).not.toHaveBeenCalled();
+  expect(saved).not.toHaveBeenCalled();
+  expect(button('gut').getAttribute('aria-pressed')).toBe('true');
+});
+
 test('the start page line shows the open check-in or the traffic light', async () => {
   const open = jest.fn();
   await act(async () => root.render(<CheckInStrip today={today} onOpen={open} />));

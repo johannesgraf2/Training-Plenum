@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { sportLabels } from './sports';
 import { Icon } from './icons';
 import './CoachToday.css';
@@ -52,7 +52,7 @@ export function loadToday(apiBase = '') {
 }
 export const healInjury = (apiBase, identity) => send(apiBase, `/api/coach/injuries/${encodeURIComponent(identity)}?${tzQuery()}`, 'PUT', { status: 'healed' });
 
-// The dialog opens by itself once a day; "Später" keeps it closed until the next day.
+// Closing skips today on this device. The permanent preference lives in the athlete profile.
 const DISMISSED = 'trainingPlenum.checkInDismissed';
 export const checkInDismissed = date => { try { return window.localStorage.getItem(DISMISSED) === date; } catch (_) { return false; } };
 export const dismissCheckIn = date => { try { window.localStorage.setItem(DISMISSED, date); } catch (_) { /* private mode */ } };
@@ -108,7 +108,7 @@ function PainSlider({ label, value, onChange }) {
 const answersOf = checkIn => checkIn ? Object.fromEntries([...SCALES.map(([key]) => key), 'alcohol'].map(key => [key, checkIn[key]])) : {};
 
 /** The morning check-in. Saves through POST /api/coach/check-ins and then shows the traffic light of the day. */
-export function CheckInDialog({ apiBase = '', today, onClose, onSaved, onAdjust }) {
+export function CheckInDialog({ apiBase = '', today, onClose, onSaved, onAdjust, onDailyCheckInChange }) {
   const own = injury => injury.startDate === today.date;
   const [answers, setAnswers] = useState(() => answersOf(today.checkIn));
   // Editing today's check-in starts without a new complaint; the one entered earlier is listed below.
@@ -117,14 +117,19 @@ export function CheckInDialog({ apiBase = '', today, onClose, onSaved, onAdjust 
   const [updates, setUpdates] = useState(() => Object.fromEntries((today.injuries || []).map(item => [item.id, { pain: item.pain, trend: null, healed: false }])));
   const [notes, setNotes] = useState(today.checkIn?.notes || '');
   const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const close = useCallback(() => {
+    if (busy) return;
+    if (!today.checkIn && !result) dismissCheckIn(today.date);
+    onClose();
+  }, [busy, today.checkIn, today.date, result, onClose]);
   useEffect(() => {
-    const onKey = event => { if (event.key === 'Escape') onClose(); };
+    const onKey = event => { if (event.key === 'Escape') close(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [close]);
 
   const injuries = today.injuries || [];
   const missing = [...SCALES.map(([key]) => key), 'alcohol'].filter(key => answers[key] == null).length
@@ -134,17 +139,32 @@ export function CheckInDialog({ apiBase = '', today, onClose, onSaved, onAdjust 
   const set = (key, value) => setAnswers(current => ({ ...current, [key]: value }));
   const update = (identity, patch) => setUpdates(current => ({ ...current, [identity]: { ...current[identity], ...patch } }));
 
+  async function disableAutoOpen() {
+    const started = Object.keys(answers).length > 0 || pain !== null || notes.length > 0 || injuries.some(item => {
+      const current = updates[item.id];
+      return current.trend || current.healed || current.pain !== item.pain;
+    });
+    setBusy('disable'); setError('');
+    try {
+      await send(apiBase, '/api/athlete-profile', 'PUT', { preferences: { dailyCheckIn: false } });
+      onDailyCheckInChange?.(false);
+      if (!started) onClose();
+    } catch {
+      setError('Automatisches Öffnen konnte nicht deaktiviert werden. Bitte versuche es erneut.');
+    } finally { setBusy(''); }
+  }
+
   async function save() {
     setTried(true);
     if (missing) return;
-    setBusy(true); setError('');
+    setBusy('save'); setError('');
     try {
       const view = await send(apiBase, `/api/coach/check-ins?${tzQuery()}`, 'POST', {
         date: today.date, ...answers, notes: notes.trim(), newInjury: pain ? injury : null,
         injuryUpdates: injuries.map(item => ({ id: item.id, pain: updates[item.id].healed ? 0 : updates[item.id].pain, trend: updates[item.id].trend, healed: updates[item.id].healed })),
       });
       setResult(view); onSaved?.(view);
-    } catch (e) { setError(e.message); } finally { setBusy(false); }
+    } catch (e) { setError(e.message); } finally { setBusy(''); }
   }
 
   const previous = today.previousCheckIn;
@@ -173,19 +193,27 @@ export function CheckInDialog({ apiBase = '', today, onClose, onSaved, onAdjust 
     <label className="checkin-question checkin-notes"><span>Notiz (optional)</span><textarea maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} /></label>
   </>;
 
-  return <div className="checkin-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="checkin-overlay" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
     <div className="checkin-dialog" role="dialog" aria-modal="true" aria-label="Morgen-Check-in">
-      <div className="checkin-head"><h2>{result ? 'Check-in gespeichert' : 'Morgen-Check-in'}</h2><button type="button" className="icon-knopf" aria-label="Schließen" onClick={onClose}><Icon name="close" size={16} /></button></div>
-      <div className="checkin-body">{body}{error && <div role="alert" className="coach-message error">{error}</div>}</div>
+      <div className="checkin-head"><h2>{result ? 'Check-in gespeichert' : 'Morgen-Check-in'}</h2><button type="button" className="icon-knopf" aria-label="Schließen" disabled={!!busy} onClick={close}><Icon name="close" size={16} /></button></div>
+      <div className="checkin-body" inert={busy ? '' : undefined}>{body}</div>
       <div className="checkin-foot">
+        {error && <div role="alert" className="coach-message error">{error}</div>}
         {result ? <>
           <span />
           <div className="checkin-actions">{result.readiness.level !== 'green' && result.weekPlanned && onAdjust && <button type="button" className="coach-primary" onClick={() => onAdjust(result)}>Woche anpassen lassen</button>}
             <button type="button" className={result.readiness.level === 'green' || !result.weekPlanned || !onAdjust ? 'coach-primary' : ''} onClick={onClose}>{result.readiness.level === 'green' ? 'Los geht’s' : 'Wie geplant weiter'}</button></div>
         </> : <>
-          <button type="button" className="checkin-link" onClick={() => { dismissCheckIn(today.date); onClose(); }}>Später</button>
-          {tried && missing > 0 && <span className="checkin-missing">Noch {missing} offen</span>}
-          <button type="button" className="coach-primary" disabled={busy} onClick={save}>{busy ? 'Wird gespeichert …' : 'Fertig'}</button>
+          {!today.checkIn && (today.dailyCheckIn === false
+            ? <span className="coach-muted" role="status">Automatisches Öffnen ist aus.</span>
+            : <button type="button" className="checkin-link" disabled={!!busy} onClick={disableAutoOpen}>
+              {busy === 'disable' ? 'Wird deaktiviert …' : 'Nicht mehr automatisch öffnen'}
+            </button>)}
+          <div className="checkin-actions">
+            {tried && missing > 0 && <span className="checkin-missing">Noch {missing} offen</span>}
+            <button type="button" disabled={!!busy} onClick={close}>Später</button>
+            <button type="button" className="coach-primary" disabled={!!busy} onClick={save}>{busy === 'save' ? 'Wird gespeichert …' : 'Fertig'}</button>
+          </div>
         </>}
       </div>
     </div>
@@ -224,9 +252,10 @@ export function CheckInHistory({ apiBase = '', version = 0 }) {
 
 /** Compact line for the start page: open check-in or the traffic light of the day. */
 export function CheckInStrip({ today, onOpen, onOpenCoach, onStartOnboarding }) {
-  if (!today || (today.dailyCheckIn === false && !today.checkIn)) return null;
+  if (!today) return null;
   if (today.onboarded === false) return <div className="today-strip open"><span><strong>Erst dein Profil einrichten.</strong> Sportarten, Ziele und dein bisheriges Training; danach fragt der Coach jeden Morgen, wie es dir geht.</span>
     <button type="button" onClick={onStartOnboarding || onOpenCoach}>Jetzt einrichten</button></div>;
+  if (!today.checkIn && today.dailyCheckIn === false) return <button type="button" className="home-link checkin-manual" onClick={onOpen}>Morgen-Check-in starten<Icon name="arrow" size={14} /></button>;
   if (!today.checkIn) return <div className="today-strip open"><span><strong>Morgen-Check-in offen.</strong> Wie geht es dir heute?</span><button type="button" onClick={onOpen}>Jetzt ausfüllen</button></div>;
   const level = today.readiness.level;
   return <div className={`today-strip ${level}`}><span className={`today-dot ${level}`} aria-hidden="true" /><span><strong>{LEVELS[level]}</strong>{today.readiness.reasons.length ? ` · ${today.readiness.reasons[0]}` : ''}</span>

@@ -67,7 +67,7 @@ const TODAY = 'Lies meinen heutigen Check-in mit get_today und meinen Plan mit g
 
 export default function AICoach({ initialTab = 'overview', initialSection, tabVersion = 0, adjustVersion = 0,
   onboardingVersion = 0, visible = true, today, apiBase = '', workouts = EMPTY_WORKOUTS,
-  onWorkoutsChanged, onOpenWorkout, onBusyChange, onTodayChanged, onOpenRemote }) {
+  onWorkoutsChanged, onOpenWorkout, onBusyChange, onTodayChanged, onDailyCheckInChange, onOpenRemote }) {
   const [view, setView] = useState(() => place(initialTab, initialSection));
   const { tab, section } = view;
   const [data, setData] = useState(null);
@@ -321,6 +321,7 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
         onAdvance={() => advance('manual')} onAdapt={adapt} onChanged={() => refresh(true)} onOpenWorkout={onOpenWorkout} onHorizon={() => refresh()} />}
       {tab === 'settings' && <>
         <CoachSettings apiBase={apiBase} section={section} eventId={view.eventId} onSection={part => setTab('settings', part)} planActive={planActive}
+          dailyCheckIn={today?.dailyCheckIn} onDailyCheckInChange={onDailyCheckInChange}
           pending={adaptPending} onPending={setAdaptPending} onChanged={() => refresh(true)} onAdapt={adapt} onEndPlan={() => reset(false)} onNewPlan={() => reset(true)} />
         {section === 'profile' && today && <InjuryList injuries={today.injuries} busy={!!busy} onHeal={heal} />}
       </>}

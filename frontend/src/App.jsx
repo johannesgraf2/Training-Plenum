@@ -149,6 +149,7 @@ export default function App() {
   const [coachTab, setCoachTab] = useState({ tab: 'overview', version: 0 });
   // The morning check-in opens by itself on the first visit of the day; the coach and the start page share its result.
   const [today, setToday] = useState(null);
+  const todayRequest = useRef(0);
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [coachAdjust, setCoachAdjust] = useState(0);
   // A new athlete starts with the onboarding (once per visit); the morning check-in waits until it is done.
@@ -247,10 +248,16 @@ export default function App() {
     setOnboardingVersion(v => v + 1);
     openCoachPlan('overview');
   }, [openCoachPlan]);
+  const changeDailyCheckIn = enabled => {
+    // A focus refresh started before the preference was saved may still report the old value.
+    todayRequest.current += 1;
+    setToday(day => day && { ...day, dailyCheckIn: enabled });
+  };
   const refreshToday = useCallback(async ask => {
+    const request = ++todayRequest.current;
     try {
       const view = await loadToday(API);
-      if (!aiRef.current) return;
+      if (!aiRef.current || request !== todayRequest.current) return;
       setToday(view);
       if (view.onboarded === false && !onboardingShown.current) { onboardingShown.current = true; startOnboarding(); }
       else if (ask && shouldAskCheckIn(view)) setCheckInOpen(true);
@@ -599,7 +606,7 @@ export default function App() {
           <AICoach visible={coachVisible && !showRemote} onOpenRemote={() => setShowRemote(true)} initialTab={coachTab.tab} initialSection={coachTab.section} tabVersion={coachTab.version} adjustVersion={coachAdjust} today={today}
             onboardingVersion={onboardingVersion}
             apiBase={API} workouts={plannedWorkouts} onOpenWorkout={openWorkout}
-            onBusyChange={coachBusyChanged} onTodayChanged={setToday}
+            onBusyChange={coachBusyChanged} onTodayChanged={setToday} onDailyCheckInChange={changeDailyCheckIn}
             onWorkoutsChanged={() => api('/api/workouts').then(saved => { setPlannedWorkouts(saved); setWorkoutLoadError(''); })} />
         </div>}
       </main>
@@ -616,7 +623,7 @@ export default function App() {
         onSynced={reloadActivities}
         onClose={imported => { setHub(null); loadGarmin(); if (imported) { setSelected(null); setPage('dashboard'); window.location.hash = ''; } }}
         onOpen={id => { setHub(null); loadGarmin(); openActivity({ id }); }} />}
-      {checkInOpen && !showWhoop && today && <CheckInDialog apiBase={API} today={today} onClose={() => setCheckInOpen(false)} onSaved={setToday} onAdjust={adjustAfterCheckIn} />}
+      {checkInOpen && !showWhoop && today && <CheckInDialog apiBase={API} today={today} onClose={() => setCheckInOpen(false)} onSaved={setToday} onAdjust={adjustAfterCheckIn} onDailyCheckInChange={changeDailyCheckIn} />}
       {showWhoop && <WhoopSync apiBase={API} onClose={() => { setShowWhoop(false); loadWhoop(); }} />}
       {showEvents && <EventsDialog apiBase={API} onClose={() => setShowEvents(false)} onChanged={() => setEventsVersion(v => v + 1)} />}
       {showRemote && <RemoteAccess apiBase={API} ai={ai} onClose={() => setShowRemote(false)} />}

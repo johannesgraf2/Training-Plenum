@@ -88,3 +88,46 @@ test('the morning check-in opens by itself once a day and leads into the coach',
   click([...container.querySelectorAll('.today-strip button')][0]);
   expect(container.querySelector('[aria-label="Morgen-Check-in"]')).not.toBeNull();
 });
+
+test('disabling the popup persists across reloads and days while manual check-in stays available', async () => {
+  window.localStorage.clear();
+  const fallback = global.fetch;
+  const writes = [];
+  let day = { date: '2026-10-21', dailyCheckIn: true, checkIn: null, injuries: [], sessions: [] };
+  let pendingFocus;
+  global.fetch = jest.fn(async (url, options = {}) => {
+    const path = url.split('?')[0];
+    if (path.endsWith('/api/coach/today')) {
+      const snapshot = day;
+      if (pendingFocus) await pendingFocus;
+      return { ok: true, json: async () => snapshot };
+    }
+    if (options.method === 'PUT' || options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      writes.push([path.split('/api/')[1], options.method, body]);
+      day = { ...day, ...body.preferences };
+      return { ok: true, json: async () => body };
+    }
+    return fallback(url, options);
+  });
+  const dialog = () => container.querySelector('[aria-label="Morgen-Check-in"]');
+  const button = text => [...container.querySelectorAll('button')].find(b => b.textContent === text);
+  await act(async () => root.render(<App />));
+  let release;
+  pendingFocus = new Promise(resolve => { release = resolve; });
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await act(async () => button('Nicht mehr automatisch öffnen').click());
+  expect(writes).toEqual([['athlete-profile', 'PUT', { preferences: { dailyCheckIn: false } }]]);
+  await act(async () => release());
+  expect(dialog()).toBeNull();
+  expect(button('Morgen-Check-in starten')).toBeDefined();
+  act(() => root.render(null));
+  window.localStorage.clear();
+  day = { ...day, date: '2026-10-22' };
+  await act(async () => root.render(<App />));
+  expect(dialog()).toBeNull();
+  expect(container.querySelector('.today-strip.open')).toBeNull();
+  click(button('Morgen-Check-in starten'));
+  expect(dialog()).not.toBeNull();
+  expect(button('Nicht mehr automatisch öffnen')).toBeUndefined();
+});

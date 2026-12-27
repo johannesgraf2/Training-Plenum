@@ -173,7 +173,9 @@ Stunden, Distanz und Höhenmeter sind bei teilweise fehlenden Angaben bekannte T
 
 ## Morgen-Check-in und Tagesampel
 
-Beim ersten Öffnen am Tag erscheint der Morgen-Check-in, solange es für heute noch keinen gibt. **Später** schließt ihn bis zum nächsten Tag; auf der Startseite bleibt er erreichbar. Unter **Profil & Planoptionen → Coach-Verhalten** lässt sich das automatische Öffnen abschalten (`preferences.dailyCheckIn`).
+Beim ersten Öffnen am Tag erscheint der Morgen-Check-in, solange es für heute noch keinen gibt. **Später**, das Schließen mit **×**, die Escape-Taste oder ein Klick neben den Dialog pausieren die Erinnerung in diesem Browser bis morgen.
+
+Mit **Nicht mehr automatisch öffnen** schaltest du das Popup auf allen Geräten aus. Dabei wird nur die Einstellung im Athletenprofil gespeichert (`preferences.dailyCheckIn`). Über **Startseite → Heute → Morgen-Check-in starten** kannst du weiterhin einchecken. Unter **Coach → Profil & Planoptionen → Coach-Verhalten** kannst du das automatische Öffnen wieder einschalten und mit **Coach-Verhalten speichern** bestätigen.
 
 Der Check-in umfasst sieben Fragen zum Antippen, jeweils 1–5: Wohlbefinden (sehr schlecht – ausgezeichnet), Erholung (erschöpft – frisch), Stress (entspannt – sehr gestresst), Muskelkater (keiner – extrem), Stimmung (negativ – euphorisch), Ernährung am Vortag (zu wenig – passend – zu viel) und Alkohol am Vorabend (nein, 1–2 Getränke, mehr).
 

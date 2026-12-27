@@ -298,6 +298,22 @@ test('later keeps a hint in the plan that starts the adaptation from there', asy
   expect(container.querySelector('.claude-prompt q').textContent).toContain('thresholds');
 });
 
+test('Coach-Verhalten reflects a popup opt-out and can re-enable it without rewriting plan settings', async () => {
+  const onDailyCheckInChange = jest.fn();
+  const props = { initialSection: 'behavior', onDailyCheckInChange };
+  await render({ ...props, today: todayView });
+  const checkbox = () => container.querySelector('.settings-section input[type="checkbox"]');
+  expect(checkbox().checked).toBe(true);
+  server.profile.preferences.dailyCheckIn = false;
+  await render({ ...props, today: { ...todayView, dailyCheckIn: false } });
+  expect(checkbox().checked).toBe(false);
+  await click(checkbox());
+  await click(button('Coach-Verhalten speichern'));
+  expect(writes('/api/athlete-profile').map(r => r.body)).toEqual([{ preferences: { dailyCheckIn: true } }]);
+  expect(writes('/api/coach/plan/settings')).toHaveLength(0);
+  expect(onDailyCheckInChange).toHaveBeenCalledWith(true);
+});
+
 test('without a plan, changes are saved without asking and the plan section creates one', async () => {
   server.plan = { revision: 0, blocks: [], weeks: {} };
   server.settings = null;

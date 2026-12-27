@@ -253,11 +253,17 @@ function SourcesSection({ ctx }) {
 
 function BehaviorSection({ ctx }) {
   const { profile, settings } = ctx.data;
-  const [mode, setMode] = useState(settings?.replanMode || 'afterReview');
-  const [dailyCheckIn, setDailyCheckIn] = useState(profile.preferences.dailyCheckIn !== false);
+  const savedMode = settings?.replanMode || 'afterReview';
+  const autoOpen = ctx.dailyCheckIn ?? (profile.preferences.dailyCheckIn !== false);
+  const [mode, setMode] = useState(savedMode);
+  const [dailyCheckIn, setDailyCheckIn] = useState(autoOpen);
+  useEffect(() => { setDailyCheckIn(autoOpen); }, [autoOpen]);
   const save = () => ctx.run('Coach-Verhalten wird gespeichert …', async () => {
-    if (settings) ctx.update({ settings: (await ctx.request('/api/coach/plan/settings', 'PUT', { startDate: settings.startDate, endDate: settings.endDate, replanMode: mode })).settings });
-    await ctx.saveProfile({ preferences: { dailyCheckIn } });
+    if (settings && mode !== savedMode) ctx.update({ settings: (await ctx.request('/api/coach/plan/settings', 'PUT', { startDate: settings.startDate, endDate: settings.endDate, replanMode: mode })).settings });
+    if (dailyCheckIn !== autoOpen) {
+      await ctx.saveProfile({ preferences: { dailyCheckIn } });
+      ctx.onDailyCheckInChange?.(dailyCheckIn);
+    }
     ctx.saved('Coach-Verhalten gespeichert.');
   });
   return <Section title="Coach-Verhalten">
@@ -265,7 +271,8 @@ function BehaviorSection({ ctx }) {
     {settings ? <div className="onboarding-priorities" role="radiogroup" aria-label="Nachplanen">{REPLAN_MODES.map(([key, name, text]) =>
       <button key={key} type="button" role="radio" aria-checked={mode === key} onClick={() => setMode(key)}><strong>{name}</strong><small>{text}</small></button>)}</div>
       : <p className="coach-muted">Das legst du fest, sobald dein Plan steht.</p>}
-    <label className="coach-checkbox"><input type="checkbox" checked={dailyCheckIn} onChange={e => setDailyCheckIn(e.target.checked)} />Morgen-Check-in beim ersten Öffnen am Tag anzeigen</label>
+    <label className="coach-checkbox"><input type="checkbox" checked={dailyCheckIn} onChange={e => setDailyCheckIn(e.target.checked)} />Morgen-Check-in einmal täglich automatisch öffnen</label>
+    <p className="coach-muted">Du kannst den Check-in jederzeit auf der Startseite unter „Heute“ öffnen.</p>
     <div className="coach-actions"><button type="button" className="coach-primary" disabled={!!ctx.busy} onClick={save}>Coach-Verhalten speichern</button></div>
   </Section>;
 }
@@ -291,7 +298,7 @@ const PAGES = { profile: ProfileSection, training: TrainingSection, thresholds: 
 /** The settings area. onChanged runs after every save, onAdapt(changes) starts adapting the plan. pending are the
  * plan-relevant changes since the last answer to "Plan anpassen?"; the host keeps them, so they outlast this area. */
 export default function CoachSettings({ apiBase = '', section = 'profile', onSection, eventId, planActive, pending = [], onPending, onChanged, onAdapt,
-  onEndPlan, onNewPlan }) {
+  onEndPlan, onNewPlan, dailyCheckIn, onDailyCheckInChange }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -335,7 +342,7 @@ export default function CoachSettings({ apiBase = '', section = 'profile', onSec
     setNotice('Gut, später. Der Plan erinnert dich daran.');
   });
 
-  const ctx = data && { apiBase, data, request, run, busy, update, saveProfile, saved, reloadBackground };
+  const ctx = data && { apiBase, data, request, run, busy, update, saveProfile, saved, reloadBackground, dailyCheckIn, onDailyCheckInChange };
   const messages = <>
     {error && <div role="alert" className="coach-message error">{error}{!data && <button type="button" onClick={() => setAttempt(a => a + 1)}>Erneut laden</button>}</div>}
     {notice && <div role="status" className="coach-message success">{notice}</div>}
