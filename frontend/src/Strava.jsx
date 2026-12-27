@@ -79,6 +79,7 @@ export function StravaUpload({ activity, apiBase }) {
     {result.pending && checks >= 15 && <button type="button" onClick={() => setChecks(0)}>Status prüfen</button>}
     {!result.activityId && !result.pending && <>
       <p>Start am {new Date(activity.date).toLocaleString('de-DE')}. Nach der Duplikatprüfung wird die Datei mit Strecke und Messwerten gesendet.</p>
+      <p>Wer die Aktivität sehen kann, hängt von deinen <a href="https://www.strava.com/settings/privacy" target="_blank" rel="noreferrer">Privatsphäre-Einstellungen bei Strava</a> ab.</p>
       {activity.canRepairClockJump ? <p>Bitte zuerst den Uhrsprung unter „Startzeit ändern“ prüfen.</p> :
         <button type="button" disabled={busy} onClick={upload}>{busy ? 'Wird geprüft und gesendet…' :
           result.retry ? 'Auf Strava geprüft, erneut senden' : 'Zu Strava hochladen'}</button>}
