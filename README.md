@@ -196,6 +196,18 @@ Training Plēnum holt neue Aktivitäten selbst aus Garmin Connect, als originale
 - **Das Passwort wird nicht gespeichert.** Nur der Anmelde-Token bleibt, verschlüsselt mit dem lokalen Serverschlüssel (`.run/ai-encryption-key.txt`). **Trennen** löscht die Anmeldung, importierte Aktivitäten bleiben.
 - Braucht **Python 3.12 oder neuer** (im Docker-Image enthalten).
 
+## Strava
+
+1. [Bei Strava eine API-Anwendung einrichten](https://www.strava.com/settings/api). Als Authorization Callback Domain den Host der Plēnum-API eintragen, lokal z. B. `localhost`.
+2. Im Backend `STRAVA_CLIENT_ID` und `STRAVA_CLIENT_SECRET` setzen. Bei Docker Compose können beide Werte in die lokale, nicht versionierte `.env` neben `docker-compose.yml`. Danach das Backend neu erstellen. Das Secret gehört ausschließlich auf den Server.
+3. Der Standard für `STRAVA_REDIRECT_URI` ist `http://localhost:5000/api/strava/callback`. Für ein anderes Gerät eine im Browser erreichbare HTTPS-Adresse mit diesem Pfad verwenden. Den Host wie bei Garmin über `TRAINHUB_REMOTE_URL` freigeben. Die private Plēnum-Instanz muss dafür nicht öffentlich erreichbar sein.
+4. Unter **Import und Export → Strava** verbinden und im neuen Tab beide Aktivitätsrechte bestätigen. Plēnum speichert Zugangs- und Erneuerungstoken mit dem lokalen Serverschlüssel verschlüsselt. Hier kannst du die Verbindung wieder trennen.
+5. Prüfe vor dem Upload die [Standardsichtbarkeit bei Strava](https://www.strava.com/settings/privacy). In einer Aktivität **Zu Strava hochladen** wählen. Dabei gehen Titel und die einzelne Aufzeichnung (FIT, FIT.GZ als FIT, TCX oder GPX) einschließlich GPS und Messwerten an Strava. Ist die Startzeit korrigiert, verwendet Plēnum den korrigierten Export.
+
+Vor jedem Upload prüft Plēnum vorhandene Aktivitäten im Zeitfenster von zwei Minuten um den Start. Bei korrigierten FIT-Dateien wird zusätzlich der ursprüngliche Start geprüft. Dafür braucht die App auch Leserechte für private Aktivitäten. Ein Treffer oder eine fehlgeschlagene Prüfung stoppt den Upload. Prüfe bei größeren Zeitabweichungen auch selbst, ob Garmin die Aktivität schon übertragen hat. Bei unbestätigtem Empfang zuerst bei Strava nachsehen. Die App sendet nie automatisch erneut.
+
+Technische Referenz zu [Strava OAuth](https://developers.strava.com/docs/authentication/) und [Uploads](https://developers.strava.com/docs/uploads/).
+
 ## Coach
 
 Verbinde [Claude über MCP](CLAUDE-UND-TAILSCALE.md) und wähle unter **Claude & Fernzugriff** die Berechtigung **Coaching**.
@@ -414,7 +426,7 @@ Die Endpunkte des KI-Coachs stehen in [AI-COACH.md](AI-COACH.md).
 - [ ] Coach-Accounts mit Zugriff auf Athleten
 - [ ] Erweiterte Analysen (Leistungskurve, Zonentabellen)
 - [x] Garmin Connect (Aktivitäten abholen, geplante Einheiten in den Garmin-Kalender)
-- [ ] Strava-Anbindung
+- [x] [Strava](#strava) verbinden und einzelne Aufzeichnungen hochladen
 - [ ] WHOOP 4.0: Rohdaten per Bridge ✓, Erholung/HRV/Schlaf/Belastung ✓, Planungshinweise ✓, Coach-Kontext
 - [x] TSS fürs Radfahren mit einstellbarer FTP (TSS fürs Laufen folgt)
 - [ ] Trainingsplan-Builder

@@ -1196,6 +1196,7 @@ from appearance import register_appearance
 from route_planner import register_routes
 from whoop_sync import register_whoop, start_whoop_worker
 from garmin_sync import register_garmin, start_garmin_worker, upgrade_garmin_tables
+from strava import register_strava
 from mcp_server import register_mcp
 register_remote_access(app)
 register_coach(app, db, User, Activity, PlannedWorkout, DEMO_USER_ID, load_analytics_rows, load_effort_rows)
@@ -1203,6 +1204,7 @@ register_appearance(app)
 register_routes(app, db, Activity, DEMO_USER_ID)
 register_whoop(app, db, User, DEMO_USER_ID)
 register_garmin(app, db, Activity, PlannedWorkout, DEMO_USER_ID, import_recording, ImportRejected)
+register_strava(app, db, Activity, DEMO_USER_ID)
 register_mcp(app, db, DEMO_USER_ID)
 
 

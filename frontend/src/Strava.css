@@ -1,0 +1,8 @@
+.strava { display: grid; justify-items: start; gap: 10px; font-size: 14px; line-height: 1.5; }
+.strava [aria-live]:empty { display: none; }
+.strava p { color: var(--muted); }
+.strava [role=alert] { color: var(--danger); }
+.strava a { color: var(--accent-text); text-underline-offset: 3px; }
+.activity-detail .strava button { min-height: 44px; padding: 8px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-control); font: inherit; font-weight: 600; cursor: pointer; }
+.activity-detail .strava button:hover { background: var(--hover); }
+.activity-detail .strava button:disabled { opacity: .6; cursor: wait; }

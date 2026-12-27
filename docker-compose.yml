@@ -28,6 +28,9 @@ services:
       - upload_data:/app/uploads
     environment:
       - FLASK_ENV=development
+      - STRAVA_CLIENT_ID
+      - STRAVA_CLIENT_SECRET
+      - STRAVA_REDIRECT_URI
       - DATABASE_URL=sqlite:////app/data/trainhub.db
       - UPLOAD_FOLDER=/app/uploads
       # Created on first start next to the database; back it up separately from trainhub.db.
