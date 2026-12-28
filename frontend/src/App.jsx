@@ -220,12 +220,39 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    api('/api/workouts').then(saved => { if (active) setPlannedWorkouts(saved); })
-      .catch(error => { if (active) setWorkoutLoadError('Geplante Workouts konnten nicht geladen werden. ' + error.message); });
-    return () => { active = false; };
+  const workoutRequest = useRef(0);
+  const reloadWorkouts = useCallback(async () => {
+    const request = ++workoutRequest.current;
+    try {
+      const saved = await api('/api/workouts');
+      if (request !== workoutRequest.current) return;
+      setPlannedWorkouts(saved);
+      setWorkoutLoadError('');
+    } catch (error) {
+      if (request === workoutRequest.current) setWorkoutLoadError('Geplante Workouts konnten nicht geladen werden. ' + error.message);
+    }
   }, []);
+  useEffect(() => {
+    reloadWorkouts();
+    return () => { workoutRequest.current += 1; };
+  }, [reloadWorkouts]);
+  // Claude can change the calendar while the web app is in the background.
+  useEffect(() => {
+    if (!ai || workoutEditor || draggedWorkout) return undefined;
+    let loading = false;
+    const resume = async () => {
+      if (document.hidden || loading) return;
+      loading = true;
+      await reloadWorkouts();
+      loading = false;
+    };
+    window.addEventListener('focus', resume);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      window.removeEventListener('focus', resume);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [ai, workoutEditor, draggedWorkout, reloadWorkouts]);
 
   // WHOOP recovery days for Today, the calendar and the dashboard. Optional: without
   // a strap (or when the request fails) every view works as before.
@@ -311,8 +338,6 @@ export default function App() {
     : garmin.lastSyncAt ? { text: `Garmin · ${timeAgo(garmin.lastSyncAt)}` } : null;
   const openHub = (view = 'overview', selection = null) => setHub({ view, selection });
 
-  const reloadWorkouts = () => api('/api/workouts').then(saved => { setPlannedWorkouts(saved); setWorkoutLoadError(''); })
-    .catch(error => setWorkoutLoadError(error.message));
   // "Behalten" protects a session from the coach only, so it means nothing without AI features.
   const kept = workout => ai && workout.locked;
   // Moves a planned workout to another day: shown immediately, reverted if the server refuses.
@@ -618,7 +643,7 @@ export default function App() {
             onboardingVersion={onboardingVersion}
             apiBase={API} workouts={plannedWorkouts} onOpenWorkout={openWorkout}
             onBusyChange={coachBusyChanged} onTodayChanged={setToday} onDailyCheckInChange={changeDailyCheckIn}
-            onWorkoutsChanged={() => api('/api/workouts').then(saved => { setPlannedWorkouts(saved); setWorkoutLoadError(''); })} />
+            onWorkoutsChanged={reloadWorkouts} />
         </div>}
       </main>
       </div>

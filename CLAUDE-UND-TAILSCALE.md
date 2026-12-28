@@ -30,7 +30,9 @@ Unter **Claude & Fernzugriff** legst du fest, was alle verbundenen Clients dürf
 
 - **Nur lesen** ist die Voreinstellung. Claude kann Training, Wochenanalysen, Check-ins, WHOOP-Erholung und das Gedächtnis einsehen.
 - **Coaching** erlaubt zusätzlich das Erstellen und Erweitern von Trainingsplänen, Beantworten offener Coach-Anfragen, Speichern von Feedback und Wochenberichten, Ergänzen von Erkenntnissen und geprüfte Planvorschläge mit Bestätigung.
-- **Coaching & Kalender** erlaubt zusätzlich das direkte Anlegen, Ändern und Löschen freier Workouts und Vorlagen. In Planwochen sind direkte Kalenderänderungen über MCP gesperrt. Kalenderänderungen können mit Garmin synchronisiert werden.
+- **Coaching & Kalender** erlaubt zusätzlich das direkte Anlegen, Ändern und Löschen freier Workouts und Vorlagen. Auf deinen ausdrücklichen Auftrag kann Claude eine bestehende Einheit auch in einer Planwoche sofort ändern. „Behalten“ schützt sie vor Änderungen. Kalenderänderungen können mit Garmin synchronisiert werden.
+
+Sag zum Beispiel „Verschiebe die Radeinheit von morgen auf heute und ändere sie auf zwei Stunden mit 4 × 4 Minuten und je vier Minuten Pause dazwischen.“ Claude kann Datum und Ablauf in einem Schritt speichern. Die Einheit behält ihre ID. Wenn mehrere Einheiten infrage kommen, soll Claude nachfragen. Für Empfehlungen und die Wochenplanung bleibt die Vorschau mit Freigabe erhalten.
 
 ### Zwei-Faktor-Anmeldung für den Claude-Connector
 
@@ -157,7 +159,8 @@ Claude kann den Vorschlag über MCP anlegen und nach deiner Freigabe übernehmen
 | `create_training_plan`, `adapt_training_plan`, `advance_training_plan` | Auf ausdrücklichen Auftrag Plan erstellen, anpassen oder ergänzen |
 | `next_coach_request`, `answer_coach_request` | Offene Anfragen der App abholen und beantworten |
 | `get_planned_workout` | Einzelne Einheit mit Intervallen, Zielbereichen und Sperrstatus |
-| `create_planned_workout`, `update_planned_workout`, `copy_planned_workout`, `delete_planned_workout` | Kalender bearbeiten. Zum Verschieben reichen ID und neues Datum. Eine Kopie erhält eine neue ID. |
+| `update_planned_workout` | Für eine direkte Änderung genügen auch in Planwochen `id` und `workout`. In `workout` stehen nur geänderte Felder, etwa `date` und `steps` zusammen. |
+| `create_planned_workout`, `copy_planned_workout`, `delete_planned_workout` | Freie Einheiten außerhalb von Planwochen anlegen, kopieren oder löschen. Eine Kopie erhält eine neue ID. |
 | `list_workout_templates`, `get_workout_template` | Eigene Vorlagen durchsuchen und den vollständigen Ablauf lesen |
 | `create_workout_template`, `update_workout_template`, `delete_workout_template`, `schedule_workout_template` | Eigene Vorlagen verwalten und für ein Datum einplanen. Vorlagenänderungen lassen bereits geplante Einheiten unverändert. |
 

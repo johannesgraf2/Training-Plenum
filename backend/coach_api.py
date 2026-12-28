@@ -228,7 +228,11 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
                     session['locked'] = bool(actual.locked)
                     if definition != original:
                         session['manuallyEdited'] = True
+                        if definition['steps'] != original['steps']:
+                            # The new intervals can change the day's load without changing the original coach template.
+                            session['rendered']['hard'] = any(s['intensity'] == 'interval' for s in flat_steps(definition['steps']))
                         session['rendered'].update(workout=definition, name=definition['name'], date=definition['date'],
+                                                   sport=definition['sport'], notes=definition.get('notes', ''),
                                                    durationMin=workout_minutes(definition), estimatedTss=None)
                         session['day'] = DAYS[day_date(definition['date']).weekday()]
                     if iso_week(day_date(definition['date'])) != week['week']:
@@ -342,9 +346,10 @@ def register_coach(app, db, User, Activity, PlannedWorkout, user_id, load_rows, 
             owned.add(session['id'])
             if session['rendered']['date'] != stamp:
                 continue
-            result.append({'id': session['id'], 'source': 'coach', 'name': session['rendered']['name'],
-                           'sport': TEMPLATES[session['template']]['sport'], 'durationMin': session['rendered']['durationMin'],
-                           'hard': session['template'] in GROUPS['hard'], 'locked': session.get('locked', False)})
+            rendered = session['rendered']
+            result.append({'id': session['id'], 'source': 'coach', 'name': rendered['name'],
+                           'sport': rendered.get('sport') or TEMPLATES[session['template']]['sport'], 'durationMin': rendered['durationMin'],
+                           'hard': rendered.get('hard', session['template'] in GROUPS['hard']), 'locked': session.get('locked', False)})
         for identity, row in (workouts() if saved is None else saved).items():
             definition = json.loads(row.definition)
             if identity in owned or definition['date'] != stamp:
