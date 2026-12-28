@@ -109,3 +109,12 @@ test('the AI switch saves only itself and keeps its state when saving fails', as
   expect(host.querySelector('[role="alert"]').textContent).toBe('Datenbank gesperrt.');
   expect(ai().checked).toBe(true);
 });
+
+test('opens the scale from the profile menu', async () => {
+  const onOpenScale = jest.fn();
+  await act(async () => root.render(<UserMenu user={stored} onOpenScale={onOpenScale} />));
+  await open();
+  await act(async () => button('Waage').click());
+  expect(onOpenScale).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+});

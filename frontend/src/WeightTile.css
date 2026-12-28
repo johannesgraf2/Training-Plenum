@@ -1,0 +1,19 @@
+.weight-tile { font-variant-numeric: tabular-nums; }
+.weight-figures { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.weight-figures strong { font-size: 30px; line-height: 1.1; letter-spacing: -.03em; }
+.weight-figures small { color: var(--muted); font-size: 16px; font-weight: 500; letter-spacing: normal; }
+.weight-change { text-align: right; }
+.weight-change b { font-size: 16px; font-weight: 600; }
+.weight-figures time, .weight-change span { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.weight-chart { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 12px; margin: 24px 6px 0 0; font-size: 12px; color: var(--muted); }
+.weight-axis, .weight-dates { display: flex; justify-content: space-between; }
+.weight-axis { flex-direction: column; text-align: right; line-height: 0; }
+.weight-dates { grid-column: 2; }
+.weight-plot { position: relative; height: 96px; color: var(--accent); cursor: crosshair; touch-action: pan-y; }
+.weight-plot:focus-visible { outline: 2px solid var(--focus); outline-offset: 5px; }
+.weight-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.weight-plot i { position: absolute; transform: translate(-50%, -50%); width: 6px; height: 6px; border-radius: 50%; background: currentColor; pointer-events: none; }
+.weight-plot .selected { width: 11px; height: 11px; border: 2px solid var(--card); box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent); }
+.weight-note { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.weight-tile .analysis-toggle { display: flex; width: 100%; margin-top: 14px; }
+.weight-tile .analysis-toggle button { flex: 1; padding-inline: 4px; white-space: nowrap; }

@@ -66,7 +66,7 @@ function AiSetting({ apiBase, user, onSaved }) {
   </div>;
 }
 
-export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfile, onOpenWhoop, onOpenGarmin, onOpenRemote }) {
+export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfile, onOpenWhoop, onOpenGarmin, onOpenScale, onOpenRemote }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => draftFrom(user));
   const [saving, setSaving] = useState(false);
@@ -140,6 +140,7 @@ export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfi
         </div>
         <div className="user-menu-gruppe">
           {onOpenGarmin && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenGarmin(); }}>Garmin Connect <Icon name="chevron" size={14} /></button>}
+          {onOpenScale && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenScale(); }}>Waage <Icon name="chevron" size={14} /></button>}
           {onOpenWhoop && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenWhoop(); }}>WHOOP <Icon name="chevron" size={14} /></button>}
           {onOpenRemote && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenRemote(); }}>{aiOn(user) ? 'Claude & Fernzugriff' : 'Fernzugriff'} <Icon name="chevron" size={14} /></button>}
         </div>

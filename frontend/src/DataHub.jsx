@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { StravaConnection } from './Strava';
+import Scale from './Scale';
 import FileImport from './FileImport';
 import GarminConnect, { monthText, syncGarmin, useGarminStatus } from './GarminSync';
 import ManualEntry from './ManualEntry';
@@ -13,6 +14,7 @@ import './DataHub.css';
 const VIEWS = {
   overview: ['Import und Export', 'Aktivitäten holen und geplante Workouts aufs Gerät bringen.'],
   garmin: ['Garmin Connect', 'Neue Aktivitäten kommen automatisch als originale FIT-Datei, geplante Einheiten gehen in deinen Garmin-Kalender. Ohne Export und USB-Kabel.'],
+  scale: ['Sanitas SBF 72', 'Der Mac empfängt deine Messungen per Bluetooth, auch wenn der Browser geschlossen ist.'],
   strava: ['Strava', 'Du entscheidest für jede Aktivität einzeln, ob sie an Strava gesendet wird.'],
   usb: ['Garmin per USB', 'Aktivitäten direkt vom angeschlossenen Gerät holen.'],
   files: ['Dateien & Exporte', 'Eine Datei, alle Dateien oder einen ganzen Exportordner.'],
@@ -79,6 +81,12 @@ function Overview({ apiBase, garmin, setGarmin, workouts, activities, go, onOpen
       </ul>
       {syncError && <p role="alert" className="batch-error">{syncError}</p>}
     </section>
+    <section aria-labelledby="hub-scale">
+      <h3 id="hub-scale">Körperwerte</h3>
+      <ul className="hub-sources">
+        <Source title="Sanitas SBF 72" text="Waage mit dem Mac verbinden und Messverlauf ansehen." onOpen={() => go('scale')} />
+      </ul>
+    </section>
     <section aria-labelledby="hub-share">
       <h3 id="hub-share">Aktivitäten teilen</h3>
       <ul className="hub-sources">
@@ -136,7 +144,7 @@ export default function DataHub({ apiBase, initialView = 'overview', initialSele
   const keys = event => {
     if (event.key === 'Escape') close();
     if (event.key !== 'Tab') return;
-    const elements = Array.from(event.currentTarget.querySelectorAll('button:not(:disabled), input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), a[href]')).filter(element => !element.hidden);
+    const elements = Array.from(event.currentTarget.querySelectorAll('button:not(:disabled), input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, a[href]')).filter(element => !element.hidden);
     const first = elements[0], last = elements[elements.length - 1];
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -154,6 +162,7 @@ export default function DataHub({ apiBase, initialView = 'overview', initialSele
         <button type="button" className="batch-close" aria-label="Dialog schließen" disabled={busy} onClick={close}><Icon name="close" size={16} /></button>
       </header>
       {view === 'overview' && <Overview apiBase={apiBase} garmin={garmin.status} setGarmin={garmin.setStatus} workouts={workouts} activities={activities} go={go} onOpen={open} />}
+      {view === 'scale' && <Scale apiBase={apiBase} />}
       {view === 'strava' && <StravaConnection apiBase={apiBase} />}
       {view === 'garmin' && <GarminConnect apiBase={apiBase} status={garmin.status} setStatus={garmin.setStatus} loadError={garmin.error} onBusyChange={setBusy} />}
       {(view === 'usb' || view === 'files') && <FileImport key={view} apiBase={apiBase} usb={view === 'usb'} selection={selection}

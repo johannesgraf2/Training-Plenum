@@ -44,7 +44,7 @@ test('the overview shows every source, the Garmin state and both ways to the dev
   await render();
   expect(title()).toBe('Import und Export');
   const sources = Array.from(host.querySelectorAll('.hub-source strong')).map(node => node.textContent);
-  expect(sources).toEqual(['Garmin Connect', 'Garmin per USB', 'Dateien & Exporte', 'Manuell eintragen', 'Strava', 'Über Garmin Connect (automatisch)', 'Per USB als FIT-Datei']);
+  expect(sources).toEqual(['Garmin Connect', 'Garmin per USB', 'Dateien & Exporte', 'Manuell eintragen', 'Sanitas SBF 72', 'Strava', 'Über Garmin Connect (automatisch)', 'Per USB als FIT-Datei']);
   expect(host.textContent).toContain('Zuletzt vor 2 h: 2 neu, 1 schon vorhanden');
   expect(host.textContent).toContain('An: 3 Einheiten im Garmin-Kalender');
   expect(host.textContent).toContain('2 kommende Workouts herunterladen');
@@ -117,4 +117,53 @@ test('summarizes times and the Garmin state in words', () => {
   expect(garminSummary({ ...connected, syncing: true, progress: { done: 3, total: 9 } }).text).toBe('Abgleich läuft: 3 von 9');
   expect(garminSummary({ available: false }).text).toBe('Auf diesem Server nicht verfügbar');
   expect(garminSummary({ ...connected, history: { running: true, through: '2025-06-01' } }).text).toBe('Ältere Aktivitäten werden nachgeladen, geprüft bis Juni 2025');
+});
+
+test('pairs only a chosen Sanitas slot, preserves leading zeros and shows the updated history', async () => {
+  const device = '6EACEDD6-2096-4B17-9D96-1E6B25CAE214';
+  const empty = { installed: true, online: true, measurements: [], devices: [] };
+  let scale = empty;
+  const get = global.fetch;
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (!url.startsWith('/api/scale')) return get(url, options);
+    if (url.endsWith('search')) scale = { ...empty, searching: true, devices: [device], state: 'scanning' };
+    else if (options.method === 'POST') scale = { ...empty, ...JSON.parse(options.body), state: 'pin', needsPin: true };
+    else if (options.method === 'PUT') scale = { ...scale, state: 'ready', needsPin: false, verified: true };
+    else if (options.method === 'DELETE') scale = { ...empty, measurements: scale.measurements };
+    return json({ ...scale });
+  });
+  await render();
+  await click('Sanitas SBF 72');
+  expect(title()).toBe('Sanitas SBF 72');
+  await click('Waage suchen');
+  expect(button('CAE214 verbinden').disabled).toBe(true);
+  await act(async () => Simulate.change(host.querySelector('select'), { target: { value: '3' } }));
+  await click('CAE214 verbinden');
+  expect(scale).toMatchObject({ device, slot: 3, updateProfile: true });
+  const input = host.querySelector('input[type="password"]');
+  await act(async () => Simulate.change(input, { target: { value: '0016' } }));
+  await click('Code bestätigen');
+  expect(global.fetch).toHaveBeenLastCalledWith('/api/scale', expect.objectContaining({ method: 'PUT', body: '{"pin":"0016"}' }));
+  expect(host.querySelector('input[type="password"]')).toBeNull();
+  scale.measurements = [{ at: '2026-10-10T07:30:00Z', weight: 73.5, fat: 16.2, water: 57.8, bmi: 23.7 }];
+  await act(async () => jest.advanceTimersByTime(4000));
+  expect(host.textContent).toContain('73,5 kg');
+  expect(host.textContent).toContain('57,8 %');
+  expect(host.textContent).not.toContain('Muskeln');
+  await click('Waage trennen');
+  expect(host.textContent).toContain('73,5 kg');
+  expect(button('Waage suchen')).toBeDefined();
+});
+
+test('explains Bluetooth permissions and leaves previous readings accessible offline', async () => {
+  const get = global.fetch;
+  let online = true;
+  global.fetch = jest.fn(async (url, options) => url === '/api/scale' ? json({ installed: true, online, state: 'permission',
+    measurements: [{ at: '2026-10-10T07:30:00Z', weight: 73.5 }] }) : get(url, options));
+  await render({ initialView: 'scale' });
+  expect(host.textContent).toContain('Datenschutz & Sicherheit');
+  online = false;
+  await act(async () => jest.advanceTimersByTime(4000));
+  expect(host.textContent).toContain('Mac-Dienst offline');
+  expect(host.textContent).toContain('73,5 kg');
 });

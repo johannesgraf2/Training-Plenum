@@ -529,7 +529,7 @@ export default function App() {
         {listVisible && phone && !!activities.length && <button type="button" className="icon-knopf" aria-label="Suchen" aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={20} /></button>}
         <UserMenu apiBase={API} user={user}
           onSaved={(saved, changed) => { setUser(saved); if (changed) { if (selected) openActivity({ id: selected.id }); setProfileVersion(v => v + 1); showToast('Profil gespeichert.'); } }}
-          onOpenCoachProfile={() => openCoachSettings('events')} onOpenWhoop={() => setShowWhoop(true)} onOpenGarmin={() => openHub('garmin')}
+          onOpenCoachProfile={() => openCoachSettings('events')} onOpenWhoop={() => setShowWhoop(true)} onOpenGarmin={() => openHub('garmin')} onOpenScale={() => openHub('scale')}
           onOpenRemote={() => setShowRemote(true)} />
       </Topbar>}
 
@@ -549,7 +549,7 @@ export default function App() {
           <Home apiBase={API} activities={activities} plannedWorkouts={plannedWorkouts} workoutLoadError={workoutLoadError}
             onReloadWorkouts={reloadWorkouts} onOpenActivity={openActivity} onAllActivities={() => openPage('activities')} onOpenWorkout={setWorkoutEditor}
             onEditGoal={() => openCoachSettings('events')} bestEffortsYear={calMonth.getFullYear()}
-            whoopDays={whoopDays} onOpenWhoop={() => setShowWhoop(true)} onOpenCoach={() => openCoachPlan()} onStartOnboarding={startOnboarding}
+            whoopDays={whoopDays} onOpenWhoop={() => setShowWhoop(true)} onOpenScale={() => openHub('scale')} onOpenCoach={() => openCoachPlan()} onStartOnboarding={startOnboarding}
             today={today} onOpenCheckIn={() => setCheckInOpen(true)} user={user} ai={ai} eventsVersion={eventsVersion} />
         ) : page === 'calendar' && phone ? (() => {
           const last = addDays(calWeekStart, 6), middle = addDays(calWeekStart, 3);

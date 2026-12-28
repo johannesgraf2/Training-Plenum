@@ -6,7 +6,7 @@ import { powerStep } from './workoutModel';
 
 jest.mock('./BestEfforts', () => () => null);
 
-let container, root, originalFetch, profile, appearance, sparklines, coachPlan, coachEvents;
+let container, root, originalFetch, profile, appearance, sparklines, coachPlan, coachEvents, weights;
 beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-01-28T09:00:00'));
@@ -16,10 +16,12 @@ beforeEach(() => {
   profile = { source: 'athlete', goal: { type: 'endurance', name: '', date: null, target: null } };
   appearance = { background: 'default', backgroundImage: null, raceGoalImage: null };
   sparklines = {};
+  weights = { linked: false, measurements: [] };
   coachPlan = null; coachEvents = null;
   global.fetch = jest.fn(async (url, options = {}) => {
     if (url === 'http://api/api/athlete-profile') return { ok: true, json: async () => profile };
     if (url === 'http://api/api/appearance') return { ok: true, json: async () => appearance };
+    if (url === 'http://api/api/scale/weight') return { ok: true, json: async () => weights };
     if (url === 'http://api/api/appearance/race-goal/image' && options.method === 'DELETE') return { ok: true, json: async () => ({ ...appearance, raceGoalImage: null }) };
     if (url.startsWith('http://api/api/activities/sparklines?ids=')) return { ok: true, json: async () => sparklines };
     if (url.startsWith('http://api/api/coach/plan/weeks?')) return coachPlan ? { ok: true, json: async () => coachPlan } : { ok: false, json: async () => ({}) };
@@ -178,6 +180,57 @@ test('without a plan the training phase invites to create one', async () => {
 
 const renderHome = (props = {}) => act(async () => root.render(<Home apiBase="http://api" activities={[]} plannedWorkouts={[]} onOpenWorkout={() => {}}
   onOpenActivity={() => {}} onEditGoal={() => {}} onReloadWorkouts={() => {}} {...props} />));
+
+test('weight follows recovery, shows both readings of the first day and opens the scale', async () => {
+  weights = { linked: true, measurements: [
+    { at: '2026-01-28T07:05:47', weight: 72.1 }, { at: '2026-01-28T07:06:22', weight: 72.1 },
+  ] };
+  const onOpenScale = jest.fn();
+  await renderHome({ whoopDays: { '2026-01-28': { source: 'noop' } }, onOpenScale });
+  const card = container.querySelector('.recovery-tile').nextElementSibling;
+  expect(card.querySelector('h2').textContent).toBe('Gewicht');
+  expect(card.querySelector('time').textContent).toBe('Heute, 07:06 Uhr');
+  expect(card.querySelector('.weight-change').textContent).toBe('0,0 kgseit 07:05 Uhr');
+  expect(card.querySelector('polyline').getAttribute('points')).toBe('0,50 300,50');
+  expect(card.querySelector('.weight-note').textContent).toBe('Tagesverlauf · 2 Messungen');
+  expect(card.querySelector('.analysis-toggle')).toBeNull();
+  const plot = card.querySelector('[role="slider"]');
+  act(() => plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+  expect(plot.getAttribute('aria-valuetext')).toBe('Heute, 07:05 Uhr, 72,1 kg');
+  act(() => button('Waage').click());
+  expect(onOpenScale).toHaveBeenCalledTimes(1);
+});
+
+test('weight compares the last reading per local day across the chosen calendar range', async () => {
+  weights = { linked: false, measurements: [
+    { at: '2025-11-25T09:30:00', weight: 74.4 }, { at: '2026-01-01T08:20:00', weight: 74 },
+    { at: '2026-01-22T06:30:00', weight: 72 }, { at: '2026-01-22T22:30:00', weight: 72.2 },
+    { at: '2026-01-28T09:00:00', weight: 72.5 },
+  ] };
+  await renderHome();
+  const card = container.querySelector('.weight-tile');
+  expect(button('30 Tage').getAttribute('aria-pressed')).toBe('true');
+  expect(card.querySelector('.weight-note').textContent).toContain('3 Messtage');
+  expect(card.querySelector('.weight-change b').textContent).toBe('-1,5 kg');
+  act(() => button('7 Tage').click());
+  expect(card.querySelector('.weight-change b').textContent).toBe('+0,3 kg');
+  expect(card.querySelector('[role="slider"]').getAttribute('aria-valuemax')).toBe('2');
+  act(() => button('90 Tage').click());
+  expect(card.querySelector('.weight-change b').textContent).toBe('-1,9 kg');
+  expect(card.querySelector('.weight-note').textContent).toContain('4 Messtage');
+});
+
+test('weight stays hidden without a link or history and refreshes after pairing and a first reading', async () => {
+  await renderHome();
+  expect(container.querySelector('.weight-tile')).toBeNull();
+  weights = { linked: true, measurements: [] };
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(container.querySelector('.weight-tile').textContent).toContain('Deine erste Messung');
+  weights = { linked: true, measurements: [{ at: '2026-01-28T07:15:00', weight: 72.5 }] };
+  await act(async () => { jest.advanceTimersByTime(30000); });
+  expect(container.querySelector('.weight-figures strong').textContent).toBe('72,5 kg');
+  expect(container.querySelector('.weight-plot')).toBeNull();
+});
 
 test('a day without plans or sessions is shown as a rest day', async () => {
   await renderHome();
