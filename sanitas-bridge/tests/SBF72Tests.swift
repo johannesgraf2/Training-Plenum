@@ -25,7 +25,9 @@ struct Tests {
         precondition(SBF72.clock(summer, zone: berlin) == Data(word(2026) + [6, 28, 1, 15, 34, 7, 0, 0]))
         let w = try decoder.decode(Data(kg), body: false, slot: 3)!
         let compact = word(0x398) + word(162) + word(6900) + word(424) + word(11500) + word(8500) + word(4500)
+        let received = testReconnection(weight: Data(kg), body: Data(compact))
         let follow = try decoder.decode(Data(compact), body: true, slot: 3)!
+        precondition(received == [w, follow, w])
         precondition(follow.at == w.at && follow.slot == 3 && follow.waterKg == 42.5 && follow.fat == 16.2)
         precondition((try? decoder.decode(Data(compact), body: true, slot: 3)) == nil)
         _ = try decoder.decode(Data(kg), body: false, slot: 3)
@@ -65,9 +67,9 @@ struct Tests {
         restarted.confirm(sent: 0, for: "b")
         precondition(restarted.records.isEmpty && restarted.link == "b")
         if CommandLine.arguments.contains("--fixture") {
-            print(String(decoding: try JSONEncoder().encode([w, follow]), as: UTF8.self))
+            print(String(decoding: try JSONEncoder().encode(received), as: UTF8.self))
         } else {
-            print("OK: SBF 72 measurements, profile filter, split packets and offline delivery")
+            print("OK: SBF 72 reconnection, consent, measurements, profile filter, split packets and offline delivery")
         }
     }
 }

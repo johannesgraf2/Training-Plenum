@@ -21,6 +21,20 @@ def iso(value):
     return value.isoformat() + 'Z' if value else None
 
 
+def radio_status(raw):
+    """Keep only the receiver's connection milestones, never arbitrary Bluetooth data."""
+    if not isinstance(raw, dict) or type(raw.get('scans')) is not int or raw['scans'] < 0:
+        return None
+    result = {'scans': raw['scans']}
+    for key in ('seenAt', 'connectedAt', 'receivedAt', 'otherAt'):
+        timestamp = raw.get(key)
+        if type(timestamp) is int and 1577836800 <= timestamp <= time.time() + 300:
+            result[key] = iso(datetime.fromtimestamp(timestamp, timezone.utc).replace(tzinfo=None))
+    if raw.get('issue') in ('connect', 'setup', 'request', 'slot', 'invalid'):
+        result['issue'] = raw['issue']
+    return result
+
+
 def valid_record(record, slot, now):
     if not isinstance(record, dict) or type(record.get('slot')) is not int or record['slot'] != slot:
         return False
@@ -61,7 +75,7 @@ def register_scale(app, db, User, user_id):
 
     # Heartbeats are ephemeral. An idle Mac must not write to the training database every few seconds.
     lock = RLock()
-    agent = dict(seen=0, state='idle', devices=[], search_until=0)
+    agent = dict(seen=0, state='idle', devices=[], search_until=0, radio=None)
     app.config['SCALE_KEY_FILE'] = Path(app.root_path) / 'data' / 'sanitas.sha256'
 
     def online():
@@ -89,6 +103,7 @@ def register_scale(app, db, User, user_id):
     def status(link):
         rows = measurements().order_by(ScaleMeasurement.measured.desc()).limit(30)
         return jsonify(installed=app.config['SCALE_KEY_FILE'].is_file(), online=online(), state=agent['state'],
+                       radio=agent['radio'] if link else None,
                        devices=agent['devices'] if searching() else [], searching=searching(),
                        device=link.device if link else None, slot=link.slot if link else None,
                        verified=bool(link and link.verified), needsPin=bool(link and not link.pin),
@@ -112,7 +127,7 @@ def register_scale(app, db, User, user_id):
                 if link:
                     db.session.delete(link)
                 db.session.commit()
-                agent.update(search_until=0, state='idle', devices=[])
+                agent.update(search_until=0, state='idle', devices=[], radio=None)
                 return status(None)
             body = request.get_json(silent=True)
             if not isinstance(body, dict):
@@ -127,7 +142,7 @@ def register_scale(app, db, User, user_id):
                 link = ScaleLink(user_id=user_id, device=body['device'], slot=body['slot'],
                                  update_profile=body.get('updateProfile', False))
                 db.session.add(link)
-                agent.update(search_until=0, state='idle', devices=[])
+                agent.update(search_until=0, state='idle', devices=[], radio=None)
             elif not link:
                 return jsonify(error='Bitte zuerst eine Waage auswählen.'), 409
             elif 'pin' in body:
@@ -188,7 +203,7 @@ def register_scale(app, db, User, user_id):
                 agent.update(devices=devices if searching() else [], state=body['state'])
                 return jsonify(search=searching())
             if body.get('link') == link.link:
-                agent['state'] = body['state']
+                agent.update(state=body['state'], radio=radio_status(body.get('radio')))
                 if link.pin and body['state'] == 'denied':
                     # Never retry a rejected code automatically.
                     link.pin = None

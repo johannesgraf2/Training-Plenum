@@ -155,6 +155,32 @@ test('pairs only a chosen Sanitas slot, preserves leading zeros and shows the up
   expect(button('Waage suchen')).toBeDefined();
 });
 
+test('distinguishes scanning, a different scale, contact without data and an actual transfer', async () => {
+  const get = global.fetch;
+  const scale = { installed: true, online: true, state: 'scanning', device: 'known', slot: 2, verified: true,
+    measurements: [], radio: { scans: 2 } };
+  global.fetch = jest.fn(async (url, options) => url === '/api/scale' ? json({ ...scale }) : get(url, options));
+  const poll = () => act(async () => { jest.advanceTimersByTime(4000); });
+  await render({ initialView: 'scale' });
+  expect(host.textContent).toContain('noch kein Signal');
+  expect(host.querySelector('.scale-radio')).toBeNull();
+  scale.radio = { scans: 3, otherAt: NOW.toISOString() };
+  await poll();
+  expect(host.textContent).toContain('anderer Gerätekennung');
+  scale.radio = { scans: 4, seenAt: NOW.toISOString(), connectedAt: '2026-10-14T18:00:02Z' };
+  await poll();
+  expect(host.textContent).toContain('kam kein Gewicht an');
+  expect(host.querySelectorAll('.scale-radio time')).toHaveLength(2);
+  scale.radio = { ...scale.radio, issue: 'slot' };
+  await poll();
+  expect(host.textContent).toContain('nicht zum verknüpften Speicherplatz');
+  scale.radio = { ...scale.radio, issue: undefined, receivedAt: '2026-10-14T18:00:04Z' };
+  await poll();
+  expect(host.querySelector('.scale-radio').textContent).toContain('Gewicht empfangen');
+  expect(host.querySelectorAll('.scale-radio time')).toHaveLength(3);
+  expect(host.textContent).not.toContain('kam kein Gewicht an');
+});
+
 test('explains Bluetooth permissions and leaves previous readings accessible offline', async () => {
   const get = global.fetch;
   let online = true;

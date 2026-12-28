@@ -9,6 +9,16 @@ struct Settings: Decodable, Equatable {
     var pin: String?
 }
 
+// Timings for this binding only. No peripheral identifiers, codes or measurement data.
+struct RadioStatus: Encodable {
+    var scans = 0
+    var seenAt: Int?
+    var connectedAt: Int?
+    var receivedAt: Int?
+    var otherAt: Int?
+    var issue: String?
+}
+
 // All delegate callbacks and changes from the server run on the main queue.
 final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private let currentTime = CBUUID(string: "2A2B")
@@ -24,11 +34,15 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var pendingNotify = Set<CBUUID>()
     private var decoder = SBF72()
     private var authorized = false
-    private var timeout: Timer?
+    private var awaitingConsent = false
+    private var earlyPackets = [(data: Data, body: Bool)]()
+    private(set) var timeout: Timer?
     private var settings = Settings(search: false)
+    private var now: Int { Int(Date().timeIntervalSince1970) }
 
     var changed: (() -> Void)?
     private(set) var state = "idle" { didSet { if oldValue != state { changed?() } } }
+    private(set) var status = RadioStatus()
     private(set) var devices = [UUID]()
     var received: ((Reading) -> Void)?
 
@@ -46,6 +60,7 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             return
         }
         disconnect()
+        status = RadioStatus()
         devices.removeAll()
         state = "idle"
         if next.search || next.device != nil {
@@ -54,89 +69,145 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
                 central = CBCentralManager(delegate: self, queue: .main,
                                            options: [CBCentralManagerOptionShowPowerAlertKey: false])
             } else {
-                resume()
+                resume(immediate: true)
             }
         }
     }
 
     private func disconnect() {
         timeout?.invalidate()
+        timeout = nil
         if central?.state == .poweredOn {
-            central?.stopScan()
-            if let scale { central?.cancelPeripheralConnection(scale) }
+            if central?.isScanning == true { central?.stopScan() }
+            if let scale, scale.state != .disconnected { central?.cancelPeripheralConnection(scale) }
         }
         scale?.delegate = nil
         scale = nil
         authorized = false
+        awaitingConsent = false
+        earlyPackets.removeAll()
         decoder = SBF72()
         chars.removeAll()
         pendingNotify.removeAll()
         pendingServices.removeAll()
     }
 
-    private func resume() {
+    private func schedule(after seconds: TimeInterval, _ action: @escaping (Radio) -> Void) {
+        timeout?.invalidate()
+        timeout = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] timer in
+            guard let self, self.timeout === timer else { return }
+            self.timeout = nil
+            action(self)
+        }
+    }
+
+    private func resume(immediate: Bool = false) {
         guard let central, settings.search || settings.device != nil, scale == nil else { return }
+        guard state != "denied" || settings.pin == nil else { return }
         guard central.state == .poweredOn else {
             state = central.state == .poweredOff ? "off" : "permission"
             return
         }
         state = "scanning"
-        if let id = settings.device, let saved = central.retrievePeripherals(withIdentifiers: [id]).first {
-            connect(saved)
+        // Don't require service UUIDs in the advertisement. Match the bound peripheral
+        // in didDiscover. Start a fresh scan even if stopScan is still completing.
+        central.scanForPeripherals(withServices: nil)
+        status.scans += 1
+        guard settings.device != nil else { return }
+        if immediate {
+            trySavedDevice()
         } else {
-            central.scanForPeripherals(withServices: nil)
+            // Give fresh advertisements a chance before using the cached handle.
+            schedule(after: 8) { $0.trySavedDevice() }
+        }
+    }
+
+    private func trySavedDevice() {
+        guard let central, central.state == .poweredOn, let id = settings.device, scale == nil else { return }
+        // Keep the direct route for directed advertisements and existing OS connections.
+        // CoreBluetooth connect() has no deadline of its own.
+        if let saved = central.retrievePeripherals(withIdentifiers: [id]).first {
+            connect(saved)
+        }
+        schedule(after: 22) { radio in
+            radio.disconnect()
+            radio.resume()
         }
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state != .poweredOn { disconnect() }
-        resume()
+        resume(immediate: true)
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let id = peripheral.identifier
-        if settings.device == id && scale == nil {
-            connect(peripheral)
+        guard central.state == .poweredOn, state == "scanning" else { return }
+        if settings.device == id {
+            status.seenAt = now
+            status.issue = nil
+            if let cached = scale, cached !== peripheral {
+                cached.delegate = nil
+                central.cancelPeripheralConnection(cached)
+                scale = nil
+            }
+            if scale == nil { connect(peripheral) }
+            // A pending direct connect already targets this UUID. Do not start a
+            // competing connection or let the idle refresh cancel it mid-wake.
+            state = "connecting"
+            schedule(after: 12) { $0.retry(error: true) }
+            return
+        }
+        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? ""
+        guard SBF72.matches(name) else { return }
+        if settings.device != nil {
+            status.otherAt = now
         } else if settings.search && devices.count < 8 && !devices.contains(id) {
-            let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? ""
-            if SBF72.matches(name) { devices.append(id); changed?() }
+            devices.append(id)
+            changed?()
         }
     }
 
     private func connect(_ peripheral: CBPeripheral) {
-        central?.stopScan()
         scale = peripheral
         peripheral.delegate = self
-        // CoreBluetooth keeps this pending while the scale sleeps. No scan of other devices is needed.
         central?.connect(peripheral)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        guard peripheral === scale else { return }
+        guard peripheral === scale, peripheral.state == .connected else { return }
+        central.stopScan()
+        status.connectedAt = now
+        status.issue = nil
         state = "connecting"
-        timeout = Timer.scheduledTimer(withTimeInterval: 75, repeats: false) { [weak self] _ in
-            self?.retry(error: false)
-        }
+        schedule(after: 25) { $0.retry(error: true) }
         peripheral.discoverServices(["181D", "181B", "181C", "FFFF", "1805"].map { CBUUID(string: $0) })
     }
 
     private func retry(error: Bool) {
+        if error { status.issue = scale?.state == .connected ? "setup" : "connect" }
         disconnect()
-        if error { state = "error" }
-        else if state != "invalid" && state != "denied" { state = "scanning" }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (error ? 12 : 2)) { [weak self] in
-            guard let self, self.state != "denied" else { return }
-            self.resume()
+        if error {
+            state = "error"
+            schedule(after: 1) { $0.resume() }
+        } else {
+            resume()
         }
     }
 
+    // Let the scale end the session. Recover if the radio stays up but the scale
+    // stops responding. Traffic always extends this deadline, including stored batches.
+    private func waitForData() {
+        schedule(after: 180) { $0.retry(error: false) }
+    }
+
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        if peripheral === scale { retry(error: false) }
+        if peripheral === scale && peripheral.state == .disconnected { retry(error: false) }
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        if peripheral === scale { retry(error: true) }
+        if peripheral === scale && peripheral.state == .disconnected { retry(error: true) }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
@@ -180,46 +251,71 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private func authorize(_ peripheral: CBPeripheral) {
         guard peripheral === scale, let slot = settings.slot, (1...8).contains(slot) else { return }
         if let pin = settings.pin, let data = SBF72.consent(slot: slot, pin: pin) {
+            awaitingConsent = true
             state = "connecting"
+            schedule(after: 15) { $0.retry(error: true) }
             write(data, to: control)
         } else {
             state = "pin"
+            schedule(after: 120) { $0.retry(error: false) }
             write(Data([0x10 + UInt8(slot)]), to: displayCode)
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        if peripheral === scale && characteristic.uuid == control && error != nil { retry(error: true) }
-        if characteristic.uuid == currentTime && error != nil { NSLog("Waage hat die Uhrzeit nicht angenommen.") }
+        guard peripheral === scale, error != nil else { return }
+        if characteristic.uuid == control { retry(error: true) }
+        if characteristic.uuid == currentTime { NSLog("Waage hat die Uhrzeit nicht angenommen.") }
+        if characteristic.uuid == measure { status.issue = "request" }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard peripheral === scale, error == nil, let data = characteristic.value, let slot = settings.slot else { return }
         if characteristic.uuid == control {
-            guard settings.pin != nil, data.count >= 3, data.starts(with: [0x20, 0x02]) else { return }
+            guard awaitingConsent, data.count >= 3, data.starts(with: [0x20, 0x02]) else { return }
+            awaitingConsent = false
             guard data[2] == 1 else {
                 if data[2] == 5 { state = "denied"; disconnect() }
                 else { retry(error: true) }
                 return
             }
+            waitForData()
             authorized = true
             state = "ready"
+            // Some scales start sending stored measurements while the consent
+            // indication is still in flight. Release them only on this slot's success.
+            for packet in earlyPackets { accept(packet.data, body: packet.body, slot: slot) }
+            earlyPackets.removeAll()
             // The scale can start counting at midnight after a battery change. Set its
             // local time before requesting a fresh reading. Do not redate stored records.
             write(SBF72.clock(), to: currentTime)
             write(Data([0]), to: measure)
-        } else if authorized && (characteristic.uuid == weight || characteristic.uuid == composition) {
-            do {
-                if let row = try decoder.decode(data, body: characteristic.uuid == composition, slot: slot) {
-                    state = "ready"
-                    received?(row)
-                }
-            } catch {
-                state = "invalid"
-                let header = data.prefix(characteristic.uuid == composition ? 2 : 1)
-                NSLog("Unbekanntes Messformat: %@, %d Bytes, Flags %@", characteristic.uuid.uuidString,
-                      data.count, header.map { String(format: "%02x", $0) }.joined())
+        } else if characteristic.uuid == weight || characteristic.uuid == composition {
+            let body = characteristic.uuid == composition
+            if authorized {
+                accept(data, body: body, slot: slot)
+            } else if awaitingConsent && earlyPackets.count < 90 {
+                earlyPackets.append((data, body))
             }
+        }
+    }
+
+    private func accept(_ data: Data, body: Bool, slot: Int) {
+        waitForData()
+        do {
+            if let row = try decoder.decode(data, body: body, slot: slot) {
+                if row.weight != nil { status.receivedAt = now; status.issue = nil }
+                state = "ready"
+                received?(row)
+            } else if !body {
+                status.issue = "slot"
+            }
+        } catch {
+            state = "invalid"
+            status.issue = "invalid"
+            let header = data.prefix(body ? 2 : 1)
+            NSLog("Unbekanntes Messformat: %@, %d Bytes, Flags %@", body ? "2A9C" : "2A9D",
+                  data.count, header.map { String(format: "%02x", $0) }.joined())
         }
     }
 }

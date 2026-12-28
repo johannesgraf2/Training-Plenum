@@ -21,6 +21,7 @@ struct Outbox: Codable {
 
 private struct Report: Encodable {
     let state: String
+    let radio: RadioStatus
     let devices: [UUID]
     let link: String?
     let records: [Reading]
@@ -71,7 +72,7 @@ final class Delivery: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         guard !busy else { return }
         busy = true
         next?.invalidate()
-        let report = Report(state: radio.state, devices: radio.devices, link: outbox.link,
+        let report = Report(state: radio.state, radio: radio.status, devices: radio.devices, link: outbox.link,
                             records: Array(outbox.records.prefix(100)))
         var request = URLRequest(url: URL(string: "http://127.0.0.1:5000/api/scale/bridge")!)
         request.httpMethod = "POST"

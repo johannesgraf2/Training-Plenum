@@ -9,6 +9,8 @@ Benutzerplatz der Waage gehört zum lokalen Trainingsprofil.
 - AK-W1 – Der Mac sucht per CoreBluetooth nach der SBF 72. Die Auswahl von Gerät und Speicherplatz sowie die Freigabe erfolgen einmalig. Der Dienst startet nach der macOS-Anmeldung und verbindet sich beim nächsten Wiegen erneut.
 - AK-W2 – Die Uhr der Waage mit dem Mac abgleichen. Nur Messungen mit passender Benutzerkennung und gültiger Messzeit übernehmen. Gewicht, BMI und verfügbare Körperwerte derselben Messung zusammenführen. Andere Benutzer, abgebrochene Übertragungen und Wiederholungen mit Testdaten prüfen.
 - AK-W3 – Messungen bei vorübergehend unerreichbarem Backend lokal puffern. Zugang zum Dienst absichern. Weder Codes noch Messwerte protokollieren. Keine Profile auf der Waage anlegen, ändern oder löschen.
+- AK-W8 – Auch nach der Kopplung aktiv nach der gespeicherten Gerätekennung suchen. Unbeantwortete Verbindungsversuche selbstständig beenden. Nach dem Ausschalten der Waage und nach einer Bluetooth-Unterbrechung erneut suchen. Keinen Code an eine namensgleiche Waage senden.
+- AK-W9 – Den letzten Funkkontakt, die Verbindung und den Empfang einer Gewichtsmessung unterscheiden. Wiederverbindung und ausbleibende Antworten mit einer simulierten Waage prüfen.
 
 ## In Training Plēnum
 

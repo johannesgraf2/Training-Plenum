@@ -53,9 +53,9 @@ class ScaleTests(unittest.TestCase):
         self.at = int(time.time()) + 1
         self.link = None
 
-    def send(self, *records, state='ready', devices=None):
+    def send(self, *records, state='ready', devices=None, radio=None):
         response = self.client.post('/api/scale/bridge', headers={'Authorization': 'Bearer ' + TOKEN},
-                                    json=dict(link=self.link, state=state, devices=devices or [], records=records))
+                                    json=dict(link=self.link, state=state, devices=devices or [], records=records, radio=radio))
         self.assertEqual(response.status_code, 200)
         return response.json
 
@@ -82,6 +82,23 @@ class ScaleTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/scale').headers['Cache-Control'], 'no-store')
         self.assertFalse(self.send(state='idle')['search'])
         self.assertEqual(self.client.post('/api/scale', json=dict(device=DEVICE, slot=1)).status_code, 409)
+
+    def test_radio_status_distinguishes_scan_from_contact_and_stays_with_link(self):
+        self.connect()
+        self.send(state='scanning', radio={'scans': 3, 'seenAt': True, 'pin': '0016', 'payload': [1, 2, 3]})
+        self.assertEqual(self.status()['radio'], {'scans': 3})
+        self.send(state='scanning', radio={'scans': 5, 'seenAt': 1704067200, 'connectedAt': 1704067201,
+                                          'issue': 'slot', 'receivedAt': 10**30})
+        self.assertEqual(self.status()['radio'], {'scans': 5, 'seenAt': '2024-01-01T00:00:00Z',
+                                                 'connectedAt': '2024-01-01T00:00:01Z', 'issue': 'slot'})
+        self.assertEqual(self.status()['measurements'], [])
+        self.client.delete('/api/scale')
+        self.assertIsNone(self.status()['radio'])
+        old_link = self.link
+        self.connect()
+        self.link = old_link
+        self.send(state='scanning', radio={'scans': 9})
+        self.assertIsNone(self.status()['radio'])
 
     def test_denial_forgets_code_and_public_routes_never_return_it(self):
         self.connect()

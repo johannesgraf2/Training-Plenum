@@ -16,6 +16,14 @@ Unter **Erholung** zeigt die Karte **Gewicht** die letzte Messung mit lokaler Uh
 
 Die Karte aktualisiert sich bei sichtbarer Startseite alle 30 Sekunden und beim Zurückkehren zum Fenster. Über **Waage** kommst du zum vollständigen Messprotokoll der letzten 30 Messungen.
 
+## Wiederverbindung
+
+Nach der Kopplung hört der Mac auf Bluetooth-Signale der gespeicherten Waage. Parallel versucht er, die bekannte Gerätekennung direkt zu erreichen. Nach 22 Sekunden ohne Antwort bricht er den Versuch ab und startet die Suche neu. In den ersten acht Sekunden dieser neuen Suche verwendet er nur frisch erkannte Geräte. Meldet sich die Waage während eines laufenden Versuchs, erhält der Verbindungsaufbau eine eigene Frist. Die Funksuche endet erst, wenn die Verbindung steht.
+
+Bestätigt die Waage den Speicherplatz, verarbeitet der Dienst auch Messpakete, die während der Freigabe ankamen. Jede Messnachricht verlängert die Wartezeit. Schaltet die Waage sich aus, beginnt die Suche wieder. Bleibt die Verbindung ohne weitere Daten bestehen, startet der Dienst nach drei Minuten Funkstille einen neuen Versuch.
+
+Unter **Profil → Waage** stehen die letzten Kontaktzeiten seit dem Start des Dienstes. **Signal** zeigt die letzte erkannte Funkmeldung der verknüpften Waage. **Verbindung** zeigt, wann macOS die Verbindung hergestellt hat. Bei einer direkten Verbindung kann der erste Zeitpunkt fehlen. **Gewicht empfangen** bezeichnet die Ankunft auf dem Mac. Die Uhrzeit im Messverlauf stammt von der Waage und kann bei nachträglicher Übertragung früher liegen. Die Kontaktzeiten liegen nur im Arbeitsspeicher. Ein anderes Gerät mit demselben Namen bekommt keinen Code.
+
 ## Betrieb und Grenzen
 
 - Der Mac muss wach, angemeldet und in Bluetooth-Reichweite sein. Bei einer Unterbrechung der Verbindung zum Backend puffert der laufende Dienst empfangene Werte lokal. Er nimmt die Übertragung nach dem nächsten erfolgreichen Kontakt wieder auf. Nach einem Neustart braucht der Dienst zuerst das Backend.
@@ -27,6 +35,7 @@ Die Karte aktualisiert sich bei sichtbarer Startseite alle 30 Sekunden und beim 
 ## Bei Problemen
 
 - **Kein Gerät gefunden** – Bluetooth am Mac einschalten, die Freigabe unter **Systemeinstellungen → Datenschutz & Sicherheit → Bluetooth** prüfen, HealthCoach schließen und die Waage erneut aufwecken.
+- **Andere Gerätekennung** – Der Mac hat eine weitere SBF 72 gesehen. Bestehende Kopplungen bleiben unverändert. Nur wenn die eigene Waage tatsächlich eine neue Kennung hat, unter **Profil → Waage** die Verknüpfung lösen und das Gerät erneut auswählen.
 - **Kein Code oder keine Messung** – Zuordnung zum angezeigten Speicherplatz in HealthCoach prüfen und die App wieder schließen. Gegebenenfalls die Waage in Training Plēnum trennen und erneut auswählen. Ein Zurücksetzen der Waage ist nicht erforderlich.
 - **Mac-Dienst offline** – Mit `launchctl print gui/$(id -u)/com.trainingplenum.sanitas` den Zustand prüfen. Dieselbe Installation erneut ausführen, wenn die App, der Dienst oder das lokale Zugangsrecht fehlt. Das Backend muss unter `http://127.0.0.1:5000` erreichbar sein.
 - **Deinstallieren** – Erst im Profil trennen und anschließend `bash sanitas-bridge/install-mac.sh --uninstall` ausführen. Das stoppt den Dienst, entfernt seinen Autostart und widerruft den lokalen Zugang. Programm und Puffer bleiben unter `~/.trainingplenum-sanitas/`.
@@ -35,6 +44,8 @@ Die Karte aktualisiert sich bei sichtbarer Startseite alle 30 Sekunden und beim 
 
 Der Mac hält sein lokales Zugriffstoken und den Puffer im privaten Ordner `~/.trainingplenum-sanitas/`. Das Backend erhält nur den Token-Hash in `backend/data/sanitas.sha256`. Es speichert den Waagencode verschlüsselt, wie andere Zugangsdaten in Training Plēnum. Der Messverlauf liegt in der lokalen Trainingsdatenbank. Nur das optionale Profilgewicht gelangt in das bestehende Athletenprofil. Die übrigen Körperwerte werden weder an den Coach noch an externe Dienste übertragen. Wie die übrige App gehört der Zugang in ein vertrauenswürdiges Netz.
 
-Mit `bash sanitas-bridge/test-mac.sh` auf dem Mac die synthetischen Bluetooth-Pakete und den Puffer testen. Im Backend prüft `python -m unittest test_scale` den Import mit einer temporären Datenbank. Auf dem Mac schließt dieser Test die vom Swift-Decoder erzeugten Werte ein.
+Mit `bash sanitas-bridge/test-mac.sh` auf dem Mac die synthetischen Bluetooth-Pakete und den Puffer testen. Der Test prüft den Produktionscode gegen CoreBluetooth und simuliert dann mit Testgeräten unbeantwortete Verbindungsversuche, einen veralteten Geräteeintrag, eine gleichnamige Waage, den Bluetooth-Neustart und vorzeitig eintreffende Daten. Im Backend prüft `python -m unittest test_scale` den Import mit einer temporären Datenbank. Auf dem Mac schließt dieser Test die vom Swift-Decoder erzeugten Werte ein.
+
+Apple beschreibt die unbegrenzte Dauer eines [direkten Verbindungsversuchs](https://developer.apple.com/documentation/corebluetooth/cbcentralmanager/connect%28_%3Aoptions%3A%29) und die [erneute Gerätesuche](https://developer.apple.com/library/archive/documentation/NetworkingInternetWeb/Conceptual/CoreBluetooth_concepts/BestPracticesForInteractingWithARemotePeripheralDevice/BestPracticesForInteractingWithARemotePeripheralDevice.html).
 
 Die [Sanitas-Anleitung](https://sanitas-online.de/media/download/747-30_sbf72_2020-01-14_02_im1_san_de.pdf) beschreibt die Benutzerplätze. Das Datenformat folgt den Bluetooth-Profilen für [Gewicht](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/WSS_v1.0.1/out/en/index-en.html) und [Körperzusammensetzung](https://www.bluetooth.com/specifications/specs/body-composition-service-bcs/). Die gerätespezifischen Kennungen für Codeanzeige und Messanforderung sind auch im [SBF-72-Treiber von openScale](https://github.com/oliexdev/openScale/blob/master/android_app/app/src/main/java/com/health/openscale/core/bluetooth/scales/SanitasSbf72Handler.kt) dokumentiert.
