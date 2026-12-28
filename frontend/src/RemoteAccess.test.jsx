@@ -101,8 +101,10 @@ test('switches between reading and planning', async () => {
   await render();
   expect(host.textContent).toContain('Trainingsüberblick');
   await click('Coaching');
+  expect(host.textContent).not.toContain('sofort verschieben');
   expect(global.fetch).toHaveBeenCalledWith('http://127.0.0.1:5000/api/mcp/settings', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ allowWrite: false, allowCoach: true }) }));
   await click('Coaching & Kalender');
+  expect(host.textContent).toContain('sofort verschieben');
   expect(global.fetch).toHaveBeenCalledWith('http://127.0.0.1:5000/api/mcp/settings', expect.objectContaining({ method: 'PUT', body: '{"allowWrite":true,"allowCoach":true}' }));
   expect(host.textContent).toContain('Trainingsüberblick, Einheit planen');
 });

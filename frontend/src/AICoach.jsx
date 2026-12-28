@@ -81,7 +81,9 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [prompt, setPrompt] = useState('');
+  const [handoff, setHandoff] = useState(null);
+  const prompt = handoff?.text;
+  const setPrompt = useCallback((text, move) => setHandoff(text ? { text, move } : null), []);
   const [watchRevision, setWatchRevision] = useState(null);
   const [failedJob, setFailedJob] = useState(null);
   const [draftOpen, setDraftOpen] = useState(false);
@@ -90,7 +92,7 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
   const sequence = useRef(0);
   const previous = useRef(null);
   const callbacks = useRef({});
-  callbacks.current = { onWorkoutsChanged, onBusyChange };
+  callbacks.current = { onWorkoutsChanged, onBusyChange, move: handoff?.move };
   const request = useCallback((path, method, body) => send(apiBase, path, method, body), [apiBase]);
   const workoutsById = useMemo(() => Object.fromEntries(workouts.map(w => [w.id, w])), [workouts]);
   useEffect(() => { setVersion(n => n + 1); }, [workouts]);
@@ -106,23 +108,26 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
       if (id !== sequence.current) return;
       const prev = previous.current;
       const changed = prev && prev.revision !== plan.revision;
+      // A manual calendar move updates the session without changing the plan revision.
+      const move = callbacks.current.move;
+      const moved = move && plan.weeks[move.week]?.sessions.some(s => s.id === move.sessionId && s.rendered.date === move.moveTo);
       const newJob = overview.job && overview.job.id !== prev?.job?.id;
       const proposed = overview.proposals.some(p => !prev?.proposals.some(old => old.proposalId === p.proposalId));
       // Do not surface historical failures from the previous provider on every visit.
       if (overview.job?.status === 'failed' && (['create', 'weekly'].includes(overview.job.kind) || (prev && (newJob || prev.job?.status === 'running')))) {
         setFailedJob(overview.job.id);
       }
-      if (prev && (newJob || proposed)) { setWatchRevision(null); setPrompt(''); }
+      if (prev && (newJob || proposed || moved)) { setWatchRevision(null); setPrompt(''); }
       if (overview.job?.kind === 'adapt' && (newJob || prev?.job?.status === 'running')) setAdaptPending([]);
       previous.current = { ...overview, revision: plan.revision };
       setData({ profile, plan, overview, connection });
       setError('');
-      if (calendar || changed) {
+      if (calendar || changed || moved) {
         setVersion(v => v + 1);
         await Promise.resolve(callbacks.current.onWorkoutsChanged?.());
       }
     } catch (e) { if (id === sequence.current) setError(e.message); }
-  }, [request]);
+  }, [request, setPrompt]);
   useEffect(() => {
     if (!visible) return;
     refresh();
@@ -160,14 +165,14 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
     }
     const timer = setTimeout(() => setWatchRevision(null), 30 * 60 * 1000);
     return () => clearTimeout(timer);
-  }, [watchRevision, plan?.revision]);
+  }, [watchRevision, plan?.revision, setPrompt]);
   useEffect(() => { callbacks.current.onBusyChange?.(busy || (running ? 'Claude plant …' : '')); }, [busy, running]);
 
-  function setTab(key, part) {
+  const setTab = useCallback((key, part) => {
     setView(current => place(key, part || current.section));
     setPrompt(''); setWatchRevision(null); setNotice('');
     if (key === 'review') setReviewWeek(null);
-  }
+  }, [setPrompt]);
   function openReview(week) { setTab('review'); setReviewWeek(week); }
   function planWeek() {
     setTab('overview');
@@ -178,7 +183,7 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
     if (shownTab.current === tabVersion) return;
     shownTab.current = tabVersion;
     setTab(initialTab, initialSection || 'profile');
-  }, [tabVersion, initialTab, initialSection]);
+  }, [tabVersion, initialTab, initialSection, setTab]);
   const shownOnboarding = useRef(0);
   useEffect(() => {
     if (onboardingVersion !== shownOnboarding.current) { shownOnboarding.current = onboardingVersion; setOnboarding(true); }
@@ -189,10 +194,15 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
     shownAdjust.current = adjustVersion;
     setTab('overview');
     if (planActive) setPrompt(TODAY);
-  }, [adjustVersion, plan, planActive]);
+  }, [adjustVersion, plan, planActive, setPrompt, setTab]);
   const promptPanel = useRef(null);
   useEffect(() => { if (prompt) promptPanel.current?.focus(); }, [prompt]);
   function ask(ref, message) {
+    if (ref.moveTo) {
+      setPrompt(`Verschiebe in Training Plēnum nur die Einheit mit ID ${ref.sessionId} auf den ${ref.moveTo}. ` +
+        'Speichere direkt mit update_planned_workout. Ändere nur das Datum.', ref);
+      return;
+    }
     if (ref.kind === 'phase') {
       setPrompt('Rufe in Training Plēnum über MCP get_training_phases auf. Besprich mit mir, wie ich die Phase mit ID ' +
         ref.phaseId + ' ändern möchte. Nutze propose_phase_change und zeige mir die Folgen. ' +
@@ -292,7 +302,8 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
       {planning && prompt && <section className="coach-card coach-handoff" tabIndex="-1" ref={promptPanel} aria-label="Auftrag für Claude">
         <div className="coach-section-heading"><h2>In Claude fortsetzen</h2><button onClick={() => { setPrompt(''); setWatchRevision(null); }}>Schließen</button></div>
         {connection.configured ? <>
-          <p>Schicke den Auftrag in Claude mit dem Training-Plēnum-Connector ab. Danach siehst du den Fortschritt und offene Vorschläge hier.</p>
+          <p>Schicke den Auftrag in Claude mit dem Training-Plēnum-Connector ab. {handoff.move
+            ? 'Claude verschiebt die Einheit direkt im Kalender.' : 'Danach siehst du den Fortschritt und offene Vorschläge hier.'}</p>
           <ClaudePrompt prompt={prompt} onStart={() => setWatchRevision(plan.revision)} />
         </> : <p>Gib unter „Claude & Fernzugriff“ das Coaching frei. <button onClick={onOpenRemote}>Claude verbinden</button></p>}
       </section>}
@@ -316,7 +327,7 @@ export default function AICoach({ initialTab = 'overview', initialSection, tabVe
       {(tab === 'memory' || draftOpen) && <div hidden={tab !== 'memory'}>
         <Notebook request={request} onDirty={setDraftOpen} />
       </div>}
-      {tab === 'plan' && <CoachPlan apiBase={apiBase} version={version} workoutsById={workoutsById} advance={job}
+      {tab === 'plan' && <CoachPlan apiBase={apiBase} version={version} workoutsById={workoutsById} advance={job} allowWrite={connection.claude?.allowWrite}
         onReview={openReview} reports={plan.weeklyReports} pendingChanges={adaptPending} onAsk={ask} onStart={() => setOnboarding(true)}
         onAdvance={() => advance('manual')} onAdapt={adapt} onChanged={() => refresh(true)} onOpenWorkout={onOpenWorkout} onHorizon={() => refresh()} />}
       {tab === 'settings' && <>

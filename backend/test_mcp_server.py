@@ -240,6 +240,28 @@ class McpTests(unittest.TestCase):
         self.assertFalse(self.call(token, 'delete_planned_workout', {'id': created['id']})[0])
         self.assertEqual(self.client.get('/api/workouts').get_json(), [])
 
+    def test_oauth_calendar_edit_needs_no_extra_confirmation_field_in_plan_weeks(self):
+        self.allow_write()
+        token = self.sign_in()[1]['access_token']
+        original = self.client.post('/api/workouts', json=WORKOUT).get_json()
+        args = {'id': original['id'], 'workout': {'date': '2026-10-20'}}
+        dates = {'from': '2026-10-19', 'to': '2026-10-25'}
+        listed = self.rpc('tools/list', token=token).get_json()['result']['tools']
+        update = next(t for t in listed if t['name'] == 'update_planned_workout')
+        self.assertEqual(set(update['inputSchema']['properties']), {'id', 'workout'})
+        self.assertIn('update_planned_workout', json.loads(self.call(token, 'list_planned_workouts', dates)[1])['editHint'])
+        with patch.dict(self.backend.app.extensions, {'coach_calendar_guard': lambda dates: True}):
+            failed, text = self.call(token, 'update_planned_workout', args)
+            self.assertFalse(failed, text)
+            saved = json.loads(text)
+            self.assertEqual(saved, {**original, **args['workout']})
+            self.assertTrue(self.call(token, 'create_planned_workout', {'workout': WORKOUT})[0])
+            self.assertTrue(self.call(token, 'delete_planned_workout', {'id': original['id']})[0])
+            self.allow_write(False)
+            self.assertNotIn('editHint', json.loads(self.call(token, 'list_planned_workouts', dates)[1]))
+            self.assertTrue(self.call(token, 'update_planned_workout', {**args, 'workout': {'name': 'Locker'}})[0])
+            self.assertEqual(self.client.get('/api/workouts').json, [saved])
+
     def test_oauth_changes_only_requested_fields_and_copies_independent_workouts(self):
         self.allow_write()
         token = self.sign_in()[1]['access_token']

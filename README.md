@@ -232,7 +232,7 @@ In der Seitenleiste unter **Claude & Fernzugriff** steht alles, was dafür nöti
 - **Von unterwegs:** Tailscale auf Rechner und Handy installieren, einmal `tailscale serve --bg 5000` (Windows-App) oder `tailscale serve --bg 80` (Docker) ausführen und auf dem Handy `https://<rechner>.<tailnet>.ts.net` öffnen. Die App ist nur in deinem Tailnet sichtbar.
 - **Claude Code und Claude Desktop** verbinden sich mit einem Token, das im Dialog erzeugt wird. Der Dialog zeigt dazu den fertigen Befehl bzw. die Konfiguration.
 - **claude.ai und die Claude-App auf dem Handy** erreichen Training Plēnum über einen [eigenen Tailscale Funnel auf Port 443](CLAUDE-UND-TAILSCALE.md#separater-funnel-mit-docker). Nur MCP und die Anmeldung sind öffentlich erreichbar. Für den Connector „Training Plēnum“ kannst du ein eigenes Passwort und eine Authenticator-App einrichten.
-- **Nur lesen** ist die Voreinstellung. **Coaching** erlaubt Wochenberichte, Feedback, Gedächtnis und die Arbeit mit dem Trainingsplan. **Coaching & Kalender** erlaubt zusätzlich freie Workouts und Vorlagen außerhalb der Planregeln. In Planwochen bleiben die Regeln aktiv.
+- **Nur lesen** ist die Voreinstellung. **Coaching** erlaubt Wochenberichte, Feedback, Gedächtnis und die Arbeit mit dem Trainingsplan. **Coaching & Kalender** erlaubt zusätzlich freie Workouts und Vorlagen. Auf deinen ausdrücklichen Auftrag kann Claude auch eine einzelne ungesperrte Einheit im Trainingsplan direkt verschieben und bearbeiten.
 
 Einrichtung, Sicherheit, Docker und Fehlersuche: [CLAUDE-UND-TAILSCALE.md](CLAUDE-UND-TAILSCALE.md)
 

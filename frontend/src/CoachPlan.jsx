@@ -22,7 +22,8 @@ const shortDay = date => new Date(`${date}T12:00:00`).toLocaleDateString('de-DE'
 const longDay = date => new Date(`${date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 const fullDate = date => new Date(`${date}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 const SPORTS = { ...sportLabels, strength: 'Krafttraining', rest: 'Ruhetag' };
-const TEMPLATE_SPORT = template => template.startsWith('bike_') ? 'ride' : template.startsWith('run_') ? 'run' : template.startsWith('strength') ? 'strength' : 'rest';
+const sessionSport = ({ rendered, template }) => rendered.workout?.sport || rendered.sport ||
+  (template.startsWith('bike_') ? 'ride' : template.startsWith('run_') ? 'run' : template.startsWith('strength') ? 'strength' : 'rest');
 // One sentence per template: why the session is in the plan.
 export const PURPOSES = {
   bike_recovery: 'Lockert die Beine und fördert die Erholung, ohne neue Ermüdung.',
@@ -137,7 +138,7 @@ function WeekCard({ week, today, workoutsById, onOpen, onAsk, onReview }) {
       if (!sessions.length && !own.length && !events.length) return <li key={day} className="plan-day empty"><strong>{short}</strong><span className="coach-muted">frei</span></li>;
       return <li key={day} className={`plan-day${date < today ? ' past' : ''}${date === today ? ' today' : ''}`}><strong>{short}</strong><div>
         {events.map(e => <span key={e.id} className={`plan-event ${e.priority}`}>{e.priority}-Event · {e.title}</span>)}
-        {sessions.map(s => <button key={s.id} type="button" className={`plan-session sport-${TEMPLATE_SPORT(s.template)}`} onClick={() => onOpen(s, week)}>
+        {sessions.map(s => <button key={s.id} type="button" className={`plan-session sport-${sessionSport(s)}`} onClick={() => onOpen(s, week)}>
           <span>{s.rendered.name}</span><small>{hm(s.rendered.durationMin)}{s.manuallyEdited ? ' · von dir geändert' : ''}{s.locked ? ' · behalten' : ''}</small></button>)}
         {own.map(f => <span key={f.id} className="plan-session fixed"><span>{f.name}</span><small>{hm(f.durationMin)} · fest</small></span>)}
       </div></li>;
@@ -162,7 +163,7 @@ function Structure({ workout }) {
   </>;
 }
 
-function SessionDetail({ session, week, workout, today, busy, onClose, onAsk, onLock, onSkip, onOpenWorkout }) {
+function SessionDetail({ session, week, workout, today, busy, onClose, onAsk, onLock, onSkip, onOpenWorkout, allowWrite }) {
   const [moveTo, setMoveTo] = useState('');
   const [skipping, setSkipping] = useState(false);
   useEffect(() => {
@@ -176,9 +177,16 @@ function SessionDetail({ session, week, workout, today, busy, onClose, onAsk, on
   const days = DAYS.map(([day, , long], index) => [day, long, new Date(Date.parse(`${week.startDate}T12:00:00Z`) + index * 86400000).toISOString().slice(0, 10)])
     .filter(([day, , value]) => value >= today && day !== session.day);
   const ask = message => { onClose(); onAsk(ref, message); };
+  const directMove = allowWrite && workout && !session.locked;
+  function move() {
+    const [, label, target] = days.find(([day]) => day === moveTo);
+    if (!directMove) return ask(`Bitte verschiebe diese Einheit auf ${label}.`);
+    onClose();
+    onAsk({ ...ref, moveTo: target });
+  }
   return <div className="chat-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="chat-window plan-detail" role="dialog" aria-modal="true" aria-label={session.rendered.name}>
-      <header className="chat-head"><div><h2>{session.rendered.name}</h2><span className="coach-eyebrow">{longDay(date)} · {SPORTS[TEMPLATE_SPORT(session.template)]} · {hm(session.rendered.durationMin)}</span></div>
+      <header className="chat-head"><div><h2>{session.rendered.name}</h2><span className="coach-eyebrow">{longDay(date)} · {SPORTS[sessionSport(session)]} · {hm(session.rendered.durationMin)}</span></div>
         <div className="chat-head-actions"><button type="button" className="icon-knopf" aria-label="Schließen" onClick={onClose}><Icon name="close" size={16} /></button></div></header>
       <div className="plan-detail-body">
         <Structure workout={session.rendered.workout} />
@@ -193,9 +201,10 @@ function SessionDetail({ session, week, workout, today, busy, onClose, onAsk, on
               <button type="button" disabled={busy} onClick={() => ask('Bitte tausche diese Einheit gegen eine Alternative mit gleichem Ziel.')}>Andere Einheit vorschlagen</button>
               <div className="plan-move"><Select aria-label="Neuer Tag" value={moveTo} onChange={e => setMoveTo(e.target.value)}><option value="">Tag wählen …</option>
                 {days.map(([day, long, value]) => <option key={day} value={day}>{long}, {shortDay(value).split(', ')[1]}</option>)}</Select>
-                <button type="button" disabled={!moveTo || busy} onClick={() => ask(`Bitte verschiebe diese Einheit auf ${DAYS.find(([d]) => d === moveTo)[2]}.`)}>Verschieben</button></div>
+                <button type="button" disabled={!moveTo || busy} onClick={move}>Verschieben</button></div>
             </div>
-            <p className="coach-muted">Claude prüft deine Verfügbarkeit und Wochenbelastung. Den Vorschlag gibst du hier frei.</p></>}
+            <p className="coach-muted">{directMove ? 'Wenn du den Auftrag in Claude abschickst, verschiebt Claude die Einheit direkt. Eine Alternative gibst du hier frei.'
+              : 'Claude prüft deine Verfügbarkeit und Wochenbelastung. Den Vorschlag gibst du hier frei.'}</p></>}
         </div>
         {workout && <div className="plan-change" aria-label="Selbst ändern" role="group">
           <div className="plan-change-head"><h3>Selbst ändern</h3><span className="coach-badge athlete">ohne KI</span></div>
@@ -264,7 +273,7 @@ function History({ weeks, apiBase, version }) {
 }
 
 export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}, advance, onReview, reports, pendingChanges = [], onAsk, onStart, onAdvance,
-  onAdapt, onChanged, onOpenWorkout, onHorizon }) {
+  onAdapt, onChanged, onOpenWorkout, onHorizon, allowWrite }) {
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState('');
   const [detail, setDetail] = useState(null);
@@ -345,6 +354,6 @@ export default function CoachPlan({ apiBase = '', version = 0, workoutsById = {}
     </section>}
     <History weeks={past} apiBase={apiBase} version={version} />
     {detail && <SessionDetail session={detail.session} week={detail.week} workout={workoutsById[detail.session.id]} today={today} busy={busy}
-      onClose={() => setDetail(null)} onAsk={onAsk} onLock={lock} onSkip={skip} onOpenWorkout={onOpenWorkout} />}
+      onClose={() => setDetail(null)} onAsk={onAsk} onLock={lock} onSkip={skip} onOpenWorkout={onOpenWorkout} allowWrite={allowWrite} />}
   </div>;
 }

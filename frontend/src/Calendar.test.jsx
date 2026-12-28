@@ -320,6 +320,20 @@ describe('phone: one week at a time', () => {
   const title = () => container.querySelector('.calendar-toolbar h2').textContent;
   const chips = () => [...container.querySelectorAll('.calendar-chip')];
 
+  test('returning from Claude picks up a moved workout without reloading the page', async () => {
+    saved = [{ ...newWorkout('2026-02-01'), id: 'ride', name: 'Grundlage' }];
+    await renderCalendar();
+    expect(day('2026-02-01').querySelector('.calendar-planned-workout')).not.toBeNull();
+    saved = [{ ...saved[0], date: '2026-01-31', name: 'Radintervalle' }];
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/api/workouts'))).toHaveLength(2);
+    expect(day('2026-01-31').querySelector('.calendar-planned-workout').textContent).toContain('Radintervalle');
+    expect(day('2026-02-01').querySelector('.calendar-planned-workout')).toBeNull();
+  });
+
   test('the compact profile picker follows the real week when browsing other weeks', async () => {
     activities = ['2026-01-25', '2026-01-26'].map(id => ({ id, date: id + 'T10:00:00', sport: 'run', duration: 30 }));
     previews = Object.fromEntries(activities.map(({ id }) => [id, { elevationProfile: [10, 20] }]));

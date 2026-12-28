@@ -92,7 +92,7 @@ function Access({ status, busy, onChange }) {
     </div>
     <p className="batch-help">Claude kann Trainingsdaten und das Gedächtnis lesen. GPS-Positionen bleiben lokal.
       {current !== 'read' && ' Coaching erlaubt Wochenberichte, Feedback, Erkenntnisse und auf Auftrag das Erstellen und Ergänzen von Trainingsplänen. Lass Claude vor dem Übernehmen eines Planvorschlags nachfragen.'}
-      {current === 'full' && ' Zusätzlich darf Claude freie Einheiten und Vorlagen anlegen, ändern und löschen. Kalenderänderungen können mit Garmin synchronisiert werden.'}</p>
+      {current === 'full' && ' Auf deinen ausdrücklichen Wunsch kann Claude eine einzelne Einheit auch in einer Planwoche sofort verschieben oder bearbeiten. „Behalten“ schützt die Einheit. Freie Einheiten und Vorlagen darf Claude anlegen, ändern und löschen. Kalenderänderungen können mit Garmin synchronisiert werden.'}</p>
     <details className="batch-help"><summary>Freigegebene Werkzeuge ({visible.length})</summary>{visible.map(tool => tool.title).join(', ')}</details>
   </>;
 }

@@ -403,6 +403,36 @@ test('failed plan creation can be resumed from Claude', async () => {
   expect(writes('/api/coach/plan/create')).toHaveLength(0);
 });
 
+test.each([true, false])('moving a workout uses the calendar only with write access (%s)', async allowWrite => {
+  const workout = { id: 'w1', name: 'Radrunde', date: '2026-09-24', sport: 'ride', steps: [] };
+  const session = { id: workout.id, day: 'thu', template: 'bike_z2', rendered: { ...workout, durationMin: 60, workout } };
+  const weeks = overview();
+  weeks.weeks[0].plan.sessions = [session];
+  responses['GET /api/coach/plan/weeks'] = ok(weeks);
+  server.provider.claude.allowWrite = allowWrite;
+  await render({ initialTab: 'plan', workouts: [workout] });
+  await click(container.querySelector('.plan-session'));
+  await change(container.querySelector('[aria-label="Neuer Tag"]'), 'wed');
+  await click(button('Verschieben'));
+  const prompt = container.querySelector('.claude-prompt q').textContent;
+  expect(prompt).toContain('w1');
+  if (!allowWrite) {
+    expect(prompt).toContain('propose_plan_change');
+    expect(prompt).not.toContain('athleteRequested');
+    return;
+  }
+  expect(prompt).toContain('2026-09-23');
+  expect(prompt).toContain('update_planned_workout');
+  expect(prompt).not.toContain('athleteRequested');
+  expect(prompt).not.toContain('propose_plan_change');
+  await act(async () => Simulate.click(container.querySelector('.claude-prompt a')));
+  const moved = { ...session, day: 'wed', rendered: { ...session.rendered, date: '2026-09-23' } };
+  server.plan = { ...server.plan, weeks: { '2026-W39': { sessions: [moved] } } };
+  await tick(11000);
+  expect(container.querySelector('.coach-handoff')).toBeNull();
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
 test('a workout changed in the editor or calendar shows up in the plan', async () => {
   const before = [{ id: 'w1', name: 'VO2-Intervalle Rad 5×4 min', date: '2026-09-22', sport: 'ride', steps: [] }];
   await render({ initialTab: 'plan', workouts: before });

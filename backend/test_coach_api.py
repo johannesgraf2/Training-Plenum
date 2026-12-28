@@ -602,7 +602,10 @@ class CoachAPITests(unittest.TestCase):
         response = self.client.put('/api/athlete-profile', json={'availability': {'windows': windows}})
         self.assertFalse(response.get_json()['availability']['noConsecutiveRestDays'])
 
-    def test_season_plan_is_proposed_adjusted_confirmed_and_guides_the_next_block(self):
+    @patch('coach_api.datetime', wraps=datetime)
+    def test_season_plan_is_proposed_adjusted_confirmed_and_guides_the_next_block(self, clock):
+        # Always request the season on Sunday. On Monday the default start would be today, a week before self.start.
+        clock.now.side_effect = lambda tz: datetime.combine(self.start - timedelta(days=1), datetime.min.time(), tz)
         goal = (self.start + timedelta(weeks=17, days=6)).isoformat()  # Sunday of the 18th week
         self.client.put('/api/athlete-profile', json={'goal': {'type': 'cycling_event', 'name': 'Rennen', 'date': goal, 'target': None}})
         seg = lambda identity, weeks: {'blockType': identity, 'secondaryFocus': None, 'weeks': weeks, 'purpose': 'Zweck.'}
@@ -1111,6 +1114,68 @@ class CoachAPITests(unittest.TestCase):
             self.assertIn('Morgens entspannt.', calls[0]['coachMemory'])
         (Path(self.temp.name) / 'coach-memory.md').unlink()
 
+    def test_mcp_edit_moves_and_replaces_plan_intervals_with_just_id_and_workout(self):
+        call = self.use_claude()
+        self.block()
+        proposal, _ = self.propose({'kind': 'week', 'week': self.week},
+                                    {'week': self.week, 'targetHours': 1, 'focus': 'Locker', 'hinweise': [],
+                                     'sessions': [self.session(day='tue')]})
+        self.confirm(proposal)
+        monday, tuesday = self.start.isoformat(), (self.start + timedelta(days=1)).isoformat()
+        original, = call('list_planned_workouts', {'from': monday, 'to': tuesday})[1]['workouts']
+        self.assertEqual(original['date'], tuesday)
+
+        def step(intensity, minutes):
+            return {'kind': 'step', 'intensity': intensity, 'duration': {'type': 'time', 'value': minutes * 60},
+                    'target': {'type': 'none'}}
+
+        steps = [step('warmup', 25), {'kind': 'repeat', 'count': 3, 'steps': [step('interval', 4), step('recovery', 4)]},
+                 step('interval', 4), step('active', 57), step('cooldown', 10)]
+        change = {'id': original['id'], 'workout': {'date': monday, 'name': 'Rad 4×4', 'steps': steps, 'notes': 'Neue Einheit'}}
+        # A client with the old tool schema can only send id and workout. Calendar write access is still required.
+        self.assertTrue(call('update_planned_workout', change)[0])
+        self.assertTrue(call('update_planned_workout', {**change, 'athleteRequested': True})[0])
+        self.client.put('/api/mcp/settings', json={'allowWrite': True})
+        self.assertTrue(self.client.get('/api/coach/connection').json['claude']['allowWrite'])
+        self.assertTrue(call('update_planned_workout', {**change, 'athleteRequested': False})[0])
+        self.assertTrue(call('update_planned_workout', {**change, 'athleteRequested': 'true'})[0])
+        self.assertTrue(call('delete_planned_workout', {'id': original['id'], 'athleteRequested': True})[0])
+        lock = f'/api/workouts/{original["id"]}/lock'
+        self.client.put(lock, json={'locked': True})
+        self.assertIn('gesperrt', call('update_planned_workout', change)[1])
+        self.client.put(lock, json={'locked': False})
+        invalid = {**change, 'workout': {'date': monday, 'steps': [step('interval', 0)]}}
+        self.assertTrue(call('update_planned_workout', invalid)[0])
+        self.assertEqual(self.client.get('/api/workouts').json, [original])
+
+        failed, saved = call('update_planned_workout', change)
+        self.assertFalse(failed, saved)
+        self.assertEqual((saved['id'], saved['date'], saved['sport']), (original['id'], monday, 'ride'))
+        self.assertEqual(self.client.get('/api/workouts').json, [saved])
+        self.assertEqual(self.client.get('/api/coach/overview').json['proposals'], [])
+        week = self.client.get('/api/coach/plan').json['weeks'][self.week]
+        self.assertEqual(week['originalSessions'][0]['date'], tuesday)
+        self.assertEqual(week['calculatedHours'], 2)
+        session, = week['sessions']
+        self.assertTrue(session['manuallyEdited'])
+        self.assertEqual((session['day'], session['rendered']['notes']), ('mon', 'Neue Einheit'))
+        self.assertEqual(session['rendered']['workout']['steps'], saved['steps'])
+        today, = call('get_today', {'date': monday})[1]['sessions']
+        self.assertEqual((today['name'], today['durationMin'], today['hard']), ('Rad 4×4', 120, True))
+        self.assertEqual(self.client.get('/api/coach/today?date=' + tuesday).json['sessions'], [])
+
+    def test_mcp_date_only_move_supports_both_cached_workout_schemas(self):
+        call = self.use_claude()
+        self.week_plan()
+        original, = self.client.get('/api/workouts').json
+        self.client.put('/api/mcp/settings', json={'allowWrite': True})
+        for days, legacy in [(1, {}), (2, {'athleteRequested': True})]:
+            target = (self.start + timedelta(days=days)).isoformat()
+            failed, saved = call('update_planned_workout', {'id': original['id'], 'workout': {'date': target}, **legacy})
+            self.assertFalse(failed, saved)
+            self.assertEqual(saved, {**original, 'date': target})
+            self.assertEqual(self.client.get('/api/workouts').json, [saved])
+
     def test_mcp_proposal_checks_calendar_and_confirmation(self):
         call = self.use_claude()
         week = self.week_plan()
@@ -1118,12 +1183,10 @@ class CoachAPITests(unittest.TestCase):
         self.assertFalse(call('get_training_plan', {'week': self.week})[0])
         self.client.put('/api/mcp/settings', json={'allowWrite': True})
         date2 = (self.start + timedelta(days=1)).isoformat()
-        failed, error = call('update_planned_workout', {'id': key, 'workout': {'date': date2}})
-        self.assertTrue(failed)
-        self.assertIn('propose_plan_change', error)
         self.assertTrue(call('delete_planned_workout', {'id': key})[0])
         self.assertTrue(call('copy_planned_workout', {'id': key, 'date': date2})[0])
         self.client.put('/api/mcp/settings', json={'allowWrite': False, 'allowCoach': True})
+        self.assertTrue(call('update_planned_workout', {'id': key, 'workout': {'date': date2}})[0])
         session = {'id': key, 'template': 'bike_z2', 'day': 'tue', 'params': {'durationMin': 60}}
         patch = {'week': self.week, 'targetHours': 1, 'focus': 'Locker', 'hinweise': [],
                  'operations': [{'sessionId': key, 'op': 'replace', 'session': session}]}

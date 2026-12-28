@@ -36,6 +36,7 @@ button.leiste-titel:hover { color: var(--ink); }
 .pfad button { margin: -12px -8px; padding: 12px 8px; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
 .pfad button:hover { color: var(--ink); }
 .kopf-ende { display: flex; align-items: center; gap: 8px; }
+#root .icon-knopf.kopf-reload { width: 44px; height: 44px; }
 
 .knopf { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--h-control); padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .knopf:hover { background: var(--hover); }

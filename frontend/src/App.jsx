@@ -220,12 +220,39 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    api('/api/workouts').then(saved => { if (active) setPlannedWorkouts(saved); })
-      .catch(error => { if (active) setWorkoutLoadError('Geplante Workouts konnten nicht geladen werden. ' + error.message); });
-    return () => { active = false; };
+  const workoutRequest = useRef(0);
+  const reloadWorkouts = useCallback(async () => {
+    const request = ++workoutRequest.current;
+    try {
+      const saved = await api('/api/workouts');
+      if (request !== workoutRequest.current) return;
+      setPlannedWorkouts(saved);
+      setWorkoutLoadError('');
+    } catch (error) {
+      if (request === workoutRequest.current) setWorkoutLoadError('Geplante Workouts konnten nicht geladen werden. ' + error.message);
+    }
   }, []);
+  useEffect(() => {
+    reloadWorkouts();
+    return () => { workoutRequest.current += 1; };
+  }, [reloadWorkouts]);
+  // Claude can change the calendar while the web app is in the background.
+  useEffect(() => {
+    if (!ai || workoutEditor || draggedWorkout) return undefined;
+    let loading = false;
+    const resume = async () => {
+      if (document.hidden || loading) return;
+      loading = true;
+      await reloadWorkouts();
+      loading = false;
+    };
+    window.addEventListener('focus', resume);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      window.removeEventListener('focus', resume);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [ai, workoutEditor, draggedWorkout, reloadWorkouts]);
 
   // WHOOP recovery days for Today, the calendar and the dashboard. Optional: without
   // a strap (or when the request fails) every view works as before.
@@ -311,8 +338,6 @@ export default function App() {
     : garmin.lastSyncAt ? { text: `Garmin · ${timeAgo(garmin.lastSyncAt)}` } : null;
   const openHub = (view = 'overview', selection = null) => setHub({ view, selection });
 
-  const reloadWorkouts = () => api('/api/workouts').then(saved => { setPlannedWorkouts(saved); setWorkoutLoadError(''); })
-    .catch(error => setWorkoutLoadError(error.message));
   // "Behalten" protects a session from the coach only, so it means nothing without AI features.
   const kept = workout => ai && workout.locked;
   // Moves a planned workout to another day: shown immediately, reverted if the server refuses.
@@ -415,6 +440,8 @@ export default function App() {
     if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) showWeek(addDays(calWeekStart, dx < 0 ? 7 : -7));
   };
   const calendarVisible = page === 'calendar' && !selected;
+  const showWorkoutButton = !selected && (page === 'home' || page === 'calendar');
+  const showRouteButton = routesVisible && !route;
   const visibleWeeks = phone ? [phoneWeek] : calWeeks;
   const monday = mondayOf(now), nextMonday = addDays(monday, 7);
   const showProfile = date => profileMode === 'all' || (profileMode === 'week' && date >= monday && date < nextMonday);
@@ -495,8 +522,9 @@ export default function App() {
         parent={selected || (routesVisible && route) ? PAGE_TITLES[page] : null}
         onParent={() => { if (selected) { setSelected(null); window.location.hash = ''; } else setRouteLeave(v => v + 1); }}>
         {calendarVisible && <CalendarProfileToggle value={profileMode} onChange={setProfileMode} />}
-        {!selected && (page === 'home' || page === 'calendar') && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
-        {routesVisible && !route && <button type="button" className="knopf haupt" aria-label="Route planen" onClick={() => openRoute({})}><Icon name="plus" size={16} /><span>Route planen</span></button>}
+        {phone && (showWorkoutButton || showRouteButton) && <button type="button" className="icon-knopf kopf-reload" aria-label="Seite neu laden" onClick={() => window.location.reload()}><Icon name="loop" size={22} /></button>}
+        {showWorkoutButton && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
+        {showRouteButton && <button type="button" className="knopf haupt" aria-label="Route planen" onClick={() => openRoute({})}><Icon name="plus" size={16} /><span>Route planen</span></button>}
         {!selected && page === 'dashboard' && <button type="button" className="knopf" onClick={() => openHub()}><Icon name="activity" size={16} /><span>Daten importieren</span></button>}
         {listVisible && phone && !!activities.length && <button type="button" className="icon-knopf" aria-label="Suchen" aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={20} /></button>}
         <UserMenu apiBase={API} user={user}
@@ -615,7 +643,7 @@ export default function App() {
             onboardingVersion={onboardingVersion}
             apiBase={API} workouts={plannedWorkouts} onOpenWorkout={openWorkout}
             onBusyChange={coachBusyChanged} onTodayChanged={setToday} onDailyCheckInChange={changeDailyCheckIn}
-            onWorkoutsChanged={() => api('/api/workouts').then(saved => { setPlannedWorkouts(saved); setWorkoutLoadError(''); })} />
+            onWorkoutsChanged={reloadWorkouts} />
         </div>}
       </main>
       </div>

@@ -94,6 +94,26 @@ test('a collapsed sidebar stays collapsed after a reload', async () => {
   expect(sidebar().className).not.toContain('schmal');
 });
 
+test('only phones show a reload button immediately before the plus button', async () => {
+  const media = { matches: false, addEventListener: (_, listener) => { media.change = listener; } };
+  window.matchMedia = query => query === '(max-width: 700px)' ? media : { matches: false };
+  const location = Object.getOwnPropertyDescriptor(window, 'location');
+  const reload = jest.fn();
+  try {
+    await act(async () => root.render(<App />));
+    expect(labelled('Seite neu laden')).toBeNull();
+    act(() => { media.matches = true; media.change(); });
+    const refresh = labelled('Seite neu laden');
+    expect(refresh.nextElementSibling.textContent).toBe('Workout planen');
+    Object.defineProperty(window, 'location', { configurable: true, value: { reload } });
+    click(refresh);
+    expect(reload).toHaveBeenCalledTimes(1);
+  } finally {
+    Object.defineProperty(window, 'location', location);
+    delete window.matchMedia;
+  }
+});
+
 test('on a phone the menu button opens the sidebar; Escape and a choice close it', async () => {
   await act(async () => root.render(<App />));
   click(labelled('Menü öffnen'));
