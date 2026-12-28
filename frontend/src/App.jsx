@@ -415,6 +415,8 @@ export default function App() {
     if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) showWeek(addDays(calWeekStart, dx < 0 ? 7 : -7));
   };
   const calendarVisible = page === 'calendar' && !selected;
+  const showWorkoutButton = !selected && (page === 'home' || page === 'calendar');
+  const showRouteButton = routesVisible && !route;
   const visibleWeeks = phone ? [phoneWeek] : calWeeks;
   const monday = mondayOf(now), nextMonday = addDays(monday, 7);
   const showProfile = date => profileMode === 'all' || (profileMode === 'week' && date >= monday && date < nextMonday);
@@ -495,8 +497,9 @@ export default function App() {
         parent={selected || (routesVisible && route) ? PAGE_TITLES[page] : null}
         onParent={() => { if (selected) { setSelected(null); window.location.hash = ''; } else setRouteLeave(v => v + 1); }}>
         {calendarVisible && <CalendarProfileToggle value={profileMode} onChange={setProfileMode} />}
-        {!selected && (page === 'home' || page === 'calendar') && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
-        {routesVisible && !route && <button type="button" className="knopf haupt" aria-label="Route planen" onClick={() => openRoute({})}><Icon name="plus" size={16} /><span>Route planen</span></button>}
+        {phone && (showWorkoutButton || showRouteButton) && <button type="button" className="icon-knopf kopf-reload" aria-label="Seite neu laden" onClick={() => window.location.reload()}><Icon name="loop" size={22} /></button>}
+        {showWorkoutButton && <button type="button" className="knopf haupt" onClick={() => setWorkoutEditor({ date: localDate(new Date()) })}><Icon name="plus" size={16} /><span>Workout planen</span></button>}
+        {showRouteButton && <button type="button" className="knopf haupt" aria-label="Route planen" onClick={() => openRoute({})}><Icon name="plus" size={16} /><span>Route planen</span></button>}
         {!selected && page === 'dashboard' && <button type="button" className="knopf" onClick={() => openHub()}><Icon name="activity" size={16} /><span>Daten importieren</span></button>}
         {listVisible && phone && !!activities.length && <button type="button" className="icon-knopf" aria-label="Suchen" aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={20} /></button>}
         <UserMenu apiBase={API} user={user}
