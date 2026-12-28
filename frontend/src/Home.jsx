@@ -7,6 +7,7 @@ import { imageUrl, useAppearance } from './appearance';
 import { Icon, sportIcon } from './icons';
 import { HomeLandscape } from './Landscape';
 import { RecoveryHint, RecoveryTile, planningHint } from './Recovery';
+import WeightTile from './WeightTile';
 import { SportMark, sportColor, sportLabels } from './sports';
 import { SPORT_NAMES, eventDates, eventSummary, splitEvents } from './coachOnboarding';
 import { localDate, summary as workoutSummary, workoutOverview } from './workoutModel';
@@ -218,7 +219,7 @@ function Schedule({ plan, todayKey, onEditEvents, onOpenCoach }) {
 }
 
 export default function Home({ apiBase, activities, plannedWorkouts, workoutLoadError, onReloadWorkouts, onOpenActivity, onOpenWorkout, onEditGoal, bestEffortsYear,
-  whoopDays = {}, onOpenWhoop, onOpenCoach, onStartOnboarding, today: day = null, onOpenCheckIn, onAllActivities, user = null, ai = true, eventsVersion = 0 }) {
+  whoopDays = {}, onOpenWhoop, onOpenScale, onOpenCoach, onStartOnboarding, today: day = null, onOpenCheckIn, onAllActivities, user = null, ai = true, eventsVersion = 0 }) {
   const appearance = useAppearance(apiBase);
   const today = new Date();
   const todayKey = localDate(today);
@@ -350,7 +351,10 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
 
       <aside className="home-side">
         <RaceGoal apiBase={apiBase} version={eventsVersion} onEdit={onEditGoal} photo={imageUrl(apiBase, appearance.raceGoalImage)} />
-        <RecoveryTile days={whoopDays} todayKey={todayKey} onOpenWhoop={onOpenWhoop} />
+        <div className="home-health">
+          <RecoveryTile days={whoopDays} todayKey={todayKey} onOpenWhoop={onOpenWhoop} />
+          <WeightTile apiBase={apiBase} onOpenScale={onOpenScale} />
+        </div>
         <div className="home-card"><BestEfforts apiBase={apiBase} activities={activities} viewedYear={bestEffortsYear} onOpenActivity={onOpenActivity} /></div>
       </aside>
     </div>

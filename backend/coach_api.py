@@ -53,7 +53,7 @@ from coach_wellness import (SPORT_NOUNS, blocked_sports, check_in_averages, heal
 
 
 # Paths behind the origin guard, answered with Cache-Control: no-store.
-SENSITIVE = ('/api/coach/', '/api/athlete-', '/api/whoop', '/api/garmin', '/api/strava', '/api/mcp', '/api/remote-access')
+SENSITIVE = ('/api/coach/', '/api/athlete-', '/api/whoop', '/api/garmin', '/api/strava', '/api/scale', '/api/mcp', '/api/remote-access')
 
 
 class JobStopped(Exception):

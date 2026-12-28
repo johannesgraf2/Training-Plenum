@@ -236,6 +236,14 @@ In der Seitenleiste unter **Claude & Fernzugriff** steht alles, was dafür nöti
 
 Einrichtung, Sicherheit, Docker und Fehlersuche: [CLAUDE-UND-TAILSCALE.md](CLAUDE-UND-TAILSCALE.md)
 
+## Sanitas SBF 72
+
+Unter **Profil → Waage** oder **Import und Export → Körperwerte** kannst du deine Sanitas SBF 72 mit einem Mac in Bluetooth-Reichweite verbinden. Der Mac empfängt die Messungen auch bei geschlossenem Browser. Du siehst die letzten 30 Messungen und kannst neue Werte automatisch als Profilgewicht übernehmen.
+
+Auf der Startseite zeigt **Gewicht** unter **Erholung** den aktuellen Wert und die Veränderung. Am ersten Messtag siehst du die einzelnen Messzeiten. Ab dem zweiten Messtag kannst du zwischen 7, 30 und 90 Tagen wechseln. Für jeden Tag zählt die letzte Messung.
+
+Installiere den lokalen Dienst auf dem Mac einmal mit `bash sanitas-bridge/install-mac.sh`. Wähle anschließend im Waagendialog deinen vorhandenen Benutzerplatz aus. Die [Anleitung für die SBF 72](sanitas-bridge/README.md) beschreibt die Kopplung, den ersten Test und das Trennen.
+
 ## WHOOP
 
 ### Über NOOP auf dem Mac
