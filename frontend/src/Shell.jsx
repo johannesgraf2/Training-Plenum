@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { sportColor, sportLabels } from './sports';
 import './Shell.css';
@@ -13,22 +13,28 @@ export function Marke() {
 }
 
 /** Seitenleiste: Hauptbereiche, zuletzt absolvierte Einheiten und die Datenquellen. */
-export function Sidebar({ page, selectedId, activities, garminChip, whoop, coachStatus, ai = true, open, narrow, onNarrow, onClose, onPage, onOpenActivity, onOpenHub, onOpenWhoop, onOpenRemote }) {
+export function Sidebar({ page, pages = NAV, brand, selectedId, activities, garminChip, whoop, coachStatus, ai = true, open, narrow, onNarrow, onClose, onPage, onOpenActivity, onOpenHub, onOpenWhoop, onOpenRemote }) {
   const [recentOpen, setRecentOpen] = useState(true);
+  const closeButton = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
+    const trigger = document.activeElement;
+    closeButton.current?.focus({ preventScroll: true });
     const key = event => { if (event.key === 'Escape') onClose(); };
     document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('keydown', key);
+      trigger?.focus({ preventScroll: true });
+    };
   }, [open, onClose]);
   const go = action => () => { onClose(); action(); };
   return <>
     {open && <div className="leiste-grund" onClick={onClose} />}
-    <aside className={`leiste${open ? ' offen' : ''}${narrow ? ' schmal' : ''}`} aria-label="Seitenleiste">
-      <div className="leiste-kopf"><Marke /><span>Training Plēnum</span>
-        <button type="button" className="icon-knopf leiste-zu" aria-label="Menü schließen" onClick={onClose}><Icon name="close" size={16} /></button></div>
+    <aside id="app-menu" className={`leiste${open ? ' offen' : ''}${narrow ? ' schmal' : ''}`} aria-label="Seitenleiste">
+      <div className="leiste-kopf">{brand || <><Marke /><span>Training Plēnum</span></>}
+        <button ref={closeButton} type="button" className="icon-knopf leiste-zu" aria-label="Menü schließen" onClick={onClose}><Icon name="close" size={16} /></button></div>
       <div className="leiste-inhalt">
-        <nav aria-label="Hauptnavigation"><ul>{NAV.filter(([id]) => ai || id !== 'coach').map(([id, label, icon]) => <li key={id}>
+        <nav aria-label="Hauptnavigation"><ul>{pages.filter(([id]) => ai || id !== 'coach').map(([id, label, icon]) => <li key={id}>
           <button type="button" title={narrow ? label : undefined} aria-current={page === id && !selectedId ? 'page' : undefined} onClick={go(() => onPage(id))}>
             <Icon name={icon} size={16} /><span>{label}</span>{id === 'coach' && coachStatus && <small className={`leiste-status ${coachStatus.tone}`} title={coachStatus.title}>{coachStatus.text}</small>}</button></li>)}</ul></nav>
         <div className="leiste-gruppe">
@@ -45,15 +51,18 @@ export function Sidebar({ page, selectedId, activities, garminChip, whoop, coach
           <li><button type="button" title={narrow ? remoteName(ai) : undefined} onClick={go(onOpenRemote)}><Icon name="link" size={16} /><span>{remoteName(ai)}</span></button></li>
         </ul></div>
       </div>
-      <div className="leiste-fuss"><button type="button" className="icon-knopf" aria-label={narrow ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen'} title={narrow ? 'Ausklappen' : 'Einklappen'} onClick={() => onNarrow(!narrow)}><Icon name="leiste" size={16} /></button></div>
+      {!brand && <div className="leiste-fuss"><button type="button" className="icon-knopf" aria-label={narrow ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen'} title={narrow ? 'Ausklappen' : 'Einklappen'} onClick={() => onNarrow(!narrow)}><Icon name="leiste" size={16} /></button></div>}
     </aside>
   </>;
 }
 
-export function Topbar({ title, parent, onParent, onMenu, navigation, children }) {
+export function Topbar({ title, parent, onParent, onMenu, menuOpen, navigation, brand, children }) {
   return <header className="kopfleiste">
-    <button type="button" className="icon-knopf kopf-menue" aria-label="Menü öffnen" onClick={onMenu}><Icon name="menu" size={18} /></button>
-    <nav aria-label="Pfad" className="pfad">{parent && <><button type="button" onClick={onParent}>{parent}</button><Icon name="chevron" size={14} /></>}<strong>{title}</strong></nav>
+    <button type="button" className="icon-knopf kopf-menue" aria-label="Menü öffnen" aria-expanded={menuOpen} aria-controls="app-menu" onClick={onMenu}><Icon name="menu" size={18} /></button>
+    {brand}
+    <nav aria-label="Pfad" className={parent ? 'pfad mit-eltern' : 'pfad'}>{parent && <>
+      <button type="button" onClick={onParent} aria-label={`Zurück zu ${parent}`}>{brand && <Icon name="links" size={15} />}{parent}</button>
+      {!brand && <Icon name="chevron" size={14} />}</>}<strong>{title}</strong></nav>
     {navigation}
     <div className="kopf-ende">{children}</div>
   </header>;

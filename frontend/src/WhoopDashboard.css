@@ -11,6 +11,9 @@
   border-radius: 22px; border: 1px solid #ffffff24; box-shadow: 0 32px 100px #02081760;
 }
 .wd-board:focus { outline: none; }
+.wd-live { width: min(1540px, 96vw); height: 95vh; height: 95dvh; }
+.wd-live .wd-header { padding-block: 9px; }
+.wd-live iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: #0e1725; }
 .wd-board * { box-sizing: border-box; }
 .wd-board :is(h2,h3,b,strong) { font-family: inherit; color: inherit; }
 .wd-board button { cursor: pointer; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; }
@@ -99,6 +102,12 @@
 .wd-switch { border-radius: 10px; padding: 2px; background: #0d1726; font-size: 12px; }
 .wd-switch button { min-height: 28px; border-radius: 8px; }
 .wd-switch [aria-pressed=true] { background: #2b425e; }
+.wd-status .wd-switch { gap: 2px; }
+.wd-status .wd-switch button { min-height: 34px; padding-inline: 12px; }
+.wd-status .wd-switch button[aria-pressed=true] { color: white; }
+@media (max-width: 1030px) {
+  .wd-device:has(+ .wd-switch) { display: none; }
+}
 .wd-bars { height: 96px; display: flex; gap: 4px; margin: 26px 0 22px; border-bottom: 1px solid #ffffff24; background: linear-gradient(transparent 49%,var(--wd-line) 50%,transparent 51%); }
 .wd-bars button { position: relative; min-width: 0; flex: 1; display: flex; justify-content: center; align-items: flex-end; }
 .wd-bars button:hover:enabled { background: var(--wd-line); }
@@ -129,6 +138,8 @@
   .wd-backdrop { padding: 0; }
   .wd-board { width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; --wd-gutter: 12px; }
   .wd-header { flex-wrap: wrap; padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: 10px; gap: 9px; }
+  .wd-live .wd-header { padding-top: calc(8px + env(safe-area-inset-top)); }
+  .wd-live iframe { margin-bottom: env(safe-area-inset-bottom); }
   .wd-nav { order: 3; width: 100%; }
   .wd-nav label { flex: 1; justify-content: center; padding-inline: 5px; }
   .wd-body { padding-top: 12px; padding-bottom: calc(18px + env(safe-area-inset-bottom)); grid-template-columns: minmax(0,1fr); }

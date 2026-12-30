@@ -24,6 +24,7 @@ beforeEach(() => {
     const json = payload => ({ ok: true, json: async () => payload });
     if (path === '/api/user') { if (options.method === 'PUT') user = { ...user, ...JSON.parse(options.body) }; return json(user); }
     if (path === '/api/activities') return json([]);
+    if (path === '/api/whoop') return json({ connected: false });
     if (path === '/api/workouts') return json(workouts);
     if (path === '/api/coach/today') return json(day);
     if (path === '/api/coach/events') return json({ events: [] });
@@ -44,7 +45,7 @@ const aiText = /Coach|Check-in|Claude|\bKI\b/;
 test('with AI features off the app never mentions or asks the coach', async () => {
   user.aiEnabled = false;
   await render();
-  expect(nav()).toEqual(['Startseite', 'Kalender', 'Aktivitäten', 'Routen', 'Dashboard']);
+  expect(nav()).toEqual(['Heute', 'Körper', 'Kalender', 'Saison', 'Entwicklung', 'Journal', 'Routen']);
   expect(container.textContent).not.toMatch(aiText);
   expect(container.querySelector('[role="dialog"]')).toBeNull();
   expect(paths).not.toContain('/api/coach/today');
@@ -54,6 +55,7 @@ test('with AI features off the app never mentions or asks the coach', async () =
   // Planning by hand and the race goal stay.
   expect(button('Workout öffnen')).toBeDefined();
   await act(async () => button('Wettkampfziel eintragen').click());
+  expect(container.querySelector('.os-theme .events-dialog')).not.toBeNull();
   expect(container.querySelector('[role="dialog"] h2').textContent).toBe('Wettkämpfe und Ziele');
 });
 
@@ -65,7 +67,7 @@ test('the switch closes the coach at once and brings it back without opening a d
   await toggle();
   expect(user.aiEnabled).toBe(false);
   expect(container.querySelector('.fake-coach')).toBeNull();
-  expect(container.querySelector('.pfad').textContent).toBe('Startseite');
+  expect(container.querySelector('.pfad').textContent).toBe('Heute');
   expect(nav()).not.toContain('Coach');
   await act(async () => container.querySelector('[role="switch"]').click());
   expect(user.aiEnabled).toBe(true);
@@ -105,5 +107,5 @@ test('the coach survives reloads only while AI features are enabled', async () =
   user.aiEnabled = false;
   await render();
   expect(container.querySelector('.fake-coach')).toBeNull();
-  expect(container.querySelector('.pfad strong').textContent).toBe('Startseite');
+  expect(container.querySelector('.pfad strong').textContent).toBe('Heute');
 });

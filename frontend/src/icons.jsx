@@ -2,6 +2,14 @@ import React from 'react';
 
 // Line icons drawn with currentColor, so they follow the surrounding text color and theme.
 const PATHS = {
+  tiles: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
+  heart: <path d="M12 21 3.8 13A5.9 5.9 0 0 1 12 4.7 5.9 5.9 0 0 1 20.2 13ZM3 12h5l2-4 3 8 2-4h6" />,
+  flag: <path d="M5 21V4c6-5 9 4 15 0v10c-6 4-9-5-15 0" />,
+  journal: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 3v18m4-13h4m-4 4h3" /></>,
+  trend: <path d="M3 4v16h18M7 15l4-5 3 2 6-7m-5 0h5v5" />,
+  play: <path d="M6 4v16l13-8Z" fill="currentColor" />,
+  pause: <path d="M8 5v14m8-14v14" strokeWidth="4" />,
+  battery: <><rect x="2" y="6" width="18" height="12" rx="2" /><path d="M23 10v4M5 9h9v6H5Z" fill="currentColor" /></>,
   ride: <><circle cx="5.5" cy="16.5" r="3.5" /><circle cx="18.5" cy="16.5" r="3.5" /><path d="M5.5 16.5 9 9h6l3.5 7.5M9 9l3 7.5h1M15 9l-1-3h-2" /></>,
   run: <><circle cx="14" cy="4.5" r="1.8" /><path d="M7 21l3-5 3 2v3M5 12l3-3 4 1 2 3 3 1M10 16l2-6" /></>,
   swim: <><circle cx="16" cy="6" r="1.8" /><path d="M3 18c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0M6 14l5-4 3 3M11 10l-2-3" /></>,

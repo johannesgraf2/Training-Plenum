@@ -11,7 +11,7 @@ jest.mock('./AICoach', () => ({ ...jest.requireActual('./AICoach'), __esModule: 
   const [busy, setBusy] = useState('');
   const [result, setResult] = useState('');
   useEffect(() => { mockMounts += 1; }, []);
-  useEffect(() => { onBusyChange?.(busy); }, [busy]);
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const start = () => {
     setBusy('Der Coach passt deinen Plan an …');
     new Promise(resolve => { mockFinish = resolve; }).then(text => { setResult(text); setBusy(''); });
@@ -55,12 +55,15 @@ test('a running coach request goes on while the athlete looks at the calendar an
   click(nav('Kalender'));
   expect(coach().closest('[hidden]')).not.toBeNull();
   expect(container.querySelector('.leiste-status').getAttribute('title')).toBe('Der Coach passt deinen Plan an …');
-  click(nav('Dashboard'));
+  click(nav('Entwicklung'));
   await act(async () => mockFinish('Plan angepasst'));
   expect(container.querySelector('.leiste-status').textContent).toBe('fertig');
 
   click(nav('Coach'));
   expect(coach().closest('[hidden]')).toBeNull();
+  expect(coach().closest('.os-theme')).not.toBeNull();
+  expect(container.querySelector('.pfad button').textContent).toBe('Entwicklung');
+  expect(container.querySelector('.os-dock')).not.toBeNull();
   expect(container.querySelector('[data-testid="result"]').textContent).toBe('Plan angepasst');
   expect(container.querySelector('.leiste-status')).toBeNull();
   expect(mockMounts).toBe(1);

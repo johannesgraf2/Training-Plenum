@@ -56,11 +56,8 @@ function Timeline({ date }) {
 }
 
 // The race goal follows the A event (edited in the coach settings, without AI features in EventsDialog); the start page shows it with an optional photo.
-export default function RaceGoal({ apiBase, version = 0, onEdit, photo }) {
+export function useRaceGoal(apiBase, version) {
   const [state, setState] = useState({ status: 'loading' });
-  const [photoError, setPhotoError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const fileInput = useRef(null);
   useEffect(() => {
     let active = true;
     fetch(`${apiBase}/api/athlete-profile`)
@@ -73,16 +70,25 @@ export default function RaceGoal({ apiBase, version = 0, onEdit, photo }) {
     return () => { active = false; };
   }, [apiBase, version]);
 
-  async function changePhoto(action) {
-    setBusy(true); setPhotoError('');
-    try { await action(); } catch (error) { setPhotoError(error.message); } finally { setBusy(false); }
-  }
-
   const goal = state.goal;
   const hasGoal = !!(goal && (goal.name?.trim() || goal.date));
   const days = hasGoal && goal.date ? daysUntil(goal.date) : null;
   const count = days === null ? null : countdown(days);
   const title = goal?.name?.trim() || goalLabel(goal?.type, goal?.sports) || 'Dein Wettkampf';
+  return { ...state, hasGoal, days, count, title };
+}
+
+export default function RaceGoal({ apiBase, version = 0, onEdit, photo }) {
+  const state = useRaceGoal(apiBase, version);
+  const { goal, hasGoal, days, count, title } = state;
+  const [photoError, setPhotoError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileInput = useRef(null);
+  async function changePhoto(action) {
+    setBusy(true); setPhotoError('');
+    try { await action(); } catch (error) { setPhotoError(error.message); } finally { setBusy(false); }
+  }
+
   return <section className="home-card home-block race-goal" aria-labelledby="race-goal-title">
     <div className="home-block-head">
       <h2 id="race-goal-title">Wettkampfziel</h2>

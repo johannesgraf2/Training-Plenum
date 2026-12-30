@@ -5,6 +5,7 @@ import ActivityMenu from './ActivityMenu';
 import ActivityPhone from './ActivityPhone';
 import { StravaUpload } from './Strava';
 import RouteMap from './RouteMap';
+import { Replay } from './plenum/Recording';
 import { PhoneTimeline, Timeline, chartLanes } from './ActivityCharts';
 import { Intervals, LapTable, PhoneLaps, PhoneZones, Zones } from './ActivitySections';
 import { nearestPoint, readLaps, timeline } from './activityChart';
@@ -50,7 +51,7 @@ const missingSettings = (activity, analysis) => {
   return missing.length ? `Für ${missing.length > 1 ? 'deine Zonen' : missing[0] === 'FTP' ? 'die Leistungszonen' : 'die Pulszonen'} fehlt noch deine ${missing.join(' und ')}. Du trägst sie oben rechts unter „Profil und Leistungswerte“ ein.` : '';
 };
 
-export default function ActivityDetail({ activity: a, onBack, onSaveStart, onDelete, onPrevious, onNext, apiBase, phone = false }) {
+export default function ActivityDetail({ activity: a, onBack, onSaveStart, onDelete, onPrevious, onNext, apiBase, phone = false, recovery, backLabel }) {
   const details = a.fitDetails || NO_DETAILS;
   const data = a.timeSeries || EMPTY;
   const { analysis } = a;
@@ -121,13 +122,15 @@ export default function ActivityDetail({ activity: a, onBack, onSaveStart, onDel
     <thead><tr><th scope="col">Sport</th><th scope="col">Start</th><th scope="col">Zeit</th><th scope="col">Distanz</th></tr></thead>
     <tbody>{details.sessions.map((session, i) => <tr key={i}><th scope="row">{sectionLabels[session.sport] || session.sport}</th><td>{session.startTime ? new Date(session.startTime).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '—'}</td><td>{clock(session.timerSeconds)}</td><td>{fixed(session.distanceKm, 2)} km</td></tr>)}</tbody></table></div></section>;
   const notes = a.notes && <section className={card}><h2>Notizen</h2><p className="activity-notes">{a.notes}</p></section>;
+  const replay = !confirmation && <Replay key={a.id} data={data} details={details} record={selectedRecord} onSelect={selectRecord} />;
   const nothing = !lanes.length && <p className="activity-note">Zu dieser Aktivität gibt es keine einzelnen Messpunkte.</p>;
 
   if (phone) {
     const { present, distance, time, main, load, pace, small } = figures;
     const speed = main === pace ? [] : [pace];
     return <ActivityPhone activity={a} data={data} big={present([distance, time, main])} small={[...present([...speed, load]), ...small]} selectedRecord={selectedRecord} onSelectRecord={selectRecord}
-      onBack={onBack} menu={menu} confirmation={confirmation}>
+      onBack={onBack} backLabel={backLabel} menu={menu} confirmation={confirmation} recovery={recovery}>
+      {replay}
       {laps.intervals && <PhoneLaps laps={laps} sport={a.sport} ftp={ftp} />}
       {!!lanes.length && <PhoneTimeline series={series} lanes={lanes} index={index} onIndex={selectIndex} />}
       {!laps.intervals && laps.rows.length > 1 && <PhoneLaps laps={laps} sport={a.sport} ftp={ftp} />}
@@ -140,6 +143,7 @@ export default function ActivityDetail({ activity: a, onBack, onSaveStart, onDel
     <header className="activity-heading">
       <div><p><SportMark sport={a.sport} suffix={activityDate(a.date)} /></p><h1>{a.title}</h1></div>
       <div className="activity-actions">
+        {recovery}
         <button type="button" className="activity-button" aria-label="Vorherige Aktivität" title="Vorherige Aktivität" disabled={!onPrevious} onClick={onPrevious}><Icon name="links" size={18} /></button>
         <button type="button" className="activity-button" aria-label="Nächste Aktivität" title="Nächste Aktivität" disabled={!onNext} onClick={onNext}><Icon name="chevron" size={18} /></button>
         <ActivityMenu className="activity-button" {...menu} />
@@ -153,6 +157,7 @@ export default function ActivityDetail({ activity: a, onBack, onSaveStart, onDel
         {!!figures.small.length && <dl className="figures-small">{figures.small.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.text} {item.unit}</dd></div>)}</dl>}
       </section>
     </div>
+    {replay}
     {!!lanes.length && <Timeline series={series} lanes={lanes} laps={laps} index={index} onIndex={selectIndex} />}
     {laps.intervals && <Intervals laps={laps} points={fine.points} sport={a.sport} ftp={ftp} />}
     <div className="activity-columns">

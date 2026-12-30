@@ -5,6 +5,7 @@ import { isoWeek } from './AICoach';
 import { CheckInStrip } from './CoachToday';
 import { imageUrl, useAppearance } from './appearance';
 import { Icon, sportIcon } from './icons';
+import { timerSeconds } from './activityFormat';
 import { HomeLandscape } from './Landscape';
 import { RecoveryHint, RecoveryTile, planningHint } from './Recovery';
 import WeightTile from './WeightTile';
@@ -28,8 +29,8 @@ function overviewOf(workout) {
 }
 
 // Planned minutes are only known for time-based steps; distance steps depend on pace.
-const plannedMinutes = workout => (overviewOf(workout)?.time || 0) / 60;
-const planLength = workout => { const overview = overviewOf(workout); return overview?.allTimed ? hm(overview.time / 60) : workoutSummary(workout); };
+export const plannedMinutes = workout => (overviewOf(workout)?.time || 0) / 60;
+export const planLength = workout => { const overview = overviewOf(workout); return overview?.allTimed ? hm(overview.time / 60) : workoutSummary(workout); };
 const minutesBySport = acts => Object.entries(acts.reduce((map, a) => ({ ...map, [a.sport]: (map[a.sport] || 0) + (a.duration || 0) }), {}));
 
 const HEIGHTS = { warmup: 40, cooldown: 40, recovery: 30, active: 62, interval: 100 };
@@ -141,7 +142,7 @@ function untilLabel(event, todayKey) {
 }
 
 // Upcoming events from the coach settings, with the time that is left.
-function EventsCard({ events, todayKey, onEdit }) {
+export function EventsCard({ events, todayKey, onEdit }) {
   if (!events) return null;
   const upcoming = splitEvents(events, todayKey).upcoming.sort((a, b) => a.startDate.localeCompare(b.startDate)).slice(0, 4);
   return <section className="home-card home-block" aria-labelledby="home-events">
@@ -160,7 +161,7 @@ function EventsCard({ events, todayKey, onEdit }) {
 }
 
 // Where today sits in the coach plan: phases as one bar, the plan week and the focus of the week.
-function TrainingPhase({ plan, todayKey, onOpenCoach }) {
+export function TrainingPhase({ plan, todayKey, onOpenCoach }) {
   if (!plan) return null;
   if (!plan.frame) return <section className="home-card home-block" aria-labelledby="home-phase">
     <div className="home-block-head"><h2 id="home-phase">Trainingsphase</h2></div>
@@ -195,7 +196,7 @@ function TrainingPhase({ plan, todayKey, onOpenCoach }) {
 }
 
 // The plan from start to end with the events in between.
-function Schedule({ plan, todayKey, onEditEvents, onOpenCoach }) {
+export function Schedule({ plan, todayKey, onEditEvents, onOpenCoach }) {
   const settings = plan?.settings;
   if (!plan?.frame || !settings?.startDate || !settings?.endDate) return null;
   const items = [
@@ -218,15 +219,8 @@ function Schedule({ plan, todayKey, onEditEvents, onOpenCoach }) {
   </section>;
 }
 
-export default function Home({ apiBase, activities, plannedWorkouts, workoutLoadError, onReloadWorkouts, onOpenActivity, onOpenWorkout, onEditGoal, bestEffortsYear,
-  whoopDays = {}, onOpenWhoop, onOpenScale, onOpenCoach, onStartOnboarding, today: day = null, onOpenCheckIn, onAllActivities, user = null, ai = true, eventsVersion = 0 }) {
-  const appearance = useAppearance(apiBase);
-  const today = new Date();
-  const todayKey = localDate(today);
-  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowKey = localDate(tomorrow);
-
-  const week = useMemo(() => {
+export function useTrainingWeek(activities, plannedWorkouts, todayKey) {
+  return useMemo(() => {
     const now = new Date(`${todayKey}T12:00:00`);
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7);
     return WEEKDAYS.map((label, index) => {
@@ -235,10 +229,35 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
       const acts = activities.filter(a => localDate(new Date(a.date)) === key);
       const plans = plannedWorkouts.filter(w => w.date === key);
       return { label, key, acts, plans, future: key >= todayKey,
-        done: acts.reduce((sum, a) => sum + (a.duration || 0), 0), planned: plans.reduce((sum, w) => sum + plannedMinutes(w), 0) };
+        done: acts.reduce((sum, a) => sum + (timerSeconds(a) || 0) / 60, 0), planned: plans.reduce((sum, w) => sum + plannedMinutes(w), 0) };
     });
   }, [activities, plannedWorkouts, todayKey]);
+}
 
+export function useSeason(apiBase, ai, eventsVersion) {
+  // Plan phases and events come from the AI coach; without it these sections stay away. With the AI features off the
+  // events remain, they count the weeks to a race for athletes who plan themselves, too.
+  const [coach, setCoach] = useState({ plan: null, events: null });
+  useEffect(() => {
+    let active = true;
+    const load = path => fetch(`${apiBase}${path}`).then(response => (response.ok ? response.json() : null)).catch(() => null);
+    Promise.all([ai ? load(`/api/coach/plan/weeks?timezone=${encodeURIComponent(timezone())}`) : null, load('/api/coach/events')])
+      .then(([plan, events]) => { if (active) setCoach({ plan, events: events?.events || null }); });
+    return () => { active = false; };
+  }, [apiBase, ai, eventsVersion]);
+  return coach;
+}
+
+export default function Home({ apiBase, activities, plannedWorkouts, workoutLoadError, onReloadWorkouts, onOpenActivity, onOpenWorkout, onEditGoal, bestEffortsYear,
+  whoopDays = {}, onOpenWhoop, onOpenScale, onOpenCoach, onStartOnboarding, today: day = null, onOpenCheckIn, onAllActivities, user = null, ai = true, eventsVersion = 0 }) {
+  const appearance = useAppearance(apiBase);
+  const today = new Date();
+  const todayKey = localDate(today);
+  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowKey = localDate(tomorrow);
+
+  const week = useTrainingWeek(activities, plannedWorkouts, todayKey);
+  const coach = useSeason(apiBase, ai, eventsVersion);
   const recent = activities.slice(0, 6);
   const recentIds = recent.map(a => a.id).join(',');
   const [sparklines, setSparklines] = useState({});
@@ -252,17 +271,6 @@ export default function Home({ apiBase, activities, plannedWorkouts, workoutLoad
       .catch(() => {});
     return () => { active = false; };
   }, [apiBase, recentIds]);
-
-  // Plan phases and events come from the AI coach; without it these sections stay away. With the AI features off the
-  // events remain, they count the weeks to a race for athletes who plan themselves, too.
-  const [coach, setCoach] = useState({ plan: null, events: null });
-  useEffect(() => {
-    let active = true;
-    const load = path => fetch(`${apiBase}${path}`).then(response => (response.ok ? response.json() : null)).catch(() => null);
-    Promise.all([ai ? load(`/api/coach/plan/weeks?timezone=${encodeURIComponent(timezone())}`) : null, load('/api/coach/events')])
-      .then(([plan, events]) => { if (active) setCoach({ plan, events: events?.events || null }); });
-    return () => { active = false; };
-  }, [apiBase, ai, eventsVersion]);
 
   const weekActs = week.flatMap(day => day.acts);
   const done = week.reduce((sum, day) => sum + day.done, 0);

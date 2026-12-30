@@ -80,9 +80,9 @@ test('confirmed deletion persists and updates calendar, weekly totals, list and 
   expect(container.textContent).toContain('10,0 km');
   expect(container.textContent).not.toContain('35,0 km');
   expect(container.querySelector('.calendar-planned-workout').textContent).toContain('Geplante Runde');
-  await click(button('Dashboard'));
+  await click(button('Entwicklung'));
   expect(container.querySelector('[data-testid="analytics-input"]').textContent).toBe('ride-to-keep');
-  await click(button('Aktivitäten'));
+  await click(button('Journal'));
   expect(container.querySelector('.activity-list-page').textContent).toContain('1 Einheit in 2026');
   act(() => root.unmount()); root = createRoot(container);
   await act(async () => root.render(<App />));
@@ -117,7 +117,7 @@ test('a pending deletion cannot be submitted twice and a failed request retains 
 test('going back from an activity finds the list as it was left', async () => {
   saved = [activity, { ...activity, id: 'run', sport: 'run', title: 'Morgenrunde' }];
   await act(async () => root.render(<App />));
-  await click(button('Aktivitäten'));
+  await click(button('Journal'));
   await click(button('Radfahren'));
   await openActivity();
   expect(container.querySelector('.activity-list-page').closest('[hidden]')).not.toBeNull();
@@ -129,14 +129,14 @@ test('going back from an activity finds the list as it was left', async () => {
 
 test('reloading an activity preserves its detail link and the page that opened it', async () => {
   await act(async () => root.render(<App />));
-  await click(button('Aktivitäten'));
+  await click(button('Journal'));
   await openActivity();
   expect(window.location.hash).toBe('#activity/ride-to-delete');
   act(() => root.unmount()); root = createRoot(container);
   await act(async () => root.render(<App />));
   expect(container.querySelector('.activity-detail')).not.toBeNull();
   await click(container.querySelector('.pfad button'));
-  expect(container.querySelector('.pfad strong').textContent).toBe('Aktivitäten');
+  expect(container.querySelector('.pfad strong').textContent).toBe('Journal');
   expect(container.querySelector('.activity-list-page').closest('[hidden]')).toBeNull();
   expect(window.location.hash).toBe('');
 });

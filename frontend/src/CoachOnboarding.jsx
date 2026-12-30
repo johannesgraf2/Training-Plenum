@@ -4,6 +4,7 @@ import { request as send } from './request';
 import DataHub, { garminSummary } from './DataHub';
 import { useGarminStatus } from './GarminSync';
 import WhoopSync from './WhoopSync';
+import { FloatingLayer } from './plenum/Layout';
 import { Field, Progress, StepFooter, ThresholdFields, Tiles, thresholdChanges, thresholdDraft, thresholdProblem } from './OnboardingUI';
 import { AvailabilityStep, BackgroundStep, GoalStep, PeriodStep, PlanSportsStep, ReadyStep } from './PlanSteps';
 import { STAGE_SPORTS, STEPS, startStep } from './coachOnboarding';
@@ -66,8 +67,10 @@ export function SourceList({ apiBase, hasData, onChanged, onConnected }) {
       <div><strong>{source.title}</strong><small>{source.gives}</small><span className={source.connected ? 'onboarding-ok' : ''}>{source.text}</span></div>
       <button type="button" onClick={() => setDialog(source.key)}>{source.connected ? 'Öffnen' : 'Verbinden'}</button>
     </li>)}</ul>
-    {(dialog === 'garmin' || dialog === 'files') && <DataHub apiBase={apiBase} initialView={dialog} onClose={close} onOpen={close} onSynced={onChanged} />}
-    {dialog === 'whoop' && <WhoopSync apiBase={apiBase} onClose={close} />}
+    {dialog && <FloatingLayer>
+      {dialog === 'whoop' ? <WhoopSync apiBase={apiBase} onClose={close} />
+        : <DataHub apiBase={apiBase} initialView={dialog} onClose={close} onOpen={close} onSynced={onChanged} />}
+    </FloatingLayer>}
   </>;
 }
 

@@ -53,8 +53,11 @@ class AppearanceTests(unittest.TestCase):
         return self.client.post(f'/api/appearance/{slot}/image', data={'file': (BytesIO(content), name)},
                                 content_type='multipart/form-data')
 
-    def test_starts_without_a_background_picture(self):
+    def test_new_install_uses_bundled_landscape_and_preserves_explicit_opt_out(self):
         (self.uploads / 'appearance' / 'settings.json').unlink()
+        self.assertEqual(self.client.get('/api/appearance').json,
+                         {'background': 'default', 'backgroundImage': None, 'raceGoalImage': None})
+        self.client.put('/api/appearance', json={'background': 'none'})
         self.assertEqual(self.client.get('/api/appearance').json,
                          {'background': 'none', 'backgroundImage': None, 'raceGoalImage': None})
 

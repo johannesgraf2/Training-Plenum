@@ -45,6 +45,19 @@ test('works with the keyboard and skips disabled options', () => {
   expect(active()).toBe('Laufen');
 });
 
+test('resizing or scrolling the window dismisses a list without losing its selected value', () => {
+  render();
+  for (const type of ['resize', 'scroll']) {
+    openOptions(box());
+    expect(document.getElementById(box().getAttribute('aria-controls'))).toBe(list());
+    expect(document.getElementById(box().getAttribute('aria-activedescendant')).textContent).toBe('Radfahren');
+    act(() => { window.dispatchEvent(new Event(type)); });
+    expect(list()).toBeNull();
+    expect(box().getAttribute('aria-expanded')).toBe('false');
+  }
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 test('Escape closes only the list, not the dialog around it', () => {
   const outside = jest.fn(); document.addEventListener('keydown', outside);
   render();
