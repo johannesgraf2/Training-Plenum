@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { localDate, workoutOverview } from './workoutModel';
 import './Recovery.css';
 
-// WHOOP recovery views for planning. Every value is the app's own approximation
-// from the strap's raw data (backend/whoop_analytics.py), not a WHOOP score.
+// Readiness is Plēnum's estimate from the strap's raw data. NOOP recovery is a separate series.
 
 export const BAND_COLORS = { green: 'var(--success)', yellow: 'var(--warning)', red: 'var(--danger)' };
 export const BAND_LABELS = { green: 'grün', yellow: 'gelb', red: 'rot' };
@@ -62,12 +61,14 @@ export function planningHint(day, todayKey, plannedWorkouts) {
 export function weekRecovery(keys, days) {
   const nights = keys.map(key => days[key]).filter(Boolean);
   const scored = nights.filter(day => day.readiness != null);
+  const noop = nights.map(day => day.noopRecovery).filter(Number.isFinite);
   const hrv = nights.filter(day => day.hrv != null && day.hrvBaseline?.mean);
-  if (!scored.length && !hrv.length) return null;
+  if (!scored.length && !hrv.length && !noop.length) return null;
   const mean = values => values.reduce((total, value) => total + value, 0) / values.length;
   const hrvMean = hrv.length ? mean(hrv.map(day => day.hrv)) : null;
   const baseMean = hrv.length ? mean(hrv.map(day => day.hrvBaseline.mean)) : null;
   return { readiness: scored.length ? Math.round(mean(scored.map(day => day.readiness))) : null, nights: nights.length,
+    ...(noop.length && { noopRecovery: Math.round(mean(noop)) }),
     hrv: hrvMean, hrvDeviation: hrvMean != null ? Math.round((hrvMean / baseMean - 1) * 100) : null };
 }
 
@@ -95,17 +96,19 @@ export function RecoveryTile({ days, todayKey, onOpenWhoop }) {
   const latest = days[keys[keys.length - 1]];
   const lastNight = !day && keys.slice().reverse().find(key => hasNight(days[key]));
   const deviation = hrvDeviation(day);
+  const nightCount = Number.isFinite(day?.nights) ? `${day.nights} ${day.nights === 1 ? 'Nacht' : 'Nächte'}` : null;
   return <section className="home-card home-block recovery-tile" aria-labelledby="home-recovery">
     <div className="home-block-head"><h2 id="home-recovery">Erholung</h2>
       {onOpenWhoop && <button type="button" className="home-link" onClick={onOpenWhoop}>WHOOP</button>}</div>
     {!day ? <p className="home-muted">Für heute ist noch keine Nacht ausgewertet.{lastNight && ` Zuletzt: ${shortDay(lastNight)}.`}</p> : <>
       <div className="recovery-summary">
         <ReadinessRing day={day} />
-        <p><strong>{day.readiness != null ? `Readiness ${BAND_LABELS[day.band]}` : 'Kalibrierung läuft'}</strong>
-          <span>{day.readiness != null ? `${CONFIDENCE[day.confidence]} · ${day.nights} Nächte` : `${Math.min(day.nights, 4)} von 4 Nächten, danach gibt es eine Zahl`}</span></p>
+        <p><strong>{day.readiness != null ? `Readiness ${BAND_LABELS[day.band] || BAND_LABELS[bandOf(day.readiness)]}` : 'Kalibrierung läuft'}</strong>
+          <span>{day.readiness != null ? [CONFIDENCE[day.confidence], nightCount].filter(Boolean).join(' · ')
+            : nightCount && `${Math.min(day.nights, 4)} von 4 Nächten, danach gibt es eine Zahl`}</span></p>
       </div>
       <dl className="recovery-figures">
-        <div><dt>HRV</dt><dd>{day.hrv != null ? `${number(day.hrv)} ms` : '—'}{deviation != null && <small className={deviation < 0 ? 'down' : 'up'}> {deviation > 0 ? '+' : ''}{deviation} %</small>}</dd></div>
+        <div><dt title="Herzfrequenzvariabilität (HRV)">HFV</dt><dd>{day.hrv != null ? `${number(day.hrv)} ms` : '—'}{deviation != null && <small className={deviation < 0 ? 'down' : 'up'}> {deviation > 0 ? '+' : ''}{deviation} %</small>}</dd></div>
         <div><dt>Ruhepuls</dt><dd>{day.rhr != null ? `${number(day.rhr)} bpm` : '—'}</dd></div>
         <div><dt>Schlaf</dt><dd>{hm(day.sleep?.minutes)}</dd></div>
         <div><dt>Schlafschuld</dt><dd>{hm(day.sleepDebtMinutes)}</dd></div>
@@ -126,23 +129,28 @@ export function RecoveryHint({ hint, onOpenWorkout, onOpenCoach }) {
   </div>;
 }
 
-/** Coloured dot and readiness value for a calendar day header. */
-export function ReadinessBadge({ day }) {
-  if (!hasNight(day)) return null;
-  const parts = [day.readiness != null ? `Readiness ${day.readiness} (${BAND_LABELS[day.band]})` : 'Readiness: Kalibrierung läuft',
+/** Linked calendar values distinguish NOOP percentages from Plēnum scores. */
+export function ReadinessBadge({ day, onOpen }) {
+  const recovery = day?.noopRecovery;
+  if (!hasNight(day) && recovery == null) return null;
+  const parts = [recovery != null && `Erholung aus NOOP ${number(recovery)} %`,
+    day.readiness != null ? `Readiness ${day.readiness} (${BAND_LABELS[day.band]})` : 'Readiness: Kalibrierung läuft',
     day.hrv != null && `HRV ${number(day.hrv)} ms`, day.rhr != null && `Ruhepuls ${number(day.rhr)} bpm`,
     day.sleep?.minutes != null && `Schlaf ${hm(day.sleep.minutes)}`].filter(Boolean);
-  return <span className="calendar-readiness" title={parts.join(' · ')} aria-label={parts.join(', ')}
-    style={{ '--band': BAND_COLORS[day.band] || 'var(--muted)' }}>
-    <i aria-hidden="true" />{day.readiness ?? ''}
-  </span>;
+  const Tag = onOpen ? 'button' : 'span';
+  return <Tag className="calendar-readiness" title={parts.join(' · ')} aria-label={parts.join(', ')}
+    {...(onOpen && { type: 'button', onClick: onOpen })}
+    style={{ '--band': BAND_COLORS[recovery != null ? bandOf(recovery) : day.band] || 'var(--muted)' }}>
+    <i aria-hidden="true" />{recovery != null ? `${number(recovery)}%` : day.readiness ?? ''}
+  </Tag>;
 }
 
 export function WeekRecovery({ summary }) {
   if (!summary) return null;
+  const value = summary.noopRecovery ?? summary.readiness;
   return <div className="calendar-summary-recovery" aria-label="Erholung dieser Woche">
-    <span>Erholung</span>
-    <div>{summary.readiness != null && <strong style={{ color: BAND_COLORS[bandOf(summary.readiness)] }}>Ø {summary.readiness}</strong>}
+    <span title={summary.noopRecovery != null ? 'Erholung aus NOOP' : 'Readiness von Plēnum'}>Erholung</span>
+    <div>{value != null && <strong style={{ color: BAND_COLORS[bandOf(value)] }}>Ø {value}{summary.noopRecovery != null && '%'}</strong>}
       {summary.hrv != null && <small>HRV Ø {number(summary.hrv)} ms{summary.hrvDeviation != null && ` (${summary.hrvDeviation > 0 ? '+' : ''}${summary.hrvDeviation} %)`}</small>}</div>
   </div>;
 }

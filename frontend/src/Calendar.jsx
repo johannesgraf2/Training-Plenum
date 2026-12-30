@@ -93,6 +93,87 @@ export function CalendarMonthNav({ date, years, onChange }) {
   </div>;
 }
 
+// On phones the month is a date picker with the selected day's real calendar entries below.
+export function PhoneCalendar({ cursor, years, monthView, onMonthView, onDate, selected, title, weekdays, cells, children }) {
+  const swipe = useRef(null);
+  const year = cursor.getFullYear(), month = cursor.getMonth();
+  const today = new Date();
+  const pickMonth = (y, m) => {
+    if (monthView) {
+      const last = new Date(y, m + 1, 0).getDate();
+      onDate(new Date(y, m, Math.min(cursor.getDate(), last)));
+    } else {
+      if (y === today.getFullYear() && m === today.getMonth()) return onDate(today);
+      // Thursday determines which month a week belongs to.
+      const first = new Date(y, m, 1);
+      onDate(new Date(y, m, 1 + (4 - first.getDay() + 7) % 7), false);
+    }
+  };
+  const step = direction => {
+    if (monthView) pickMonth(year, month + direction);
+    else onDate(new Date(year, month, cursor.getDate() + 7 * direction), false);
+  };
+  const swipeEnd = event => {
+    const start = swipe.current, touch = event.changedTouches?.[0];
+    swipe.current = null;
+    if (!start || !touch) return;
+    const dx = touch.clientX - start.clientX, dy = touch.clientY - start.clientY;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  };
+  const pick = date => {
+    onDate(date);
+    if (!monthView) document.querySelector(`.calendar-phone .calendar-day[data-date="${localDate(date)}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
+  const count = key => cells.reduce((sum, cell) => sum + (cell?.[key].length || 0), 0);
+  return <div className="calendar calendar-phone"
+    onTouchStart={event => { swipe.current = event.touches?.[0]; }} onTouchEnd={swipeEnd}>
+    <div className="calendar-toolbar">
+      <div className="calendar-pickers">
+        <Select aria-label="Monat wählen" value={month} onChange={e => pickMonth(year, +e.target.value)}>
+          {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{new Date(year, i, 1).toLocaleDateString('de-DE', { month: 'long' })}</option>)}
+        </Select>
+        <Select aria-label="Jahr wählen" value={year} onChange={e => pickMonth(+e.target.value, month)}>
+          {years.map(y => <option key={y} value={y}>{y}</option>)}
+        </Select>
+      </div>
+      <div className="calendar-view" role="group" aria-label="Kalenderansicht">
+        <button type="button" aria-pressed={!monthView} onClick={() => onMonthView(false)}>Woche</button>
+        <button type="button" aria-pressed={monthView} onClick={() => onMonthView(true)}>Monat</button>
+      </div>
+      {monthView ? <div className="calendar-legend">
+        <span>{count('activities')} aufgezeichnet</span>
+        <span>{count('plans')} geplant</span>
+      </div> : <h2>{title}</h2>}
+      <div className="calendar-nav">
+        <button type="button" onClick={() => onDate(today)}>Heute</button>
+        <button type="button" aria-label={monthView ? 'Vorheriger Monat' : 'Vorherige Woche'} onClick={() => step(-1)}><Icon name="links" size={16} /></button>
+        <button type="button" aria-label={monthView ? 'Nächster Monat' : 'Nächste Woche'} onClick={() => step(1)}><Icon name="chevron" size={16} /></button>
+      </div>
+    </div>
+    <div className={monthView ? 'calendar-strip calendar-month' : 'calendar-strip'}>
+      {monthView && weekdays.map(day => <span className="calendar-chip-weekday" key={day} aria-hidden="true">{day}</span>)}
+      {cells.map((cell, index) => {
+        if (!cell) return <span key={index} aria-hidden="true" />;
+        const key = localDate(cell.date);
+        const sessions = [...cell.activities.map(a => ({ sport: a.sport })), ...cell.plans.map(w => ({ sport: w.sport, planned: true }))];
+        const name = cell.date.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        const current = key === localDate(today);
+        return <button type="button" key={key} aria-pressed={selected === key} aria-current={current ? 'date' : undefined}
+          className={`calendar-chip${current ? ' today' : ''}${selected === key ? ' selected' : ''}`}
+          aria-label={`${name}, ${sessions.length ? `${cell.activities.length} aufgezeichnet, ${cell.plans.length} geplant` : 'frei'}`}
+          onClick={() => pick(cell.date)}>
+          {!monthView && <span className="calendar-chip-weekday">{weekdays[index]}</span>}
+          <span className="calendar-chip-number">{cell.day}</span>
+          <span className="calendar-chip-dots" aria-hidden="true">
+            {sessions.slice(0, 3).map((session, i) => <i key={i} className={session.planned ? 'planned' : undefined} style={{ '--dot': sportColor(session.sport) }} />)}
+          </span>
+        </button>;
+      })}
+    </div>
+    {children}
+  </div>;
+}
+
 function CalendarProfile({ values }) {
   if (!values || values.length < 2) return null;
   const points = values.map((elevation, at) => ({ elevation, at }));
@@ -170,9 +251,10 @@ function shortPlanName(name) {
 
 export function CalendarPlan({ workout, compact, ...props }) {
   const sport = sportLabels[workout.sport] || 'Training';
-  const info = workoutSummary(workout);
   const name = workout.sport === 'ride' ? shortPlanName(workout.name) : workout.name;
-  const tooltip = compact || name !== workout.name ? `Geplant · ${sport} · ${workout.name} · ${info}\n${props.title}` : props.title;
+  const duration = workoutSummary(workout);
+  const info = name?.trimEnd().endsWith(` ${duration}`) ? '' : duration;
+  const tooltip = compact || name !== workout.name ? `Geplant · ${sport} · ${workout.name}${info ? ` · ${info}` : ''}\n${props.title}` : props.title;
   return <button type="button" {...props} title={tooltip}>
     {!compact && <span className="calendar-plan-heading">{workout.sport === 'ride' ? 'Rad' : sport} · Geplant</span>}
     <span className="calendar-plan-name">{name}</span>

@@ -5,11 +5,13 @@ import { fixed, hours, number } from './activityFormat';
 import { Icon } from './icons';
 import { PROFILES, estimate } from './routePlan';
 import { sportColor } from './sports';
+import { usePlenum } from './plenum/Layout';
 
 const day = date => new Date(date).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** The athlete's own routes, the latest change first. */
 export default function RouteList({ routes, error, speed, phone, onOpen, onNew, onReload }) {
+  const plenum = usePlenum();
   const row = route => {
     const { label, sport } = PROFILES[route.profile], time = `≈ ${hours(estimate(route.seconds, route.profile, speed))}`;
     const distance = `${fixed(route.distance / 1000)} km`, ascent = route.ascent == null ? '—' : `${number(route.ascent)} m`;
@@ -22,7 +24,7 @@ export default function RouteList({ routes, error, speed, phone, onOpen, onNew, 
     </button>;
   };
   return <div className={`activity-list-page${phone ? ' phone' : ''}`}>
-    {!phone && <header className="list-head"><div><h1>Routen</h1>{!!routes?.length && <p>{routes.length === 1 ? '1 Route' : `${number(routes.length)} Routen`}</p>}</div></header>}
+    {(!phone || plenum) && <header className="list-head"><div><h1>Routen</h1>{!!routes?.length && <p>{routes.length === 1 ? '1 Route' : `${number(routes.length)} Routen`}</p>}</div></header>}
     {error && <p role="alert" className="list-empty">Die Routen konnten nicht geladen werden. {error} <button type="button" onClick={onReload}>Erneut laden</button></p>}
     {!routes && !error && <p role="status" className="list-empty">Routen werden geladen…</p>}
     {!!routes?.length && <section className="list-week routes-list" aria-label="Gespeicherte Routen">

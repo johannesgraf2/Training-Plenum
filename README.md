@@ -26,9 +26,24 @@ Training Plēnum ist eine selbst gehostete Trainingsplattform für Radfahren und
 
 **Schnell loslegen:** [Windows-App](#windows-app) · [Start mit Docker](#mit-docker-empfohlen) · [Coach einrichten](AI-COACH.md) · [Claude & Fernzugriff](CLAUDE-UND-TAILSCALE.md)
 
+## Plēnum OS
+
+Auf **Heute** siehst du oben dein Saisonziel mit Countdown und das geplante Workout. Sobald für heute eine Aktivität derselben Sportart vorliegt, stehen ihre Messwerte im Vordergrund. Den Plan kannst du weiterhin öffnen. Die Anzeige verändert keine Zuordnung im Wochenrückblick. Darunter findest du die Erholung aus WHOOP, die Aufzeichnung und den Wochenumfang. **Tour** führt durch die sechs Bereiche. Ein Klick oder Esc beendet den Rundgang. Über das Menü links oben erreichst du auch Routen, Datenquellen und den Coach.
+
+Der Erholungswert in einer Aktivität öffnet **Körper** für den Trainingstag. Der Pfeil oben links führt zurück zur Aktivität und von dort zur vorherigen Übersicht.
+
+- **Körper** und **WHOOP** öffnen direkt die NOOP-Übersicht, wenn der Webdienst eingerichtet ist. Das Kalendersymbol führt zum ausgewählten Trainingstag. Im Auswahlfeld **NOOP** rechts oben wechselst du zu **Plēnum** für die lokale Auswertung desselben Tages. Ein Prozentwert steht für die Erholung aus NOOP. Die Readiness berechnet Plēnum selbst.
+- Im **Kalender** wechselst du auf dem Handy zwischen **Woche** und **Monat**. Volle Punkte stehen für Aufzeichnungen, leere für geplante Workouts. Tippe im Monat auf einen Tag, um seine Einträge zu öffnen oder eine Einheit zu planen. Der Wert neben dem Datum öffnet den zugehörigen WHOOP-Tag. In **Saison** führt ein Wochenbalken zum Kalender.
+- **Entwicklung → Dashboard** enthält die [gesamten Statistiken](#dashboard). Der Leistungsverlauf verbindet einzelne Einheiten mit den Messwerten vom selben Tag. In der Wochenübersicht findest du auch Gewicht, Trainingsphasen und Bestwerte.
+- Im **Journal** siehst du die Tagesform und Aktivitäten für das ausgewählte Datum. Darunter kannst du alle aufgezeichneten Einheiten durchsuchen.
+
+Die Streckenlinie auf der Startseite entsteht lokal. Erst beim Öffnen der Karte werden [Kartenbilder](#aktivitäten-ansehen) angefragt. Mit „Strecke abspielen“ oder dem Schieberegler folgst du den aufgezeichneten GPS-Punkten.
+
+Im Profil wechselst du unter **Oberfläche** zwischen Plēnum OS und der klassischen Ansicht. Die Landschaft lässt sich dort durch ein eigenes Foto ersetzen oder ausblenden. Das Hintergrundfoto stammt von [Dennis Zhang auf Unsplash](https://unsplash.com/photos/P7lvNgPDmCo).
+
 ## So sieht es aus
 
-> Alle Screenshots zeigen erfundene Demo-Daten („Demo Athlet“), keine echten Aufzeichnungen. Zum Vergrößern ein Bild anklicken.
+> Die Screenshots zeigen die klassische Ansicht mit erfundenen Daten („Demo Athlet“). Zum Vergrößern ein Bild anklicken.
 
 **Startseite:** das heutige Workout als Leistungsprofil, die Woche in Zahlen, Wettkampfziel mit Countdown, Erholung und Bestwerte. Links die Seitenleiste mit allen Bereichen, den letzten Einheiten und den Datenquellen.
 
@@ -248,22 +263,39 @@ Installiere den lokalen Dienst auf dem Mac einmal mit `bash sanitas-bridge/insta
 
 ### Über NOOP auf dem Mac
 
-Unter **WHOOP** öffnest du das Tagesdashboard. Wähle im Kalender ein Datum oder blättere mit den Pfeilen. Ein Klick auf einen der drei Ringe zeigt den Verlauf über 7 oder 30 Tage. Der mittlere Ring zeigt die Recovery aus NOOP, bei fehlendem Wert die ausdrücklich als Readiness gekennzeichnete Berechnung von Training Plēnum. Die Mittelwerte berücksichtigen nur Tage mit Messwerten.
+Mit `TRAINHUB_NOOP_WEB_URL` zeigt **Körper** direkt die laufende NOOP-Oberfläche. Melde dich dort beim ersten
+Öffnen mit dem NOOP-Web-Passwort an. Unter **Erholung** steht die HFV in Millisekunden. Über **NOOP → Plēnum**
+wechselst du zur lokalen Tagesansicht. Sie springt auch ein, wenn der NOOP-Server fehlt oder gerade neu startet.
+
+Plēnum prüft die Oberflächenversion beim Öffnen, bei der Rückkehr in den Tab und alle 30 Sekunden, solange die Seite sichtbar
+ist. Neue Versionen aus `main` erscheinen nach dem Update von `noop-web` automatisch. Ein offener Eingabedialog wartet
+bis zum nächsten Abgleich. Der Versionscheck ruft keine Gesundheitsdaten ab. Er führt auch keinen Git-Pull aus.
+
+#### Lokale Tagesansicht
+
+Wähle im Kalender ein Datum oder blättere mit den Pfeilen. Tippe auf einen der drei Ringe, um den Verlauf für diesen Messwert zu sehen. Die Mittelwerte berücksichtigen nur Tage mit Messwerten.
 
 Der Pulsverlauf zeigt Mittelwert und Spanne je zehn Minuten. Bewege den Zeiger über die Kurve oder nutze die Pfeiltasten im Diagramm. Bei importierten Nächten ohne genaue Phasenzeiten zeigt ein Balken die Anteile der Schlafphasen.
 
 Wenn NOOP den Strap bereits per Bluetooth ausliest, kann Training Plēnum die lokale SQLite-Kopie von `noop-web` verwenden. Der Mac aktualisiert sie standardmäßig alle fünf Minuten. Unter **WHOOP** siehst du den Zeitpunkt der Kopie und den letzten gemessenen Puls getrennt. Ist die Kopie älter als 30 Minuten oder nicht lesbar, erscheint dort eine Warnung. Bei einem Lesefehler bleiben die zuletzt geladenen Werte bis zum Neustart im Speicher.
 
-Ergänze in der lokalen `docker-compose.override.yml` beim Backend die folgenden Einträge und starte es mit `docker compose up -d --no-deps backend` neu. Binde den ganzen Snapshot-Ordner schreibgeschützt ein, damit Docker den atomaren Dateiaustausch sieht. Verwende dafür ausschließlich die fertige Kopie. Die aktive SQLite-Datei in `OpenWhoop` gehört zusammen mit ihren WAL-Dateien auf den Mac.
+Ergänze in der lokalen `docker-compose.override.yml` die folgenden Einträge und starte die Dienste mit `docker compose up -d --no-deps frontend backend` neu. Die URL muss aus dem Frontend-Container erreichbar sein. Binde den ganzen Snapshot-Ordner schreibgeschützt ein, damit Docker den atomaren Dateiaustausch sieht. Verwende dafür ausschließlich die fertige Kopie. Die aktive SQLite-Datei in `OpenWhoop` gehört zusammen mit ihren WAL-Dateien auf den Mac.
 
 ```yaml
 services:
+  frontend:
+    environment:
+      - TRAINHUB_NOOP_WEB_URL=http://host.docker.internal:8790
   backend:
     volumes:
       - "${HOME}/Library/Application Support/noop-web/snapshot:/noop-snapshot:ro"
     environment:
       - TRAINHUB_NOOP_SNAPSHOT=/noop-snapshot/whoop.sqlite
 ```
+
+Die Docker-Oberfläche leitet `/noop/` an den eingetragenen Server weiter. Verwende dafür nur deinen eigenen, vertrauenswürdigen
+NOOP-Server mit Unterstützung für `/embed`. Die Sitzung gilt nur unter `/noop/`. Für die reine Plēnum-Ansicht genügt der
+Backend-Eintrag. Statische Frontend-Builds benötigen für die NOOP-Ansicht einen entsprechenden Reverse Proxy.
 
 Training Plēnum kombiniert pro Datum die importierte Historie (`my-whoop`) mit ergänzenden NOOP-Werten (`my-whoop-noop`). Strain wird auf 0–21 umgerechnet. Readiness und Schlafschuld berechnet Training Plēnum selbst. Die Recovery aus NOOP wird separat angezeigt, sofern vorhanden. Die Tageswerte stehen auch im Kalender, im Dashboard, im Coach und über den bestehenden MCP-Zugriff zur Verfügung. Die Rohdaten bleiben bei NOOP.
 

@@ -13,14 +13,18 @@ const connected = {
     date: '2026-10-14', readiness: 72, band: 'green', confidence: 'provisional', hrv: 66, hrvBaseline: { mean: 60 }, rhr: 48.4,
     sleep: { minutes: 452, efficiency: 0.94 }, sleepDebtMinutes: 15, strain: { strain: 8.3 } } },
 };
-let host, root, originalFetch, current, onClose;
+let host, root, originalFetch, current, onClose, noopVersion;
 const response = (payload, ok = true) => ({ ok, json: async () => payload });
 
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
-  current = disconnected; onClose = jest.fn();
+  current = disconnected; onClose = jest.fn(); noopVersion = null;
   originalFetch = global.fetch;
   global.fetch = jest.fn(async (url, options = {}) => {
+    if (url === '/noop/embed') {
+      if (noopVersion === 'offline') return { ok: false, status: 502 };
+      return { ok: Boolean(noopVersion), headers: { get: key => key === 'X-Noop-Version' ? noopVersion : null } };
+    }
     if (url.includes('/api/whoop/dashboard?date=')) {
       const date = new URL(url).searchParams.get('date');
       const day = date === current.analytics.latest.date ? current.analytics.latest : null;
@@ -113,6 +117,61 @@ test('closes on Escape and builds the bridge URL from the API base', async () =>
   expect(bridgeUrl('')).toBe(window.location.origin);
 });
 
+test('opens the current NOOP dashboard and can switch to the local snapshot and back', async () => {
+  current = { ...connected, source: 'noop', snapshotAt: '2026-10-14T05:10:00Z' };
+  noopVersion = 'before';
+  await render();
+  expect(global.fetch).toHaveBeenCalledWith('/noop/embed', expect.objectContaining({ credentials: 'omit', cache: 'no-store' }));
+  expect(host.querySelector('iframe').getAttribute('src')).toBe('/noop/embed');
+  expect(host.querySelector('iframe').hasAttribute('data-plenum-date')).toBe(false);
+  expect(global.fetch.mock.calls.some(([url]) => url.includes('/api/whoop/dashboard'))).toBe(false);
+  await click('Plēnum');
+  expect(host.querySelector('iframe')).toBeNull();
+  expect(host.querySelector('.wd-readout').textContent).toContain('61 bpm');
+  await click('NOOP');
+  const frame = host.querySelector('iframe');
+  frame.contentDocument.write('<main id="app"></main><div id="overlay"></div>');
+  await act(async () => Simulate.load(frame));
+  const escape = () => frame.contentDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  escape();
+  expect(onClose).not.toHaveBeenCalled();
+  frame.contentDocument.querySelector('#overlay').hidden = true;
+  escape();
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test('only new NOOP versions reload the open view and an outage falls back to Plēnum', async () => {
+  jest.useFakeTimers();
+  try {
+    current = { ...connected, source: 'noop', snapshotAt: '2026-10-14T05:10:00Z' };
+    noopVersion = 'before';
+    await render();
+    const frame = () => host.querySelector('iframe');
+    const before = frame();
+    const check = () => act(async () => { jest.advanceTimersByTime(30000); });
+    current = { ...current, snapshotAt: '2026-10-14T05:15:00Z' };
+    await check();
+    expect(frame()).toBe(before);
+    noopVersion = 'after';
+    before.contentDocument.write('<dialog open></dialog>');
+    await check();
+    expect(frame()).toBe(before);
+    before.contentDocument.querySelector('dialog').remove();
+    await check();
+    expect(frame()).not.toBe(before);
+    expect(frame()).not.toBeNull();
+    noopVersion = 'offline';
+    await check();
+    expect(frame()).toBeNull();
+    expect(host.textContent).toContain('Plēnum zeigt die lokale Kopie');
+    expect(host.querySelector('.wd-readout')).not.toBeNull();
+    noopVersion = 'online';
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(frame()).not.toBeNull();
+    expect(host.textContent).not.toContain('Plēnum zeigt die lokale Kopie');
+  } finally { jest.useRealTimers(); }
+});
+
 test('shows the read-only NOOP snapshot and separates calculated readiness from missing recovery', async () => {
   current = { source: 'noop', connected: true, snapshotAt: '2026-10-14T05:10:00Z', days: 42,
     device: { model: '5.0 MG', bpm: 75, lastHrAt: 1791954600, batteryPercent: 80 },
@@ -136,6 +195,8 @@ test('NOOP dashboard follows the selected day, keeps missing dates empty and swi
   const rings = () => host.querySelectorAll('.wd-ring');
   expect(rings()).toHaveLength(3);
   expect(rings()[1].textContent).toContain('82%');
+  expect(rings()[1].querySelector('.wd-compact').textContent).toBe('HFV 66 ms');
+  expect(rings()[1].querySelector('.wd-pair').textContent).toBe('HFV66 ms');
   expect(host.querySelector('.wd-readout').textContent).toContain('61 bpm');
   expect(host.querySelectorAll('.wd-lane i')).toHaveLength(1);
   await act(async () => rings()[1].click());

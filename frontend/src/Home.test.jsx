@@ -301,7 +301,7 @@ describe('WHOOP recovery', () => {
     await renderHome({ whoopDays: { '2026-01-28': night() }, plannedWorkouts: [threshold], onOpenWhoop });
     expect(tile().querySelector('svg').getAttribute('aria-label')).toBe('Readiness 72 von 100, grün');
     expect(tile().textContent).toContain('Readiness grünvorläufig · 7 Nächte');
-    expect(tile().querySelector('.recovery-figures').textContent).toBe('HRV66 ms +10 %Ruhepuls48 bpmSchlaf7:32 hSchlafschuld0:15 h');
+    expect(tile().querySelector('.recovery-figures').textContent).toBe('HFV66 ms +10 %Ruhepuls48 bpmSchlaf7:32 hSchlafschuld0:15 h');
     expect(hint()).toBeNull(); // green: nothing to change
     act(() => button('WHOOP').click());
     expect(onOpenWhoop).toHaveBeenCalled();

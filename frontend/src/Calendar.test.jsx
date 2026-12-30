@@ -44,7 +44,8 @@ afterEach(() => {
   act(() => root.unmount()); container.remove(); global.fetch = originalFetch;
   delete global.IS_REACT_ACT_ENVIRONMENT; jest.useRealTimers();
 });
-const button = text => [...container.querySelectorAll('button')].find(b => b.textContent === text);
+const button = (text, area = container) => [...area.querySelectorAll('button')].find(b => b.textContent === text);
+const todayButton = () => button('Heute', container.querySelector('.calendar-toolbar'));
 const day = date => container.querySelector(`.calendar-day[data-date="${date}"]`);
 const click = element => act(() => element.click());
 const renderCalendar = async () => { await act(async () => root.render(<App />)); await act(async () => button('Kalender').click()); };
@@ -300,7 +301,7 @@ test('month and year are picked separately, so any year can be shown', async () 
   changeField(month, '2');
   expect(container.querySelector('.calendar-toolbar h2').textContent).toBe('März 2027');
   expect(day('2027-03-10').textContent).toContain('Frühjahr');
-  click(button('Heute'));
+  click(todayButton());
   expect(container.querySelector('.calendar-toolbar h2').textContent).toBe('Januar 2026');
 });
 
@@ -314,11 +315,69 @@ test('each week carries its number and dates and each day its weekday for the ph
   expect(day('2026-01-31').querySelector('.calendar-day-weekday').textContent).toBe('Sa');
 });
 
-describe('phone: one week at a time', () => {
+describe('phone calendar', () => {
   beforeEach(() => { window.matchMedia = query => ({ matches: query === '(max-width: 700px)', addEventListener() {}, removeEventListener() {} }); });
   afterEach(() => { delete window.matchMedia; });
   const title = () => container.querySelector('.calendar-toolbar h2').textContent;
   const chips = () => [...container.querySelectorAll('.calendar-chip')];
+
+  test('the month opens at the picked day and shows recordings, plans and recovery in place', async () => {
+    saved = [{ ...newWorkout('2026-01-27'), id: 'plan', name: 'Sweetspot 30 min' }];
+    activities = [{ id: 'record', title: 'Runde', sport: 'ride', date: '2026-01-27T09:00:00', duration: 75 }];
+    whoopDays = [{ date: '2026-01-27', noopRecovery: 83, hrv: 44 }];
+    await renderCalendar();
+    click(chips()[1]);
+    click(button('Monat'));
+    expect(button('Monat').getAttribute('aria-pressed')).toBe('true');
+    expect(chips()).toHaveLength(31);
+    expect(chips()[26].getAttribute('aria-pressed')).toBe('true');
+    expect(chips()[26].querySelectorAll('i')).toHaveLength(2);
+    expect(chips()[26].querySelectorAll('i.planned')).toHaveLength(1);
+    expect(chips()[30].getAttribute('aria-current')).toBe('date');
+    expect(container.querySelectorAll('.calendar-day')).toHaveLength(1);
+    const selected = day('2026-01-27');
+    expect(selected.querySelector('.calendar-activity').textContent).toContain('1:15 h');
+    expect(selected.querySelector('.calendar-planned-workout').textContent).toBe('Sweetspot 30 min');
+    expect(selected.querySelector('.calendar-readiness').textContent).toBe('83%');
+    click(chips()[4]);
+    expect(day('2026-01-05').textContent).toContain('frei');
+    click(button('Woche'));
+    expect(chips()).toHaveLength(7);
+    expect(chips()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(day('2026-01-05').classList.contains('selected')).toBe(true);
+    expect(title()).toMatch(/^KW 2 /);
+  });
+
+  test('month navigation supports swipes, short months, year changes, planning and Heute', async () => {
+    await renderCalendar();
+    click(button('Monat'));
+    click(container.querySelector('[aria-label="Nächster Monat"]'));
+    expect(chips()).toHaveLength(28);
+    expect(day('2026-02-28')).not.toBeNull();
+    changeField(container.querySelector('[aria-label="Jahr wählen"]'), '2025');
+    changeField(container.querySelector('[aria-label="Monat wählen"]'), '11');
+    const phone = container.querySelector('.calendar-phone');
+    act(() => {
+      Simulate.touchStart(phone, { touches: [{ clientX: 270, clientY: 210 }] });
+      Simulate.touchEnd(phone, { changedTouches: [{ clientX: 55, clientY: 212 }] });
+    });
+    expect(container.querySelector('[aria-label="Jahr wählen"]').value).toBe('2026');
+    expect(container.querySelector('[aria-label="Monat wählen"]').value).toBe('0');
+    expect(day('2026-01-28')).not.toBeNull();
+    click(chips()[1]);
+    click(container.querySelector('[aria-label="Workout planen"]'));
+    expect(dateInput(container, 'Trainingsdatum').value).toBe('02.01.2026');
+    click(container.querySelector('[aria-label="Workout-Editor schließen"]'));
+    click(todayButton());
+    expect(day('2026-01-31')).not.toBeNull();
+    expect(chips()).toHaveLength(31);
+    click(button('Woche'));
+    click(chips()[6]);
+    click(button('Monat'));
+    expect(chips()).toHaveLength(28);
+    expect(chips()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(day('2026-02-01')).not.toBeNull();
+  });
 
   test('returning from Claude picks up a moved workout without reloading the page', async () => {
     saved = [{ ...newWorkout('2026-02-01'), id: 'ride', name: 'Grundlage' }];
@@ -344,7 +403,7 @@ describe('phone: one week at a time', () => {
     click(container.querySelector('[aria-label="Vorherige Woche"]'));
     expect(day('2026-01-25').querySelector('.calendar-profile')).toBeNull();
     expect(picker.value).toBe('week');
-    click(button('Heute'));
+    click(todayButton());
     changeField(picker, 'off');
     expect(day('2026-01-26').querySelector('.calendar-profile')).toBeNull();
   });
@@ -384,7 +443,7 @@ describe('phone: one week at a time', () => {
     expect(container.querySelector('[aria-label="Monat wählen"]').value).toBe('2');
     changeField(container.querySelector('[aria-label="Jahr wählen"]'), '2025');
     expect(title()).toMatch(/^KW 10 3\. – 9\. März?\.?$/);
-    click(button('Heute'));
+    click(todayButton());
     expect(title()).toMatch(/^KW 5 /);
     expect(chips()[5].getAttribute('aria-pressed')).toBe('true');
   });

@@ -251,12 +251,13 @@ export function CheckInHistory({ apiBase = '', version = 0 }) {
 }
 
 /** Compact line for the start page: open check-in or the traffic light of the day. */
-export function CheckInStrip({ today, onOpen, onOpenCoach, onStartOnboarding }) {
+export function CheckInStrip({ today, onOpen, onOpenCoach, onStartOnboarding, compact = false }) {
   if (!today) return null;
   if (today.onboarded === false) return <div className="today-strip open"><span><strong>Erst dein Profil einrichten.</strong> Sportarten, Ziele und dein bisheriges Training; danach fragt der Coach jeden Morgen, wie es dir geht.</span>
     <button type="button" onClick={onStartOnboarding || onOpenCoach}>Jetzt einrichten</button></div>;
-  if (!today.checkIn && today.dailyCheckIn === false) return <button type="button" className="home-link checkin-manual" onClick={onOpen}>Morgen-Check-in starten<Icon name="arrow" size={14} /></button>;
-  if (!today.checkIn) return <div className="today-strip open"><span><strong>Morgen-Check-in offen.</strong> Wie geht es dir heute?</span><button type="button" onClick={onOpen}>Jetzt ausfüllen</button></div>;
+  if (!today.checkIn && today.dailyCheckIn === false) return <button type="button" className="home-link checkin-manual" onClick={onOpen}>
+    <span>Morgen-Check-in<span className="checkin-verb"> starten</span></span><Icon name="arrow" size={14} /></button>;
+  if (!today.checkIn) return <div className="today-strip open"><span><strong>Morgen-Check-in offen.</strong> Wie geht es dir heute?</span><button type="button" onClick={onOpen}>{compact ? 'Check-in' : 'Jetzt ausfüllen'}</button></div>;
   const level = today.readiness.level;
   return <div className={`today-strip ${level}`}><span className={`today-dot ${level}`} aria-hidden="true" /><span><strong>{LEVELS[level]}</strong>{today.readiness.reasons.length ? ` · ${today.readiness.reasons[0]}` : ''}</span>
     <button type="button" onClick={onOpen}>Check-in ändern</button></div>;

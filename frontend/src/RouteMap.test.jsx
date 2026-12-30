@@ -36,6 +36,21 @@ test('without GPS there is no map and no request for one', () => {
   expect(L.tileLayer).not.toHaveBeenCalled();
 });
 
+test('the compact map keeps attribution, follows playback and refits to its card', () => {
+  const data = [{ lat: 48, lng: 9, time: 0 }, { lat: 48.001, lng: 9.001, time: 10 }];
+  act(() => root.render(<RouteMap compact data={data} />));
+  const map = L.map.mock.results[0].value;
+  expect(L.map.mock.calls[0][1]).toMatchObject({ attributionControl: true, zoomControl: false });
+  expect(host.querySelector('.route-buttons')).toBeNull();
+  expect(L.marker).not.toHaveBeenCalled();
+  act(() => root.render(<RouteMap compact data={data} selectedRecord={data[1]} />));
+  expect(L.circleMarker.mock.results[0].value.setLatLng).toHaveBeenLastCalledWith([48.001, 9.001]);
+  const fits = map.fitBounds.mock.calls.length;
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(map.fitBounds).toHaveBeenCalledTimes(fits + 1);
+  expect(L.map).toHaveBeenCalledTimes(1);
+});
+
 test('route map follows the selected record without reinitializing and cleans up on navigation', () => {
   const data = [{ lat: 48, lng: 9, time: 0, speed: 0, hr: 120, power: 0 }, { lat: 48.001, lng: 9.001, time: 8, speed: 25.5, hr: 142, power: 210 }];
   act(() => root.render(<RouteMap data={data} />));
@@ -84,6 +99,9 @@ test('the pointer over the curves moves the route marker by active time and pres
   pickMoment(0);
   expect(marker.setLatLng).toHaveBeenLastCalledWith([48, 9]);
   expect(host.querySelector('.timeline-value strong').textContent).toBe('0 W');
+  act(() => Simulate.change(host.querySelector('.os-replay input'), { target: { value: '10' } }));
+  expect(marker.setLatLng).toHaveBeenLastCalledWith([48.001, 9.001]);
+  expect(host.querySelector('.timeline-value strong').textContent).toBe('100 W');
   expect(L.map).toHaveBeenCalledTimes(1);
 });
 

@@ -13,7 +13,7 @@ const NOOP = () => {};
 const SHEET_SHARE = 1 - 38 / 82;
 
 /** The recorded route on a map; nothing without GPS. With phone it fills the area behind the sheet of ActivityPhone: "full" says that the sheet is pulled down, fitRequest asks to show the whole route again. */
-export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelectRecord = NOOP, phone = false, full = false, fitRequest = 0 }) {
+export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelectRecord = NOOP, phone = false, full = false, fitRequest = 0, compact = false }) {
   const route = useMemo(() => buildRoute(data), [data]);
   const pointsByRecord = useMemo(() => new Map(route.points.map(point => [point.record, point])), [route]);
   const record = selectedRecord || route.points[0]?.record;
@@ -42,22 +42,22 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
   useEffect(() => {
     if (!visible || !host.current || !route.points.length) return;
     // Fingers zoom the phone map, so it needs no buttons; half steps let the route fill the small area.
-    const map = L.map(host.current, { scrollWheelZoom: false, attributionControl: true, ...(phone && { zoomControl: false, zoomSnap: 0.5 }) });
+    const map = L.map(host.current, { scrollWheelZoom: false, attributionControl: true, ...((phone || compact) && { zoomControl: false, zoomSnap: 0.5 }) });
     mapRef.current = map;
-    if (!phone) map.zoomControl.setPosition('bottomleft');
+    if (!phone && !compact) map.zoomControl.setPosition('bottomleft');
     const tiles = addTiles(map, () => setTileError(true));
     tilesRef.current = tiles;
     const bounds = L.latLngBounds(route.points.map(point => point.position));
     // On the phone the route stays clear of the round buttons above and the sheet below.
     const fit = animate => map.fitBounds(bounds, phone
       ? { paddingTopLeft: [32, 72], paddingBottomRight: [32, 52 + (fullRef.current ? 0 : host.current.clientHeight * SHEET_SHARE)], maxZoom: 17, animate: !!animate }
-      : { padding: [32, 32], maxZoom: 15, animate: false });
+      : { padding: compact ? [20, 20] : [32, 32], maxZoom: 15, animate: false });
     fitRef.current = fit;
     route.segments.forEach(segment => {
       if (segment.length < 2) return;
       // A pale casing keeps the actual trace visible over roads and place labels.
-      L.polyline(segment, { color: 'white', weight: 7, opacity: 0.9, interactive: false }).addTo(map);
-      const line = L.polyline(segment, { color: '#c2410c', weight: 4, opacity: 0.9 }).addTo(map);
+      L.polyline(segment, { color: compact ? '#132d41' : 'white', weight: compact ? 5 : 7, opacity: 0.9, interactive: false }).addTo(map);
+      const line = L.polyline(segment, { color: compact ? '#55fad5' : '#c2410c', weight: compact ? 2.5 : 4, opacity: 0.9 }).addTo(map);
       // Fingers need more than the thin line: on the phone an invisible wide one takes the taps.
       const target = phone ? L.polyline(segment, { weight: 28, opacity: 0 }).addTo(map) : line;
       target.on('click', event => {
@@ -71,11 +71,13 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
         icon: L.divIcon({ className: `route-pin ${css}`, html: `<span>${text}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }),
       }).addTo(map).bindTooltip(label).on('click', () => onSelectRecord(route.points[index].record));
     };
-    addEndpoint(0, 'Start', 'route-pin-start', 'S');
-    if (route.points.length > 1) addEndpoint(route.points.length - 1, 'Ziel', 'route-pin-finish', 'Z');
+    if (!compact) {
+      addEndpoint(0, 'Start', 'route-pin-start', 'S');
+      if (route.points.length > 1) addEndpoint(route.points.length - 1, 'Ziel', 'route-pin-finish', 'Z');
+    }
     cursorRef.current = L.circleMarker(route.points[0].position, { radius: 6, color: '#fff', weight: 2, fillColor: '#1b1a17', fillOpacity: 1, interactive: false }).addTo(map);
     fit();
-    const resize = () => map.invalidateSize({ pan: false });
+    const resize = () => { map.invalidateSize({ pan: false }); if (compact) fit(); };
     const observer = window.ResizeObserver ? new ResizeObserver(resize) : null;
     observer?.observe(host.current);
     window.addEventListener('resize', resize);
@@ -89,7 +91,7 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
       cursorRef.current = null;
       fitRef.current = null;
     };
-  }, [route, visible, onSelectRecord, phone]);
+  }, [route, visible, onSelectRecord, phone, compact]);
 
   useEffect(() => {
     const cursor = cursorRef.current;
@@ -124,10 +126,10 @@ export default function RouteMap({ data = EMPTY, selectedRecord = null, onSelect
 
   return <section className={`route-card${expanded ? ' route-card-expanded' : ''}`} aria-label="GPS-Strecke">
     <div ref={host} className="route-map" role="region" aria-label="OpenStreetMap mit aufgezeichneter Route" />
-    <div className="route-buttons">
+    {!compact && <div className="route-buttons">
       <button type="button" className="activity-button" aria-label="Gesamte Strecke zeigen" title="Gesamte Strecke zeigen" onClick={() => fitRef.current?.()}><Icon name="fit" size={18} /></button>
       <button type="button" className="activity-button" aria-label={expanded ? 'Karte verkleinern' : 'Karte vergrößern'} title={expanded ? 'Karte verkleinern' : 'Karte vergrößern'} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}><Icon name="expand" size={18} /></button>
-    </div>
+    </div>}
     {retry && <div className="route-note">{retry}</div>}
   </section>;
 }

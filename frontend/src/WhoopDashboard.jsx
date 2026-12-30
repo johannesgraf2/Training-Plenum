@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
+import useNoopVersion, { NOOP_PAGE } from './useNoopVersion';
+import { usePlenum } from './plenum/Layout';
 import './WhoopDashboard.css';
 
 const number = (v, unit = '', digits = 0) => Number.isFinite(v)
@@ -20,7 +22,7 @@ function Ring({ metric, selected, onClick }) {
   const { title, value, max, color, rows, key } = metric;
   const amount = value == null ? 0 : Math.min(100, Math.max(0, 100 * value / max));
   return <button type="button" className="wd-ring" aria-expanded={selected} onClick={onClick}
-    style={{ '--tone': color }} aria-label={`${title} · ${metric.format(value)} · Verlauf`}>
+    style={{ '--tone': color }} aria-label={`${title} · ${metric.format(value)}${key === 'recovery' ? ' · ' + metric.caption : ''} · Verlauf`}>
     <span className="wd-gauge">
       <svg viewBox="0 0 110 110" aria-hidden="true">
         <circle cx="55" cy="55" r="48" stroke="#ffffff18" />
@@ -39,8 +41,8 @@ function Ring({ metric, selected, onClick }) {
 
 function metricsFor(day, m, history, date) {
   const sleep = day?.sleep;
-  const useReadiness = day?.noopRecovery == null;
-  const score = useReadiness ? day?.readiness : day.noopRecovery;
+  const useReadiness = day?.noopRecovery == null && (day?.readiness != null || !history.some(d => d.noopRecovery != null));
+  const score = useReadiness ? day?.readiness : day?.noopRecovery;
   const strain = d => d?.strain?.strain;
   const strainMean = length => {
     const first = shift(date, 1 - length);
@@ -54,28 +56,29 @@ function metricsFor(day, m, history, date) {
         m.sleep_need_min != null ? ['Bedarf', duration(m.sleep_need_min)] : ['Schlafschuld', duration(day?.sleepDebtMinutes)]] },
     { key: 'recovery', title: useReadiness ? 'Readiness' : 'Erholung', max: 100, percent: !useReadiness, color: scoreColor(score),
       value: score, read: d => useReadiness ? d?.readiness : d?.noopRecovery, format: useReadiness ? v => number(v) : percent,
-      caption: useReadiness ? 'Plēnum' : 'NOOP',
-      rows: [['Quelle', useReadiness ? 'Plēnum' : 'NOOP'], ['HRV', number(day?.hrv, ' ms')], ['Ruhepuls', number(day?.rhr, ' bpm')]] },
+      caption: 'HFV ' + number(day?.hrv, ' ms'),
+      rows: [['HFV', number(day?.hrv, ' ms')], ['Quelle', useReadiness ? 'Plēnum' : 'NOOP'], ['Ruhepuls', number(day?.rhr, ' bpm')]] },
     { key: 'strain', title: 'Belastung', max: 21, color: '#38b9ff', value: day?.strain?.strain,
       read: strain, format: v => number(v, '', 1), caption: 'Skala 0–21',
       rows: [['Skala', '0–21'], ['Ø 7 Tage', strainMean(7)], ['Ø 30 Tage', strainMean(30)]] },
   ];
 }
 
-function Trend({ metric, history, date, select }) {
-  const [length, setLength] = useState(7);
+function Trend({ metric, history, date, select, initialLength = 7, children }) {
+  const [length, setLength] = useState(initialLength);
   const values = new Map(history.map(d => [d.date, metric.read(d)]));
   const dates = Array.from({ length }, (_, i) => shift(date, i + 1 - length));
   const known = dates.map(d => values.get(d)).filter(Number.isFinite);
+  const maximum = metric.max || Math.max(1, ...known);
   return <section className="wd-panel wd-trend">
-    <div className="wd-heading"><h3>{metric.title} <small>{known.length ? `Ø ${metric.format(known.reduce((a, b) => a + b) / known.length)}` : 'Keine Werte im Zeitraum'}</small></h3>
-      <div className="wd-switch">{[7, 30].map(n => <button key={n} type="button" aria-pressed={length === n} onClick={() => setLength(n)}>{n} Tage</button>)}</div>
+    <div className="wd-heading"><h3>{children || metric.title} <small>{known.length ? `Ø ${metric.format(known.reduce((a, b) => a + b) / known.length)}` : 'Keine Werte im Zeitraum'}</small></h3>
+      <div className="wd-switch">{[7, 14, 30].map(n => <button key={n} type="button" aria-pressed={length === n} onClick={() => setLength(n)}>{n} Tage</button>)}</div>
     </div>
-    <div className="wd-bars" data-length={length}>{dates.map((d, i) => {
+    <div className="wd-bars" key={metric.key} data-length={length}>{dates.map((d, i) => {
       const value = values.get(d);
       const label = dateText(d) + ' · ' + metric.format(value);
       return <button type="button" key={d} title={label} aria-label={label} disabled={value == null} onClick={() => select(d)}>
-        <span style={{ height: value == null ? 0 : Math.max(2, 100 * value / metric.max) + '%', background: metric.key === 'recovery' ? scoreColor(value) : metric.color }}>
+        <span style={{ '--i': i, height: value == null ? 0 : Math.max(2, 100 * value / maximum) + '%', background: metric.key === 'recovery' ? scoreColor(value) : metric.color }}>
           {length === 7 && <b>{metric.format(value)}</b>}
         </span>
         <small>{length === 7 ? dateText(d, { weekday: 'short' }) : (length - 1 - i) % 7 === 0 ? dateText(d, { day: 'numeric', month: 'numeric' }) : ''}</small>
@@ -174,18 +177,84 @@ function Activities({ periods, workouts, zone, steps, energy }) {
   </section>;
 }
 
+export function useWhoopDetail(apiBase, date, snapshotAt) {
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!date || !snapshotAt) return;
+    const controller = new AbortController();
+    setFailed(false);
+    fetch(`${apiBase}/api/whoop/dashboard?date=${date}`, { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const value = await response.json();
+        if (value.date !== date) throw new Error();
+        if (!controller.signal.aborted) setData({ snapshotAt, value });
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [apiBase, date, snapshotAt, retry]);
+
+  return { detail: snapshotAt && data?.snapshotAt === snapshotAt && data.value.date === date ? data.value : null, failed, setRetry };
+}
+
+// The inline view and the connection dialog use the same live dashboard and outage fallback.
+export function useNoopView({ enabled = true, date, today, onPick, onClose, onInteract }) {
+  const frame = useRef(null);
+  const { version, offline, unavailable } = useNoopVersion(frame, enabled);
+  const [snapshot, setSnapshot] = useState(false);
+  const live = enabled && Boolean(version) && !snapshot;
+  const loading = enabled && !snapshot && version === undefined;
+
+  // The same-origin frame reads the initial date when its data is ready, including after login.
+  // Subsequent changes from either calendar should not reload the frame.
+  useLayoutEffect(() => {
+    const node = frame.current;
+    if (!node || !onPick) return;
+    const pick = ({ detail: day }) => {
+      if (/^\d{4}-\d\d-\d\d$/.test(day) && day >= '1970-01-01' && day <= today) onPick(day === today ? null : day);
+    };
+    node.addEventListener('noop:day', pick);
+    return () => node.removeEventListener('noop:day', pick);
+  }, [live, version, today, onPick]);
+  useEffect(() => {
+    if (date) frame.current?.contentDocument?.dispatchEvent(new Event('plenum:day'));
+  }, [date]);
+
+  function frameLoaded(event) {
+    const doc = event.currentTarget.contentDocument;
+    // NOOP could have gone offline between the version check and the navigation.
+    if (!doc?.getElementById('app')) { unavailable(); return; }
+    // Interactions inside a frame do not reach the tour's listeners in the parent.
+    if (onInteract) for (const type of ['pointerdown', 'keydown', 'wheel']) {
+      doc.addEventListener(type, onInteract, { once: true, capture: true, passive: true });
+    }
+    if (onClose) doc.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !doc.querySelector('dialog[open], #overlay:not([hidden]), #mark:not([hidden])')) onClose();
+    }, true);
+  }
+
+  const dashboard = loading ? <p className="wd-empty" role="status">NOOP wird geladen …</p> : live &&
+    <iframe ref={frame} key={version} title="NOOP-Dashboard" src={NOOP_PAGE} data-plenum-date={date}
+      data-plenum-dialog={onClose && date !== undefined ? 'true' : undefined} onLoad={frameLoaded} onError={unavailable} />;
+  const notice = enabled && offline && <p role="status" className="wd-notice">NOOP ist gerade nicht erreichbar. Plēnum zeigt die lokale Kopie und versucht es automatisch erneut.</p>;
+  return { live, loading, canSwitch: enabled && Boolean(version), setSnapshot, dashboard, notice };
+}
+
 export default function WhoopDashboard({ apiBase, status, error, onClose }) {
   const { device = {}, snapshotAt, today, analytics } = status;
   const [picked, setPicked] = useState(null);
   const [trend, setTrend] = useState(null);
-  const [data, setData] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
   const panel = useRef(null);
+  const plenum = usePlenum();
   const latest = analytics?.latest;
   const current = today || latest?.date;
   const date = picked || current;
-  const detail = data?.date === date ? data : null;
+  const { live, loading, canSwitch, setSnapshot, dashboard, notice } = useNoopView({
+    onClose, date: plenum ? date || '' : undefined, today: current, onPick: plenum ? setPicked : undefined,
+  });
+  const { detail, failed, setRetry } = useWhoopDetail(apiBase, date, loading || live ? null : snapshotAt);
   const day = detail ? detail.day : latest?.date === date ? latest : null;
   const { metrics = {}, periods = [], phases = [], workouts = [], pulse, timezone: zone } = detail || {};
   const cards = date ? metricsFor(day, metrics, detail?.history || [], date) : [];
@@ -203,50 +272,43 @@ export default function WhoopDashboard({ apiBase, status, error, onClose }) {
   useEffect(() => {
     // Buttons such as Heute disappear when their date becomes current.
     if (document.activeElement === document.body) panel.current.focus();
-    if (!date || !snapshotAt) return;
-    const controller = new AbortController();
-    setFailed(false);
-    fetch(`${apiBase}/api/whoop/dashboard?date=${date}`, { signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error();
-        const value = await response.json();
-        if (value.date !== date) throw new Error();
-        if (!controller.signal.aborted) setData(value);
-      })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [apiBase, date, snapshotAt, retry]);
+  }, [date, loading, live]);
 
   function keys(e) {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
     if (e.key !== 'Tab') return;
-    const items = panel.current.querySelectorAll('button:enabled,input:enabled,summary,[tabindex="0"]');
+    const items = panel.current.querySelectorAll('button:enabled,input:enabled,summary,iframe,[tabindex="0"]');
     const first = items[0], last = items[items.length - 1];
     if (e.shiftKey && (e.target === first || e.target === panel.current)) { e.preventDefault(); last.focus(); }
     if (!e.shiftKey && e.target === last) { e.preventDefault(); first.focus(); }
   }
 
   return <div className="wd-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <section className="wd-board" role="dialog" aria-modal="true" aria-labelledby="wd-title" ref={panel} tabIndex={-1} onKeyDown={keys}>
+    <section className={live ? 'wd-board wd-live' : 'wd-board'} role="dialog" aria-modal="true" aria-labelledby="wd-title" ref={panel} tabIndex={-1} onKeyDown={keys}>
       <header className="wd-header">
         <div className="wd-brand"><span><Icon name="activity" size={23} /></span>
-          <div><h2 id="wd-title">WHOOP</h2><small>NOOP · {status.days || 0} Tage mit Daten</small></div>
+          <div><h2 id="wd-title">WHOOP</h2>{!live && !loading && <small>NOOP · {status.days || 0} Tage mit Daten</small>}</div>
         </div>
-        {date && <div className="wd-nav">
-          <button type="button" aria-label="Vorheriger Tag" disabled={date <= (data?.first || '1970-01-01')} onClick={() => select(shift(date, -1))}><Icon name="links" /></button>
+        {!live && !loading && date && <div className="wd-nav">
+          <button type="button" aria-label="Vorheriger Tag" disabled={date <= (detail?.first || '1970-01-01')} onClick={() => select(shift(date, -1))}><Icon name="links" /></button>
           <label><Icon name="calendar" size={16} />{dateText(date)}
-            <input aria-label="Datum wählen" type="date" min={data?.first || '1970-01-01'} max={current} value={date} onChange={e => select(e.target.value)} />
+            <input aria-label="Datum wählen" type="date" min={detail?.first || '1970-01-01'} max={current} value={date} onChange={e => select(e.target.value)} />
           </label>
           <button type="button" aria-label="Nächster Tag" disabled={date >= current} onClick={() => select(shift(date, 1))}><Icon name="chevron" /></button>
           {date !== current && <button type="button" onClick={() => select(current)}>Heute</button>}
         </div>}
         <div className="wd-status">
-          <div><b><Icon name="band" size={16} />WHOOP {device.model} <span>{percent(device.batteryPercent)}</span></b>
-            <small>{number(device.bpm, ' bpm')} · {time(device.lastHrAt, zone)}</small></div>
+          {!live && !loading && <div className="wd-device"><b><Icon name="band" size={16} />WHOOP {device.model} <span>{percent(device.batteryPercent)}</span></b>
+            <small>{number(device.bpm, ' bpm')} · {time(device.lastHrAt, zone)}</small></div>}
+          {canSwitch && <div className="wd-switch" role="group" aria-label="WHOOP-Ansicht">
+            <button type="button" aria-pressed={live} onClick={() => setSnapshot(false)}>NOOP</button>
+            <button type="button" aria-pressed={!live} onClick={() => setSnapshot(true)}>Plēnum</button>
+          </div>}
           <button type="button" aria-label="Dialog schließen" onClick={onClose}><Icon name="close" size={21} /></button>
         </div>
       </header>
-      <div className="wd-body">
+      {dashboard || <div className="wd-body">
+        {notice}
         {(error || status.lastError || status.stale) && <p role="alert" className="wd-notice">{error || status.lastError || 'Die letzte NOOP-Kopie ist älter als 30 Minuten.'}</p>}
         {(failed || detail?.unavailable) && <div role="alert" className="wd-notice">Tagesdetails konnten nicht geladen werden.
           <button type="button" onClick={() => setRetry(n => n + 1)}>Erneut versuchen</button></div>}
@@ -276,7 +338,9 @@ export default function WhoopDashboard({ apiBase, status, error, onClose }) {
             <p>NOOP aktualisiert die lokale Kopie alle fünf Minuten. Training Plēnum berechnet Readiness und Schlafschuld. Fehlt die Recovery aus NOOP, zeigt der mittlere Ring die Readiness von Plēnum auf einer Skala von 0 bis 100.</p>
           </details>
         </>}
-      </div>
+      </div>}
     </section>
   </div>;
 }
+
+export { Activities, Night, Pulse, Ring, Trend, Vitals, dateText, metricsFor, scoreColor, shift };

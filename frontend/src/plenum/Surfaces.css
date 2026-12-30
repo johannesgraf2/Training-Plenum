@@ -1,0 +1,186 @@
+/* Secondary pages share the same background and navigation as the six areas. */
+body:has(.plenum-os) { background: #102445; color-scheme: dark; }
+body:has(.plenum-os .leiste.offen) { overflow: hidden; }
+.os-theme {
+  --panel: linear-gradient(140deg, #203b5bec, #0d2039f5);
+  --floating: #102640ee;
+  --panel-shadow: 0 24px 80px #020d2452, inset 0 1px 0 #ffffff0f;
+  --r-innen: 9px;
+  --success: #82eabc; --success-bg: #103937; --success-line: #67ddb04a;
+  --danger-bg: #482536; --danger-line: #ffa8b957;
+  --warning: #ffda92; --warning-bg: #4a3725;
+  --on-mark: #ffc3a5;
+  --date-today: var(--warm); --date-hover: var(--hover);
+}
+
+/* Return to the source of a detail, including tools outside the dock. */
+.os-theme .pfad { margin-left: 6px; gap: 12px; }
+.os-theme .pfad button, .os-day-score, .os-theme .activity-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 36px; border-radius: 24px; border: 1px solid var(--line); background: #10294875;
+  color: var(--ink); font-size: 14px; font-weight: 500;
+}
+.os-theme .pfad button { margin: 0; padding: 6px 15px 6px 10px; white-space: nowrap; }
+.os-theme .pfad button:hover, .os-day-score:hover, .os-theme .activity-button:enabled:hover { background: #ffffff25; border-color: var(--line-strong); }
+.os-theme .pfad strong { display: none; }
+.os-theme .os-focused .pfad strong { display: block; }
+.os-theme .activity-button:disabled { opacity: .46; }
+.os-theme .leiste, .os-theme :is(.user-menu-panel,.activity-menu-panel,.auswahl-liste,.date-popover,.toast) {
+  color: var(--ink); background: var(--floating); border-color: var(--line);
+  backdrop-filter: blur(30px) saturate(130%); box-shadow: var(--panel-shadow);
+}
+.os-theme .leiste-grund { backdrop-filter: blur(5px); background: #010c2166; }
+.os-theme .leiste { width: min(335px,90vw); border-radius: 0 24px 24px 0; }
+.os-theme .leiste-kopf { height: 68px; padding-inline: 23px 15px; justify-content: space-between; }
+.os-theme .leiste-inhalt { overscroll-behavior: contain; padding: 14px 14px max(16px,env(safe-area-inset-bottom)); }
+.os-theme .leiste li > button { border-radius: 14px; min-height: 42px; font-size: 14px; }
+.os-theme .leiste li > button:hover { background: #ffffff14; }
+.os-theme .leiste nav button[aria-current] { background: #f7fbff; color: #0c2340; font-weight: 600; }
+.os-theme .leiste nav button[aria-current] svg { color: inherit; }
+.os-theme .leiste-titel { color: var(--sky); font-size: 12px; font-weight: 600; }
+.os-theme .leiste-gruppe { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 16px; }
+.os-theme .leiste-zuletzt li > button { padding-block: 9px; }
+.os-theme .leiste-zuletzt small { display: block; }
+.os-theme .user-menu-panel { padding: 4px; border-radius: var(--r-flaeche); }
+.os-theme .user-menu-head strong { font-size: 17px; }
+.os-theme :is(input,textarea)::placeholder { color: var(--muted-2); opacity: 1; }
+.os-theme .toast { bottom: var(--safe-bottom); }
+.os-theme:has(.os-focused) .toast { bottom: 18px; }
+
+/* Details and recording controls. Keep the plot colours tied to the metric. */
+.os-theme .activity-page:not(.activity-page-phone) { padding: 10px 0; }
+.os-theme .activity-heading { margin-bottom: 5px; align-items: center; }
+.os-theme .activity-heading p { color: var(--ink-2); }
+.os-theme .activity-heading h1, .os-theme [data-area=routes] .list-head h1 {
+  font-size: clamp(32px,2.7vw,44px); font-weight: 590; line-height: 1.12; letter-spacing: -.052em;
+}
+.os-day-score { padding: 6px 12px; margin-right: 5px; }
+.os-day-score strong, .os-day-score svg:first-child { color: var(--tone); }
+.os-theme :is(.activity-card,.os-replay,.routes-empty,.planner-heights,.planner-panel,.coach-card) {
+  background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-flaeche);
+  box-shadow: inset 0 1px 0 #ffffff0b; backdrop-filter: blur(20px) saturate(115%);
+}
+.os-theme .activity-detail h2, .os-theme .coach-card h2 { font-weight: 550; letter-spacing: -.028em; }
+.os-theme .activity-figures { padding: var(--pad); }
+.os-theme .figures-big dd > strong { letter-spacing: -.035em; font-size: clamp(24px,2.1vw,34px); }
+.os-theme .figures-big small { letter-spacing: normal; color: var(--ink-2); }
+.os-theme .figures-small > div { padding-block: 9px; }
+.os-theme .activity-detail .timeline-chips button { border-radius: 24px; background: #ffffff0a; }
+.os-theme .activity-detail .timeline-chips button[aria-pressed=true] { background: var(--reiter); border-color: var(--line-strong); }
+.os-theme .os-replay { border-radius: 32px; }
+.os-theme .os-replay input { accent-color: var(--mint); }
+.os-theme .activity-page-phone { margin-inline: calc(-1 * var(--gutter)); }
+.os-theme .phone-bar-button:has(span) { width: auto; gap: 5px; padding-inline: 9px 16px; border-radius: 24px; color: var(--ink); }
+.os-theme .phone-bar-button span { font-size: 14px; font-weight: 500; }
+.os-theme :is(.phone-bar.solid,.phone-bar-button,.phone-sheet) {
+  background: var(--floating); border-color: var(--line); backdrop-filter: blur(24px);
+}
+.os-theme .phone-heading h1 { font-size: 28px; letter-spacing: -.04em; }
+.os-theme .phone-heading .os-day-score { margin-top: 12px; }
+.os-theme .phone-tabs { background: #091c36a6; border: 1px solid var(--line); border-radius: 24px; }
+.os-theme .phone-tabs button { border-radius: 21px; }
+.os-theme .phone-tabs button[aria-pressed=true] { color: #0e2243; background: #f7fbff; }
+.os-theme .phone-sheet { padding-bottom: calc(32px + env(safe-area-inset-bottom,0px)); }
+.os-theme .activity-phone-no-map .phone-sheet { background: var(--glass); }
+.os-theme .activity-phone .os-replay { border-radius: var(--r-flaeche); }
+
+/* The map editor and the phone recording have their own compact controls. */
+.os-theme .os-focused:has(.kopfleiste) { --kopf: 60px; }
+.os-theme .os-focused .kopfleiste { height: var(--kopf); max-width: none; padding-inline: 20px; }
+.os-theme [data-area=routes] .activity-list-page { padding-top: 12px; }
+.os-theme [data-area=routes] .phone .list-head { margin-bottom: 16px; }
+.os-theme .routes-empty { padding: clamp(22px,3vw,40px); gap: 12px; }
+.os-theme .routes-empty > svg { color: var(--mint); }
+.os-theme .routes-empty h2 { font-size: 24px; letter-spacing: -.03em; }
+.os-theme .planner:not(.planner-phone) { height: calc(100dvh - var(--kopf) - 16px); gap: 12px; }
+.os-theme .planner-map { isolation: isolate; overflow: hidden; border-radius: var(--r-flaeche); border: 1px solid var(--line); }
+.os-theme .planner-panel { background: #0c223de0; }
+.os-theme .planner-figures dd { letter-spacing: -.025em; }
+.os-theme .planner-phone .planner-panel { margin: 8px 0 12px; }
+.os-theme .planner-phone .planner-heights { backdrop-filter: none; box-shadow: none; background: transparent; border: 0; }
+
+/* Coach, analysis filters, weekly report and editor share the OS selection style. */
+.os-theme .ai-coach { max-width: none; padding: 0 0 12px; }
+.os-theme .coach-heading { gap: 12px; }
+.os-theme .ai-coach .coach-heading > button { border-radius: 24px; min-height: 38px; }
+.os-theme :is(.coach-tabs,.settings-nav,.library-sport,.analysis-toggle,.best-efforts-sports,.list-sports,.user-menu-theme > div,.wd-switch) {
+  padding: 3px; border-radius: 24px; background: #091c36a6; border: 1px solid var(--line);
+}
+.os-theme :is(.coach-tabs,.settings-nav,.library-sport,.analysis-toggle,.best-efforts-sports,.list-sports,.user-menu-theme > div,.wd-switch) button {
+  border-radius: 22px; white-space: nowrap;
+}
+.os-theme :is(.ai-coach,.workout-dialog,.user-menu-panel,.athlete-dashboard,.wd-status,.home,.list-tools,.planner-panel)
+  :is(.coach-tabs,.settings-nav,.library-sport,.analysis-toggle,.best-efforts-sports,.list-sports,.user-menu-theme > div,.wd-switch)
+  button:is([aria-current=page],[aria-pressed=true],[aria-checked=true]):enabled {
+  background: #f7fbff; border-color: transparent; color: #0e2243; box-shadow: 0 2px 6px #0001;
+}
+.os-theme .ai-coach .coach-tabs button { min-height: 34px; }
+.os-theme .ai-coach button.coach-season-segment { color: var(--on-accent); }
+.os-theme .os-development .home-intro { margin-bottom: 18px; }
+.os-theme .os-development .home-intro h1, .os-theme [data-area=activities] .list-head h1 {
+  font-size: 22px; font-weight: 550; letter-spacing: -.035em;
+}
+.os-theme .os-development .home-intro p { color: var(--ink-2); }
+.os-theme .list-head p { color: var(--ink-2); text-shadow: 0 1px 5px #071a37; }
+.os-theme .activity-list-page.phone .list-sports { margin: 0; gap: 2px; min-width: 0; max-width: 100%; }
+.os-theme .activity-list-page.phone .list-sports button { flex: 1 0 auto; padding-inline: 12px; border: 0; background: none; }
+.os-theme .activity-list-page.phone .list-sports button[aria-pressed=true] { background: #f7fbff; }
+.os-theme .activity-list-page.phone :is(.list-tools,.list-head) { grid-template-columns: minmax(0,1fr); min-width: 0; }
+.os-theme .activity-list-page.phone .list-head > p { justify-self: start; border-radius: 14px; padding: 4px 10px; background: #0c213eb3; }
+
+/* Dialogs use a denser tint than cards to keep text readable over the underlying page. */
+.os-theme :is(.batch-backdrop,.workout-backdrop,.chat-overlay,.checkin-overlay,.onboarding-backdrop,.wd-backdrop) {
+  background: #03112680; backdrop-filter: blur(9px); overscroll-behavior: contain;
+}
+.os-theme :is(.batch-dialog,.workout-dialog,.chat-window,.checkin-dialog,.onboarding-sheet,.wd-backdrop .wd-board) {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 24px;
+  box-shadow: var(--panel-shadow); color: var(--ink); font-family: var(--font-body);
+}
+.os-theme :is(.batch-header,.workout-header,.checkin-head,.chat-head,.wd-header) { background: #ffffff05; border-bottom-color: var(--line); }
+.os-theme :is(.batch-header,.workout-header,.checkin-head,.chat-head) h2 { font-size: 21px; letter-spacing: -.035em; font-weight: 600; }
+.os-theme :is(.batch-footer,.workout-footer,.checkin-foot,.chat-foot) { background: #07183169; border-top-color: var(--line); }
+.os-theme :is(.workout-setup,.workout-preview) { background: transparent; }
+.os-theme :is(.workout-step,.workout-overview,.workout-preview-card,.workout-repeat) { background: #e2eeff09; border-radius: 15px; }
+.os-theme .workout-step-heading > :first-child::before { border-radius: 50%; }
+.os-theme .workout-step.interval { --art: var(--warm); }
+.os-theme .workout-step.recovery { --art: var(--mint); }
+.os-theme .workout-step:is(.warmup,.cooldown) { --art: var(--sky); }
+.os-theme .checkin-dialog .checkin-chip { border-radius: 18px; }
+.os-theme .batch-dialog .batch-drop { border-radius: 18px; background: #ffffff07; }
+.os-theme .wd-backdrop .wd-board { --wd-line: var(--line); --wd-card: #ffffff0a; --wd-muted: var(--muted); --wd-text: var(--ink); }
+.os-theme .wd-backdrop .wd-ring, .os-theme .wd-backdrop .wd-panel { border-radius: var(--r-flaeche); }
+.os-theme :is(.batch-dialog,.workout-dialog,.ai-coach,.checkin-dialog,.user-menu-actions,.planner-save,.routes-empty)
+  button:is(.batch-primary,.workout-primary,.coach-primary,.primary,.haupt) {
+  border-radius: 24px; border-color: transparent; background: #f7fbff; color: #0c2340;
+}
+.os-theme :is(.batch-dialog,.workout-dialog,.ai-coach,.checkin-dialog,.user-menu-actions,.planner-save,.routes-empty)
+  button:is(.batch-primary,.workout-primary,.coach-primary,.primary,.haupt):hover:enabled { background: var(--sky); border-color: transparent; }
+
+@media (max-width: 950px) {
+  .os-theme .kopfleiste:has(.mit-eltern) .os-whoop span { display: none; }
+  .os-theme .pfad { margin-left: 0; }
+}
+@media (max-width: 700px) {
+  .os-theme { --h-control: 40px; }
+  .os-theme .kopfleiste:has(.mit-eltern) .os-brand :is(b,span), .os-theme .kopfleiste:has(.mit-eltern) .os-whoop { display: none; }
+  .os-theme .os-focused .kopfleiste { padding-inline: var(--gutter); }
+  .os-theme .pfad button { font-size: 13px; padding-inline: 8px 12px; gap: 4px; }
+  .os-theme .pfad strong { font-size: 13px; }
+  .os-theme .ai-coach .coach-tabs { overflow-x: auto; }
+  .os-theme :is(.settings-nav,.library-sport,.coach-tabs) { border-radius: 18px; }
+  .os-theme :is(.workout-dialog,.chat-window,.wd-backdrop .wd-board) { border-radius: 0; }
+  .os-theme .wd-status .wd-switch button { font-size: 12px; padding-inline: 8px; }
+  .os-theme .wd-brand small { display: none; }
+}
+@media (max-width: 415px) {
+  .os-theme .wd-brand > span, .os-theme .kopfleiste:has(.mit-eltern) .kopf-reload { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .os-theme :is(.activity-heading,.activity-overview,.routes-empty,.coach-heading,.coach-card,.activity-card,.os-replay) {
+    animation: os-arrive .36s cubic-bezier(.2,.8,.2,1) backwards;
+  }
+  .os-theme :is(.activity-overview,.coach-card,.os-replay) { animation-delay: .055s; }
+  .os-theme :is(.batch-dialog,.workout-dialog,.chat-window,.checkin-dialog,.onboarding-sheet,.wd-backdrop .wd-board,.user-menu-panel,.activity-menu-panel) {
+    animation: os-arrive .24s cubic-bezier(.2,.8,.2,1) backwards;
+  }
+}

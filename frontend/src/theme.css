@@ -1,5 +1,5 @@
 /* Farben und Masse der Konsole mit Rost als Hauptaktion. Alle Komponenten nutzen nur diese Namen. */
-:root {
+:root, .os-theme {
   color-scheme: light;
   --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
   --r-innen: 6px; --r-control: 8px; --r-flaeche: 12px;
@@ -183,7 +183,7 @@
   --fg-c08432: var(--ochre);
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"], .os-theme {
   color-scheme: dark;
   --paper: #080706; --surface: #100f0d; --surface-sunk: #100f0d; --tint: #1c1a18; --highlight: #1c1a18; --track: #2c2b29;
   --hover: #1c1a18; --schiene: #080706; --reiter: #1c1a18;

@@ -32,10 +32,10 @@ const click = element => act(() => element.click());
 
 test('the sidebar marks the open area and lists the three latest activities', async () => {
   await act(async () => root.render(<App />));
-  expect(nav('Startseite').getAttribute('aria-current')).toBe('page');
+  expect(nav('Heute').getAttribute('aria-current')).toBe('page');
   click(nav('Kalender'));
   expect(nav('Kalender').getAttribute('aria-current')).toBe('page');
-  expect(nav('Startseite').getAttribute('aria-current')).toBeNull();
+  expect(nav('Heute').getAttribute('aria-current')).toBeNull();
   expect(container.querySelector('.pfad strong').textContent).toBe('Kalender');
   expect([...sidebar().querySelectorAll('.leiste-zuletzt strong')].map(e => e.textContent)).toEqual(['Fahrt 1', 'Fahrt 2', 'Fahrt 3']);
   expect(sidebar().querySelector('.leiste-zuletzt small').textContent).toContain('2:00 h'); // not 1:60 h
@@ -43,7 +43,7 @@ test('the sidebar marks the open area and lists the three latest activities', as
   expect(sidebar().querySelector('.leiste-zuletzt')).toBeNull();
 });
 
-test.each(['Routen', 'Aktivitäten', 'Kalender', 'Dashboard'])('a reload restores %s in the same history entry', async area => {
+test.each(['Routen', 'Journal', 'Kalender', 'Entwicklung'])('a reload restores %s in the same history entry', async area => {
   await act(async () => root.render(<App />));
   await act(async () => nav(area).click());
   act(() => root.unmount()); root = createRoot(container);
@@ -51,7 +51,7 @@ test.each(['Routen', 'Aktivitäten', 'Kalender', 'Dashboard'])('a reload restore
   expect(nav(area).getAttribute('aria-current')).toBe('page');
   expect(container.querySelector('.pfad strong').textContent).toBe(area);
   if (area === 'Routen') expect(container.querySelector('.routes-empty')).not.toBeNull();
-  if (area === 'Aktivitäten') expect(container.querySelector('.activity-list-page')).not.toBeNull();
+  if (area === 'Journal') expect(container.querySelector('.activity-list-page')).not.toBeNull();
 });
 
 test('a fresh app entry still opens home after visiting another section', async () => {
@@ -60,30 +60,31 @@ test('a fresh app entry still opens home after visiting another section', async 
   act(() => root.unmount()); root = createRoot(container);
   window.history.pushState(null, '', '/');
   await act(async () => root.render(<App />));
-  expect(nav('Startseite').getAttribute('aria-current')).toBe('page');
+  expect(nav('Heute').getAttribute('aria-current')).toBe('page');
 });
 
 test('the setup prompt does not redirect a restored section', async () => {
   await act(async () => root.render(<App />));
-  await act(async () => nav('Aktivitäten').click());
+  await act(async () => nav('Journal').click());
   act(() => root.unmount()); root = createRoot(container);
   const respond = global.fetch;
   global.fetch = jest.fn(async url => url.includes('/api/coach/today')
     ? { ok: true, json: async () => ({ onboarded: false }) }
     : respond(url));
   await act(async () => root.render(<App />));
-  expect(nav('Aktivitäten').getAttribute('aria-current')).toBe('page');
+  expect(nav('Journal').getAttribute('aria-current')).toBe('page');
 });
 
 test('an unknown saved section falls back to home without losing other history state', async () => {
   window.history.replaceState({ plenumPage: 'unknown', other: 42 }, '');
   await act(async () => root.render(<App />));
-  expect(nav('Startseite').getAttribute('aria-current')).toBe('page');
+  expect(nav('Heute').getAttribute('aria-current')).toBe('page');
   click(nav('Kalender'));
   expect(window.history.state.other).toBe(42);
 });
 
-test('a collapsed sidebar stays collapsed after a reload', async () => {
+test('a collapsed classic sidebar stays collapsed after a reload', async () => {
+  localStorage.setItem('trainhub-layout', 'classic');
   await act(async () => root.render(<App />));
   click(labelled('Seitenleiste einklappen'));
   expect(sidebar().className).toContain('schmal');

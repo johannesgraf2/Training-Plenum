@@ -18,7 +18,7 @@ const draftFrom = user => ({ name: user?.name || '', ...Object.fromEntries(FIELD
 const BACKGROUNDS = [['default', 'Landschaft'], ['custom', 'Foto'], ['none', 'Aus']];
 
 // The start-page background: bundled landscape, the athlete's own photo, or none.
-function BackgroundSetting({ apiBase }) {
+function BackgroundSetting({ apiBase, plenum }) {
   const appearance = useAppearance(apiBase);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -29,8 +29,8 @@ function BackgroundSetting({ apiBase }) {
   }
   const choose = mode => (mode === 'custom' && !appearance.backgroundImage ? input.current?.click() : run(() => setBackground(apiBase, mode)));
   return <div className="user-menu-background">
-    <div className="user-menu-theme" role="radiogroup" aria-label="Hintergrund der Startseite">
-      <span>Bild auf der Startseite</span>
+    <div className="user-menu-theme" role="radiogroup" aria-label={plenum ? 'Hintergrund in Plēnum OS' : 'Hintergrund der Startseite'}>
+      <span>{plenum ? 'Hintergrund in Plēnum OS' : 'Bild auf der Startseite'}</span>
       <div>{BACKGROUNDS.map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={appearance.background === value}
         disabled={busy} onClick={() => choose(value)}>{label}</button>)}</div>
     </div>
@@ -66,7 +66,7 @@ function AiSetting({ apiBase, user, onSaved }) {
   </div>;
 }
 
-export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfile, onOpenWhoop, onOpenGarmin, onOpenScale, onOpenRemote }) {
+export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfile, onOpenWhoop, onOpenGarmin, onOpenScale, onOpenRemote, plenum, onLayout }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => draftFrom(user));
   const [saving, setSaving] = useState(false);
@@ -106,7 +106,7 @@ export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfi
   }
 
   return <div className="user-menu" ref={root}>
-    <button type="button" className="user-menu-trigger" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+    <button type="button" className="user-menu-trigger" aria-haspopup="dialog" aria-label="Profil-Menü" aria-expanded={open} onClick={toggle}>
       <Icon name="user" size={16} /><span className="user-menu-name">{user?.name || 'Profil'}</span><Icon name="auswahl" size={14} />
     </button>
     {open && <div className="user-menu-panel" role="dialog" aria-label={edit ? 'Profil bearbeiten' : 'Profil-Menü'}>
@@ -131,12 +131,17 @@ export default function UserMenu({ apiBase = '', user, onSaved, onOpenCoachProfi
         </div>
         <AiSetting apiBase={apiBase} user={user} onSaved={onSaved} />
         <div className="user-menu-gruppe">
-          <div className="user-menu-theme" role="radiogroup" aria-label="Darstellung">
+          {onLayout && <div className="user-menu-theme" role="radiogroup" aria-label="Oberfläche">
+            <span>Oberfläche</span><div>{[[true, 'Plēnum OS'], [false, 'Klassisch']].map(([value, name]) =>
+              <button type="button" key={name} role="radio" aria-checked={plenum === value}
+                onClick={() => { setOpen(false); onLayout(value); }}>{name}</button>)}</div>
+          </div>}
+          {!plenum && <div className="user-menu-theme" role="radiogroup" aria-label="Darstellung">
             <span>Darstellung</span>
             <div>{THEMES.map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={theme === value}
               onClick={() => { saveTheme(value); setTheme(value); }}>{label}</button>)}</div>
-          </div>
-          <BackgroundSetting apiBase={apiBase} />
+          </div>}
+          <BackgroundSetting apiBase={apiBase} plenum={plenum} />
         </div>
         <div className="user-menu-gruppe">
           {onOpenGarmin && <button type="button" className="user-menu-link" onClick={() => { setOpen(false); onOpenGarmin(); }}>Garmin Connect <Icon name="chevron" size={14} /></button>}

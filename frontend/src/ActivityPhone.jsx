@@ -11,7 +11,7 @@ const BAR = 56;
 
 /** An activity on the phone: the map behind, a sheet with the stats over it. Scrolling moves the sheet over the
     map, its handle pulls it down to show more of the map. Without GPS there is only the sheet. */
-export default function ActivityPhone({ activity: a, data, big, small, selectedRecord, onSelectRecord, onBack, menu, confirmation, children }) {
+export default function ActivityPhone({ activity: a, data, big, small, selectedRecord, onSelectRecord, onBack, backLabel, menu, confirmation, recovery, children }) {
   const hasRoute = useMemo(() => data.some(validPosition), [data]);
   const [full, setFull] = useState(false);
   const [fitRequest, setFitRequest] = useState(0);
@@ -44,7 +44,9 @@ export default function ActivityPhone({ activity: a, data, big, small, selectedR
 
   return <article className={`activity-detail activity-phone${hasRoute ? '' : ' activity-phone-no-map'}${full ? ' activity-phone-full' : ''}`}>
     <div className={`phone-bar${covered || !hasRoute ? ' solid' : ''}`}>
-      <button type="button" className="phone-bar-button" aria-label="Zurück" onClick={onBack}><Icon name="links" size={20} /></button>
+      <button type="button" className="phone-bar-button" aria-label={backLabel ? `Zurück zu ${backLabel}` : 'Zurück'} onClick={onBack}>
+        <Icon name="links" size={20} />{backLabel && !titleGone && <span>{backLabel}</span>}
+      </button>
       <strong aria-hidden="true">{titleGone ? a.title : ''}</strong>
       {hasRoute && !covered && <button type="button" className="phone-bar-button" aria-label="Gesamte Strecke zeigen" onClick={() => setFitRequest(n => n + 1)}><Icon name="fit" size={18} /></button>}
       <ActivityMenu className="phone-bar-button" {...menu} />
@@ -57,6 +59,7 @@ export default function ActivityPhone({ activity: a, data, big, small, selectedR
       <header className="phone-heading">
         <p><SportMark sport={a.sport} suffix={activityDate(a.date)} /></p>
         <h1 ref={title}>{a.title}</h1>
+        {recovery}
       </header>
       <dl className="phone-figures">{big.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.text}{item.unit && <small> {item.unit}</small>}</dd></div>)}</dl>
       {!!small.length && <dl className="phone-figures-small">{small.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.text}{item.unit !== 'TSS' && ` ${item.unit}`}</dd></div>)}</dl>}

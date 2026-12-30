@@ -1,5 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { FloatingLayer } from './plenum/Layout';
 import { Icon } from './icons';
 
 // Auswahlfeld der Konsole. Gleiche Schnittstelle wie <select>: value, onChange(event mit target.value), <option> und <optgroup>.
@@ -26,6 +26,7 @@ export default function Select({ value, defaultValue, onChange, children, classN
   const [place, setPlace] = useState(null);
   const button = useRef(null);
   const list = useRef(null);
+  const listId = useId();
   const typed = useRef({ text: '', at: 0 });
 
   const show = () => { setActive(Math.max(0, index)); setOpen(true); };
@@ -42,11 +43,16 @@ export default function Select({ value, defaultValue, onChange, children, classN
       setPlace({ top: up ? b.top - 4 - height : b.bottom + 4, left: Math.max(8, Math.min(b.left, window.innerWidth - width - 8)), minWidth: b.width, maxHeight: height });
     };
     measure();
-    const away = event => { if (event.type === 'scroll' && list.current?.contains(event.target)) return; if (event.type !== 'scroll' && (list.current?.contains(event.target) || button.current?.contains(event.target))) return; setOpen(false); };
+    const away = event => {
+      // Window resize and scroll events can target the window itself.
+      if (event.target instanceof Node && (list.current?.contains(event.target)
+        || (event.type === 'pointerdown' && button.current?.contains(event.target)))) return;
+      setOpen(false);
+    };
     document.addEventListener('pointerdown', away, true); window.addEventListener('scroll', away, true); window.addEventListener('resize', away);
     return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', away, true); window.removeEventListener('resize', away); };
   }, [open]);
-  useEffect(() => { if (open && place) list.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }); }, [open, active, !!place]);
+  useEffect(() => { if (open && place) list.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }); }, [open, active, place]);
 
   const move = step => setActive(i => { let n = i; do { n = (n + step + options.length) % options.length; } while (options[n]?.disabled && n !== i); return n; });
   const onKeyDown = event => {
@@ -63,13 +69,14 @@ export default function Select({ value, defaultValue, onChange, children, classN
   };
   return <>
     <button {...rest} ref={button} id={id} type="button" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-label={label} value={current} className={`auswahl ${className}`.trim()} disabled={disabled}
+      aria-controls={open ? listId : undefined} aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
       onClick={() => (open ? hide() : show())} onKeyDown={onKeyDown}><span>{options[index]?.label ?? '\u00a0'}</span><Icon name="auswahl" size={14} /></button>
-    {open && createPortal(<div ref={list} className="auswahl-liste" role="listbox" aria-label={label} style={place || { visibility: 'hidden', top: 0, left: 0 }}>
+    {open && <FloatingLayer fallback={document.body}><div id={listId} ref={list} className="auswahl-liste" role="listbox" aria-label={label} style={place || { visibility: 'hidden', top: 0, left: 0 }}>
       {options.map((option, i) => <React.Fragment key={`${option.value}-${i}`}>
         {option.group && option.group !== options[i - 1]?.group && <div className="auswahl-gruppe" role="presentation">{option.group}</div>}
-        <div role="option" data-value={option.value} aria-selected={i === index} aria-disabled={option.disabled || undefined} data-active={i === active} onPointerMove={() => setActive(i)} onClick={event => { event.preventDefault(); event.stopPropagation(); pick(option); }}>
+        <div role="option" id={`${listId}-${i}`} data-value={option.value} aria-selected={i === index} aria-disabled={option.disabled || undefined} data-active={i === active} onPointerMove={() => setActive(i)} onClick={event => { event.preventDefault(); event.stopPropagation(); pick(option); }}>
           <span>{option.label}</span>{i === index && <Icon name="haken" size={14} />}</div>
       </React.Fragment>)}
-    </div>, document.body)}
+    </div></FloatingLayer>}
   </>;
 }
